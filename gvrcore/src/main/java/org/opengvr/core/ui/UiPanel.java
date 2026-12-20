@@ -48,6 +48,8 @@ public class UiPanel {
     private volatile int hover = NONE;
     /** Panneau seulement décoratif (grille, cadre) : il ne capte jamais le pointeur. */
     protected boolean clickThrough;
+    /** Panneau fixé à la tête (dessiné devant les yeux, jamais visé), ex. grille sur l'image caméra. */
+    public boolean headLocked;
 
     // Position dans le monde (devant l'utilisateur, plan perpendiculaire à -z)
     private float width, height, distance, centerY;

@@ -60,7 +60,9 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
 
     private final PhotoToolbar toolbar = new PhotoToolbar();
     private PhotoSettingsPanel settingsPanel;
-    private final GridPanel grid = new GridPanel();
+    private final GridPanel grid169 = new GridPanel(false);
+    private final GridPanel grid43 = new GridPanel(true);
+    private boolean format43;
 
     private volatile SurfaceTexture previewTexture;
     private boolean cameraOpen;
@@ -97,22 +99,34 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         }
         camera.flash = prefs.getInt("photo_flash", PhotoCamera.FLASH_OFF);
         camera.stabilization = prefs.getBoolean("photo_stab", true);
-        int pi = prefs.getInt("photo_size_idx", 0), vi = prefs.getInt("video_size_idx", -1);
-        if (pi < camera.getPhotoSizes().size()) {
-            camera.setPhotoSize(camera.getPhotoSizes().get(pi));
+        // Téléphone retourné dans le casque : photos et vidéos remises à l'endroit
+        camera.upsideDown = settings.reverseLandscape;
+        format43 = prefs.getBoolean("photo_4_3", true);
+        camera.configure(format43, mode == MODE_VIDEO);
+        try {
+            Size saved = Size.parseSize(prefs.getString("photo_size", ""));
+            if (camera.getPhotoSizes().contains(saved)) {
+                camera.setPhotoSize(saved);
+            }
+        } catch (Exception ignored) {
         }
+        int vi = prefs.getInt("video_size_idx", -1);
         if (vi >= 0 && vi < camera.getVideoSizes().size()) {
             camera.setVideoSize(camera.getVideoSizes().get(vi));
         }
 
         scene = new CinemaScene(settings, controller, this);
         scene.setVideoSize(camera.previewSize.getWidth(), camera.previewSize.getHeight());
-        // Même correction d'orientation que la réalité augmentée (image livrée pour le portrait)
+        // Comme la réalité augmentée : même correction d'orientation (image livrée pour le
+        // portrait), image fixée à la tête et à sa taille réelle ; l'interface suit le regard
         scene.setScreenQuarterTurns(3);
+        scene.setHeadLockedScreen(camera.horizontalFov);
+        scene.setPanelsFollowHead(true);
         settingsPanel = new PhotoSettingsPanel(this);
         settingsPanel.setVisible(false);
-        grid.setVisible(gridOn);
-        scene.addPanel(grid);
+        scene.addPanel(grid169);
+        scene.addPanel(grid43);
+        showGrid();
         scene.addPanel(toolbar);
         scene.addPanel(settingsPanel);
         layoutPanels();
@@ -179,12 +193,44 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
 
     // --- Mise en page ---
 
+    /** Image de la caméra : à 1,5 m, à sa taille réelle (voir CinemaScene.setHeadLockedScreen). */
+    private static final float CAMERA_DIST = 1.5f;
+
     private void layoutPanels() {
-        float h = scene.screenHeight();
-        grid.setPlacement(settings.screenWidth, settings.screenDistance - 0.01f, 0f);
-        toolbar.setPlacement(Math.max(1.6f, settings.screenWidth * 0.9f), settings.screenDistance - 0.02f,
-                -h / 2 - 0.16f * Math.max(1f, settings.screenDistance / 2.5f));
-        settingsPanel.setPlacement(1.1f, 1.45f, -0.1f);
+        float w = (float) (2 * CAMERA_DIST * Math.tan(camera.horizontalFov / 2));
+        float h = w * camera.previewSize.getHeight() / camera.previewSize.getWidth();
+        grid169.setPlacement(w, CAMERA_DIST - 0.01f, 0f);
+        grid43.setPlacement(w, CAMERA_DIST - 0.01f, 0f);
+        // Barre d'outils juste sous l'image (regarder un peu vers le bas pour la viser)
+        float d = 1.4f;
+        toolbar.setPlacement(1.5f, d, -(h / 2) * d / CAMERA_DIST - 0.13f);
+        settingsPanel.setPlacement(1.1f, 1.3f, -0.05f);
+    }
+
+    private void showGrid() {
+        boolean four3 = (float) camera.previewSize.getWidth() / camera.previewSize.getHeight() < 1.5f;
+        grid169.setVisible(gridOn && !four3);
+        grid43.setVisible(gridOn && four3);
+    }
+
+    /** Applique le format (4:3 / 16:9) : rouvre la caméra si la taille de l'aperçu change. */
+    private void applyCameraConfig() {
+        if (camera.isRecording()) {
+            return;
+        }
+        if (camera.configure(format43, mode == MODE_VIDEO)) {
+            if (cameraOpen) {
+                camera.close();
+                cameraOpen = false;
+            }
+            scene.setVideoSize(camera.previewSize.getWidth(), camera.previewSize.getHeight());
+            openCameraIfReady();
+        } else {
+            camera.setPhotoSize(camera.getPhotoSize());
+        }
+        showGrid();
+        layoutPanels();
+        refreshSettings();
     }
 
     private void refreshToolbar() {
@@ -210,8 +256,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
     private void refreshSettings() {
         Size ps = camera.getPhotoSize(), vs = camera.getVideoSize();
         String[] v = {
-                PhotoSettingsPanel.meters(settings.screenWidth),
-                PhotoSettingsPanel.meters(settings.screenDistance),
+                format43 ? "4:3 (capteur entier)" : "16:9 (large)",
                 ps == null ? "—" : String.format(Locale.FRANCE, "%d × %d (%.0f Mpx)", ps.getWidth(), ps.getHeight(),
                         ps.getWidth() * (float) ps.getHeight() / 1e6f),
                 vs == null ? "—" : vs.getHeight() >= 2160 ? "4K (2160p)" : vs.getHeight() + "p",
@@ -356,6 +401,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         }
         mode = (mode + 1) % MODE_NAMES.length;
         prefs.edit().putInt("photo_mode", mode).apply();
+        applyCameraConfig();   // la vidéo est toujours en 16:9
         refreshToolbar();
     }
 
@@ -445,17 +491,16 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
     @Override
     public void onPhotoSetting(int row, int dir) {
         switch (row) {
-            case PhotoSettingsPanel.ROW_SIZE:
-                settings.screenWidth = Math.max(1f, Math.min(12f, settings.screenWidth + dir * 0.25f));
-                break;
-            case PhotoSettingsPanel.ROW_DIST:
-                settings.screenDistance = Math.max(1f, Math.min(10f, settings.screenDistance + dir * 0.25f));
+            case PhotoSettingsPanel.ROW_FORMAT:
+                format43 = !format43;
+                prefs.edit().putBoolean("photo_4_3", format43).apply();
+                applyCameraConfig();
                 break;
             case PhotoSettingsPanel.ROW_PHOTO: {
                 int n = camera.getPhotoSizes().size();
                 int i = (camera.getPhotoSizes().indexOf(camera.getPhotoSize()) - dir + n) % n;   // ‹ = plus grand
                 camera.setPhotoSize(camera.getPhotoSizes().get(i));
-                prefs.edit().putInt("photo_size_idx", i).apply();
+                prefs.edit().putString("photo_size", camera.getPhotoSize().toString()).apply();
                 break;
             }
             case PhotoSettingsPanel.ROW_VIDEO: {
@@ -471,7 +516,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
                 break;
             case PhotoSettingsPanel.ROW_GRID:
                 gridOn = !gridOn;
-                grid.setVisible(gridOn);
+                showGrid();
                 prefs.edit().putBoolean("photo_grid", gridOn).apply();
                 break;
             case PhotoSettingsPanel.ROW_STAB:

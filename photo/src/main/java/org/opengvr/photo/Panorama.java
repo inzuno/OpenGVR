@@ -58,12 +58,38 @@ public class Panorama {
         if (b == null) {
             return;
         }
+        int rot = exifRotation(jpeg);
+        if (rot != 0) {
+            // Orientation indiquée seulement dans l'EXIF (téléphone retourné) : on l'applique
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(rot);
+            Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            b.recycle();
+            b = r;
+        }
         if (b.getWidth() > SHOT_WIDTH) {
             Bitmap s = Bitmap.createScaledBitmap(b, SHOT_WIDTH, b.getHeight() * SHOT_WIDTH / b.getWidth(), true);
             b.recycle();
             b = s;
         }
         shots.add(new Shot(b, yawDeg));
+    }
+
+    private static int exifRotation(byte[] jpeg) {
+        if (android.os.Build.VERSION.SDK_INT < 24) {
+            return 0;
+        }
+        try {
+            android.media.ExifInterface e = new android.media.ExifInterface(new java.io.ByteArrayInputStream(jpeg));
+            switch (e.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90: return 90;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180: return 180;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270: return 270;
+                default: return 0;
+            }
+        } catch (Exception ex) {
+            return 0;
+        }
     }
 
     /** Assemble les photos et renvoie le JPEG du panorama (ou null). */

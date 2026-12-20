@@ -67,6 +67,11 @@ public class LauncherScene implements VrScene {
         passthrough.setExtraTurns(turns);
     }
 
+    /** Format de l'image de la réalité augmentée (4:3 ou 16:9), n'importe quel thread. */
+    public void setArFormat43(boolean f) {
+        passthrough.setFormat43(f);
+    }
+
     /** Demande l'envoi d'une nouvelle image du menu (n'importe quel thread). */
     public void updateMenu(Bitmap bitmap) {
         synchronized (bitmapLock) {
@@ -78,7 +83,7 @@ public class LauncherScene implements VrScene {
     public void onGlInit() {
         shapes.init();
         menu.init();
-        passthrough.init(settings.reverseLandscape);
+        passthrough.init(settings);
         int[] t = new int[1];
         GLES20.glGenTextures(1, t, 0);
         menu.texture = t[0];

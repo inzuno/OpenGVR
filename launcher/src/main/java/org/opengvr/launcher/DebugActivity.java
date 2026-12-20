@@ -344,7 +344,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
         @Override
         public void onGlInit() {
             shapes.init();
-            passthrough.init(settings.reverseLandscape);
+            passthrough.init(settings);
             panel.glInit();
         }
 

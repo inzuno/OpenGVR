@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Paramètres de PhotoGVR : aperçu (taille, distance), photo, vidéo, minuteur, grille, fond. */
+/** Paramètres de PhotoGVR : format et résolution photo, vidéo, minuteur, grille, fond. */
 public class PhotoSettingsPanel extends UiPanel {
     public interface Listener {
         /** Un réglage a changé (id de la rangée, sens -1/+1). */
@@ -19,9 +19,9 @@ public class PhotoSettingsPanel extends UiPanel {
         void onPhotoSettingsClose();
     }
 
-    public static final int ROW_SIZE = 0, ROW_DIST = 1, ROW_PHOTO = 2, ROW_VIDEO = 3, ROW_TIMER = 4,
-            ROW_GRID = 5, ROW_STAB = 6, ROW_BG = 7;
-    private static final String[] LABELS = {"Taille de l'aperçu", "Distance", "Résolution photo", "Qualité vidéo",
+    public static final int ROW_FORMAT = 0, ROW_PHOTO = 1, ROW_VIDEO = 2, ROW_TIMER = 3,
+            ROW_GRID = 4, ROW_STAB = 5, ROW_BG = 6;
+    private static final String[] LABELS = {"Format photo", "Résolution photo", "Qualité vidéo",
             "Minuteur", "Grille", "Stabilisation vidéo", "Fond"};
     private static final int ID_CLOSE = 999;
     private static final int ROW_H = 92, STEP = 102, TOP = 100, LABEL_W = 520, BTN_W = 130, VALUE_W = 360;
@@ -30,7 +30,7 @@ public class PhotoSettingsPanel extends UiPanel {
     private final String[] values = new String[LABELS.length];
 
     public PhotoSettingsPanel(Listener listener) {
-        super(1200, 1080);
+        super(1200, 980);
         this.listener = listener;
         rebuild();
     }

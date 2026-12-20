@@ -27,6 +27,7 @@ public class VrSettings {
     public static final String KEY_CTRL_CAL = "gvr_ctrl_cal_s";
     public static final String KEY_BG_MODE = "gvr_bg_mode";
     public static final String KEY_BG_COLOR = "gvr_bg_color";
+    public static final String KEY_AR_43 = "gvr_ar_4_3";
 
     /** Fonds possibles de la scène cinéma. */
     public static final int BG_GRID = 0, BG_BLACK = 1, BG_GREY = 2, BG_WHITE = 3, BG_COLOR = 4, BG_CAMERA = 5;
@@ -63,6 +64,8 @@ public class VrSettings {
     /** Fond de la scène (BG_*) et couleur choisie (0xRRGGBB) pour BG_COLOR. */
     public int backgroundMode;
     public int backgroundColor;
+    /** Format de l'image de la réalité augmentée : 4:3 (capteur entier) ou 16:9. */
+    public boolean arFormat43;
 
     public static boolean isEnabled(Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ENABLED, false);
@@ -113,6 +116,9 @@ public class VrSettings {
                 if (c.getColumnCount() > 9) {
                     s.controllerCalibrationSeconds = c.getInt(9);
                 }
+                if (c.getColumnCount() > 10) {
+                    s.arFormat43 = c.getInt(10) != 0;
+                }
             }
         } catch (Exception e) {
             android.util.Log.w("VrSettings", "Réglages du lanceur OpenGVR inaccessibles", e);
@@ -141,6 +147,7 @@ public class VrSettings {
         s.controllerCalibrationSeconds = getInt(p, KEY_CTRL_CAL, 5);
         s.backgroundMode = getInt(p, KEY_BG_MODE, BG_BLACK);
         s.backgroundColor = getInt(p, KEY_BG_COLOR, 0x203048);
+        s.arFormat43 = p.getBoolean(KEY_AR_43, false);
         return s;
     }
 
@@ -156,6 +163,7 @@ public class VrSettings {
                 .putInt(KEY_CTRL_CAL, controllerCalibrationSeconds)
                 .putInt(KEY_BG_MODE, backgroundMode)
                 .putInt(KEY_BG_COLOR, backgroundColor)
+                .putBoolean(KEY_AR_43, arFormat43)
                 .apply();
     }
 

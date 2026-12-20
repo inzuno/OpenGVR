@@ -115,6 +115,36 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         passthrough = p;
     }
 
+    // Écran « caméra » fixé à la tête (comme la réalité augmentée) et panneaux qui suivent le regard
+    private static final float HEAD_LOCK_DIST = 1.5f, IPD = 0.063f;
+    private static final float[] REVERSED = {1, 1, -1, -1};
+    private volatile float headLockedFov;
+    private volatile boolean panelsFollowHead;
+    private float uiYaw;
+    private boolean uiYawSet, uiFollowing;
+    private final float[] uiModel = new float[16];
+    private final float[] panelView = new float[16];
+    private final float[] eyeView = new float[16];
+    private final float[] tmp4 = new float[4], tmp4b = new float[4];
+
+    /**
+     * Affiche l'écran comme l'image d'une caméra fixée au casque : il suit la tête et sa taille
+     * correspond au champ de vision horizontal réel de la caméra (hfovRad), comme la réalité
+     * augmentée. 0 = écran de cinéma normal, fixe dans la pièce.
+     */
+    public void setHeadLockedScreen(float hfovRad) {
+        headLockedFov = hfovRad;
+    }
+
+    /**
+     * Les panneaux (barre d'outils, réglages, messages) suivent le regard : ils restent en place
+     * tant qu'on ne tourne pas trop la tête (pour pouvoir les viser), puis glissent devant soi.
+     */
+    public void setPanelsFollowHead(boolean follow) {
+        panelsFollowHead = follow;
+        uiYawSet = false;
+    }
+
     /** Rotation de l'image de l'écran en quarts de tour (image d'une caméra, par exemple). */
     public void setScreenQuarterTurns(int turns) {
         screen.setQuarterTurns(turns);
@@ -158,7 +188,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         screen.init();
         sphere.init();
         if (passthrough != null) {
-            passthrough.init(settings.reverseLandscape);
+            passthrough.init(settings);
         }
         screen.texture = TexturedQuad.createExternalTexture();
         sphere.texture = screen.texture;
@@ -195,6 +225,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
             if (want != passthrough.isEnabled()) {
                 passthrough.setEnabled(want);
             }
+            passthrough.setFormat43(settings.arFormat43);
             passthrough.update();
         }
         for (org.opengvr.core.ui.UiPanel p : pendingInit) {
@@ -220,9 +251,16 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         }
 
         VrSettings s = settings;
-        float w = s.screenWidth;
-        float h = w / layout.eyeAspect(videoWidth, videoHeight);
-        screen.setGeometry(w, h, s.screenDistance, 0f, s.curvedScreen);
+        float fov = headLockedFov;
+        if (fov > 0) {
+            float w = (float) (2 * HEAD_LOCK_DIST * Math.tan(fov / 2));
+            screen.setGeometry(w, w * videoHeight / videoWidth, HEAD_LOCK_DIST, 0f, false);
+        } else {
+            float w = s.screenWidth;
+            float h = w / layout.eyeAspect(videoWidth, videoHeight);
+            screen.setGeometry(w, h, s.screenDistance, 0f, s.curvedScreen);
+        }
+        updatePanelsYaw(headRotation);
 
         ControllerState cs = controller != null ? controller.getState() : null;
         usingController = cs != null && cs.connected;
@@ -241,12 +279,24 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         // Les panneaux passent devant l'écran : on teste du dessus vers le dessous
         org.opengvr.core.ui.UiPanel hitPanel = null;
         int hitButton = org.opengvr.core.ui.UiPanel.NONE;
+        // Rayon exprimé dans le repère des panneaux (tournés de uiYaw quand ils suivent le regard)
+        float[] po = rayOrigin, pd = rayDir;
+        if (panelsFollowHead) {
+            po = rotate(rayOrigin, true);
+            pd = rotate(rayDir, true);
+        }
+        float[] ph = new float[3];
         for (int i = panels.size() - 1; i >= 0; i--) {
             org.opengvr.core.ui.UiPanel p = panels.get(i);
-            Integer b = p.hit(rayOrigin, rayDir, hit);
+            if (p.headLocked) {
+                continue;
+            }
+            Integer b = p.hit(po, pd, ph);
             if (b != null && hitPanel == null) {
                 hitPanel = p;
                 hitButton = b;
+                float[] w = panelsFollowHead ? rotate(ph, false) : ph;
+                System.arraycopy(w, 0, hit, 0, 3);
             }
         }
         pointerPanel = hitPanel;
@@ -257,9 +307,54 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
             callbacks.onPointer(false, 0, 0);
         } else {
             panelHit = false;
-            pointerOnScreen = screen.intersect(rayOrigin, rayDir, uv, hit);
+            pointerOnScreen = fov <= 0 && screen.intersect(rayOrigin, rayDir, uv, hit);
             callbacks.onPointer(pointerOnScreen, uv[0], uv[1]);
         }
+    }
+
+    /** Lacet des panneaux : ils suivent la tête dès qu'elle s'en écarte de plus de 30°. */
+    private void updatePanelsYaw(float[] r) {
+        if (!panelsFollowHead) {
+            return;
+        }
+        float yaw = (float) Math.atan2(r[2], r[8]);
+        if (!uiYawSet) {
+            uiYaw = yaw;
+            uiYawSet = true;
+        }
+        float d = wrap(yaw - uiYaw);
+        if (Math.abs(d) > Math.toRadians(30)) {
+            uiFollowing = true;
+        }
+        if (uiFollowing) {
+            uiYaw = wrap(uiYaw + d * 0.08f);
+            if (Math.abs(d) < Math.toRadians(2)) {
+                uiFollowing = false;
+            }
+        }
+        android.opengl.Matrix.setRotateM(uiModel, 0, (float) Math.toDegrees(uiYaw), 0, 1, 0);
+    }
+
+    private static float wrap(float a) {
+        while (a > Math.PI) a -= 2 * Math.PI;
+        while (a < -Math.PI) a += 2 * Math.PI;
+        return a;
+    }
+
+    /** Applique la rotation des panneaux à un vecteur (inverse = du monde vers les panneaux). */
+    private float[] rotate(float[] v, boolean inverse) {
+        tmp4[0] = v[0];
+        tmp4[1] = v[1];
+        tmp4[2] = v[2];
+        tmp4[3] = 0;
+        float[] m = uiModel;
+        if (inverse) {
+            float[] t = new float[16];
+            android.opengl.Matrix.transposeM(t, 0, uiModel, 0);
+            m = t;
+        }
+        android.opengl.Matrix.multiplyMV(tmp4b, 0, m, 0, tmp4, 0);
+        return new float[]{tmp4b[0], tmp4b[1], tmp4b[2]};
     }
 
     @Override
@@ -275,12 +370,27 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
             return;
         }
         drawBackground(eye, view, projection);
-        screen.setCrop(l.eyeRect(eye));
-        screen.draw(view, projection);
-        for (org.opengvr.core.ui.UiPanel p : panels) {
-            p.draw(view, projection);
+        android.opengl.Matrix.setIdentityM(eyeView, 0);
+        android.opengl.Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+        if (headLockedFov > 0) {
+            // Image de la caméra fixée à la tête ; téléphone retourné : image retournée (comme la RA)
+            screen.setCrop(settings.reverseLandscape ? REVERSED : l.eyeRect(eye));
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+            screen.draw(eyeView, projection);
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        } else {
+            screen.setCrop(l.eyeRect(eye));
+            screen.draw(view, projection);
         }
-        drawOverlay(view, projection);
+        float[] pv = view;
+        if (panelsFollowHead) {
+            android.opengl.Matrix.multiplyMM(panelView, 0, view, 0, uiModel, 0);
+            pv = panelView;
+        }
+        for (org.opengvr.core.ui.UiPanel p : panels) {
+            p.draw(p.headLocked ? eyeView : pv, projection);
+        }
+        drawOverlay(pv, projection);
 
         if (!showPointer) {
             return;

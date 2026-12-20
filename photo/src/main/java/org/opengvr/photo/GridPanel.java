@@ -5,11 +5,13 @@ import android.graphics.Paint;
 
 import org.opengvr.core.ui.UiPanel;
 
-/** Grille de cadrage (règle des tiers), posée sur l'aperçu ; elle ne capte pas le pointeur. */
+/** Grille de cadrage (règle des tiers), posée sur l'image de la caméra ; elle ne capte pas le pointeur. */
 public class GridPanel extends UiPanel {
-    public GridPanel() {
-        super(1600, 900);
+    /** @param format43 grille pour une image 4:3 (sinon 16:9) */
+    public GridPanel(boolean format43) {
+        super(1600, format43 ? 1200 : 900);
         clickThrough = true;
+        headLocked = true;   // posée sur l'image de la caméra, qui suit la tête
     }
 
     @Override

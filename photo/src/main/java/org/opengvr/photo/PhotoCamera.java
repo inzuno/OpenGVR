@@ -86,8 +86,13 @@ public class PhotoCamera {
     public volatile boolean stabilization = true;
     private Size photoSize;
     private Size videoSize = new Size(1920, 1080);
-    public final Size previewSize = new Size(1920, 1080);
+    public volatile Size previewSize = new Size(1920, 1080);
+    private List<Size> allPhotoSizes = new ArrayList<>();
     private List<Size> photoSizes = new ArrayList<>();
+    private List<Size> previewSizes = new ArrayList<>();
+    private boolean format43 = true;
+    /** Téléphone tenu dans l'autre sens dans le casque : photos et vidéos à retourner de 180°. */
+    public volatile boolean upsideDown;
     private List<Size> videoSizes = new ArrayList<>();
     private volatile boolean recording;
     private volatile boolean panoramaShot;
@@ -117,8 +122,10 @@ public class PhotoCamera {
                 return false;
             }
             StreamConfigurationMap map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            photoSizes = new ArrayList<>(Arrays.asList(map.getOutputSizes(ImageFormat.JPEG)));
-            Collections.sort(photoSizes, (a, b) -> Long.compare((long) b.getWidth() * b.getHeight(), (long) a.getWidth() * a.getHeight()));
+            allPhotoSizes = new ArrayList<>(Arrays.asList(map.getOutputSizes(ImageFormat.JPEG)));
+            Collections.sort(allPhotoSizes, (a, b) -> Long.compare((long) b.getWidth() * b.getHeight(), (long) a.getWidth() * a.getHeight()));
+            previewSizes = new ArrayList<>(Arrays.asList(map.getOutputSizes(SurfaceTexture.class)));
+            filterPhotoSizes();
             photoSize = photoSizes.get(0);
             videoSizes.clear();
             for (Size s : map.getOutputSizes(MediaRecorder.class)) {
@@ -141,6 +148,58 @@ public class PhotoCamera {
             Log.w(TAG, e);
             return false;
         }
+    }
+
+    private static boolean ratio(Size s, float r) {
+        return Math.abs((float) s.getWidth() / s.getHeight() - r) < 0.03f;
+    }
+
+    private void filterPhotoSizes() {
+        float r = format43 ? 4f / 3f : 16f / 9f;
+        photoSizes = new ArrayList<>();
+        for (Size s : allPhotoSizes) {
+            if (ratio(s, r)) {
+                photoSizes.add(s);
+            }
+        }
+        if (photoSizes.isEmpty()) {
+            photoSizes.addAll(allPhotoSizes);
+        }
+    }
+
+    public boolean isFormat43() {
+        return format43;
+    }
+
+    /**
+     * Choisit le format des photos (4:3 = capteur entier, 16:9 = recadré) et la taille de
+     * l'aperçu qui va avec (16:9 en vidéo). Renvoie vrai si l'aperçu change de taille : il faut
+     * alors fermer puis rouvrir la caméra.
+     */
+    public boolean configure(boolean photo43, boolean videoMode) {
+        if (photo43 != format43 || photoSizes.isEmpty()) {
+            format43 = photo43;
+            filterPhotoSizes();
+            if (photoSize == null || !photoSizes.contains(photoSize)) {
+                photoSize = photoSizes.get(0);
+            }
+        }
+        float r = format43 && !videoMode ? 4f / 3f : 16f / 9f;
+        Size best = null;
+        for (Size s : previewSizes) {
+            // Autour de 1080 pixels de haut, pas plus large que 1920 : net et fluide
+            if (ratio(s, r) && s.getWidth() <= 1920) {
+                if (best == null || Math.abs(s.getHeight() - 1080) < Math.abs(best.getHeight() - 1080)) {
+                    best = s;
+                }
+            }
+        }
+        if (best == null) {
+            best = new Size(1920, 1080);
+        }
+        boolean changed = !best.equals(previewSize);
+        previewSize = best;
+        return changed;
     }
 
     public List<Size> getPhotoSizes() {
@@ -353,7 +412,8 @@ public class PhotoCamera {
             applyCommon(b, true);
             // Le téléphone est en paysage dans le casque : orientation du capteur - 90°
             Integer so = chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
-            b.set(CaptureRequest.JPEG_ORIENTATION, ((so != null ? so : 90) - 90 + 360) % 360);
+            // (+180° si le téléphone est retourné dans le casque)
+            b.set(CaptureRequest.JPEG_ORIENTATION, ((so != null ? so : 90) - 90 + (upsideDown ? 180 : 0) + 360) % 360);
             b.set(CaptureRequest.JPEG_QUALITY, (byte) 95);
             session.capture(b.build(), null, handler);
         } catch (CameraAccessException e) {
@@ -445,7 +505,7 @@ public class PhotoCamera {
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
             recorder.setAudioEncodingBitRate(128_000);
             recorder.setAudioSamplingRate(48000);
-            recorder.setOrientationHint(0);   // paysage
+            recorder.setOrientationHint(upsideDown ? 180 : 0);   // paysage
             recorder.prepare();
         } catch (Exception e) {
             listener.onCameraError("Vidéo impossible : " + e.getMessage());

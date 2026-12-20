@@ -101,7 +101,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     @Override
     protected void onResume() {
         super.onResume();
-        org.opengvr.core.LandscapeLock.acquire(this, VrSettings.load(this).reverseLandscape);
+        VrSettings current = VrSettings.load(this);
+        org.opengvr.core.LandscapeLock.acquire(this, current.reverseLandscape);
+        scene.setArFormat43(current.arFormat43);
         vrView.onResume();
         controller.connect();
         applyArMode();

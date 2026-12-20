@@ -44,8 +44,16 @@ public class PassthroughCamera {
         this.context = context.getApplicationContext();
     }
 
-    /** Choisit la caméra arrière principale ; renvoie la taille d'image retenue. */
+    /** Choisit la caméra arrière principale (image 16:9) ; renvoie la taille d'image retenue. */
     public Size prepare() {
+        return prepare(false);
+    }
+
+    /**
+     * Choisit la caméra arrière principale ; renvoie la taille d'image retenue.
+     * @param format43 image 4:3 (tout le capteur) au lieu de 16:9 (recadrée en hauteur)
+     */
+    public Size prepare(boolean format43) {
         try {
             CameraManager cm = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
             String id = backCameraId(cm);
@@ -55,10 +63,11 @@ public class PassthroughCamera {
             CameraCharacteristics ch = cm.getCameraCharacteristics(id);
             StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Size best = null;
+            float ratio = format43 ? 4f / 3f : 16f / 9f;
             for (Size s : map.getOutputSizes(SurfaceTexture.class)) {
-                // 16:9, autour de 1280 x 720 : assez net dans le casque, faible latence
-                if (Math.abs((float) s.getWidth() / s.getHeight() - 16f / 9f) < 0.02f && s.getWidth() <= 1920) {
-                    if (best == null || Math.abs(s.getWidth() - 1280) < Math.abs(best.getWidth() - 1280)) {
+                // Autour de 720 pixels de haut : assez net dans le casque, faible latence
+                if (Math.abs((float) s.getWidth() / s.getHeight() - ratio) < 0.02f && s.getWidth() <= 1920) {
+                    if (best == null || Math.abs(s.getHeight() - 720) < Math.abs(best.getHeight() - 720)) {
                         best = s;
                     }
                 }
@@ -75,7 +84,7 @@ public class PassthroughCamera {
             SizeF sensor = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
             float[] focals = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
             if (sensor != null && focals != null && focals.length > 0) {
-                // Le capteur est recadré en 16:9 sur sa largeur
+                // Capteur 4:3 : le 16:9 est recadré en hauteur, la largeur (donc le champ horizontal) ne change pas
                 horizontalFov = (float) (2 * Math.atan(sensor.getWidth() / (2 * focals[0])));
             }
             Log.i(TAG, "Caméra " + id + " " + best + " champ " + Math.toDegrees(horizontalFov) + "° capteur "

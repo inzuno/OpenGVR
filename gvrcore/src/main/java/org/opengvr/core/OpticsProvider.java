@@ -15,7 +15,8 @@ public class OpticsProvider extends ContentProvider {
     static final String[] KEYS = {
             VrSettings.KEY_LENS_SEP, VrSettings.KEY_VERT_OFFSET, VrSettings.KEY_DISTORTION_SCALE,
             VrSettings.KEY_CHROMA, VrSettings.KEY_FOV, VrSettings.KEY_PREDICT, VrSettings.KEY_DPI,
-            VrSettings.KEY_REVERSE, VrSettings.KEY_CTRL_DRIFT, VrSettings.KEY_CTRL_CAL};
+            VrSettings.KEY_REVERSE, VrSettings.KEY_CTRL_DRIFT, VrSettings.KEY_CTRL_CAL,
+            VrSettings.KEY_AR_43};
 
     @Override
     public boolean onCreate() {
@@ -30,7 +31,8 @@ public class OpticsProvider extends ContentProvider {
                 Math.round(s.lensSeparation * 1000), Math.round(s.verticalOffset * 1000),
                 Math.round(s.distortionScale * 100), s.chromaCorrection ? 1 : 0, Math.round(s.halfFovDeg),
                 Math.round(s.predictionSeconds * 1000), Math.round(s.dpiOverride), s.reverseLandscape ? 1 : 0,
-                Math.round(s.controllerDrift * 1000), s.controllerCalibrationSeconds});
+                Math.round(s.controllerDrift * 1000), s.controllerCalibrationSeconds,
+                s.arFormat43 ? 1 : 0});
         return c;
     }
 

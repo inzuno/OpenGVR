@@ -26,6 +26,10 @@
         android:label="@string/app_label"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="true">
+        <!-- Application VR pour le service Samsung Gear VR : lancée hors du casque, elle
+             affiche « Insérez l'appareil dans le Gear VR » puis démarre directement dans le
+             casque au branchement (sans l'assistant d'installation Oculus). -->
+        <meta-data android:name="com.samsung.android.vr.application.mode" android:value="vr_only" />
         <activity
             android:name=".LauncherActivity"
             android:screenOrientation="landscape"

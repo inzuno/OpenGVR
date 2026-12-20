@@ -29,7 +29,7 @@ Testé sur Galaxy S9 (SM-G960F, Android 10), sans root.
 
 Voir la section « Préparer le téléphone » de
 [MoonlightGVR](https://github.com/inzuno/moonlightGVR/blob/gearvr/README_GEARVR.md) : il faut empêcher le
-service Samsung Gear VR de lancer l'interface Oculus quand on branche le casque.
+service Samsung Gear VR de lancer l'interface Oculus quand on branche le casque (appli Oculus installée, mode développeur Gear VR activé, Mirroring mode désactivé).
 
 ## Utilisation
 

@@ -100,7 +100,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         camera.flash = prefs.getInt("photo_flash", PhotoCamera.FLASH_OFF);
         camera.stabilization = prefs.getBoolean("photo_stab", true);
         // Téléphone retourné dans le casque : photos et vidéos remises à l'endroit
-        camera.upsideDown = settings.reverseLandscape;
+        camera.upsideDown = settings.reverseLandscape ^ (settings.cameraTurns == 2);
         format43 = prefs.getBoolean("photo_4_3", true);
         camera.configure(format43, mode == MODE_VIDEO);
         try {
@@ -119,7 +119,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         scene.setVideoSize(camera.previewSize.getWidth(), camera.previewSize.getHeight());
         // Comme la réalité augmentée : même correction d'orientation (image livrée pour le
         // portrait), image fixée à la tête et à sa taille réelle ; l'interface suit le regard
-        scene.setScreenQuarterTurns(org.opengvr.core.PassthroughLayer.BASE_TURNS);
+        scene.setScreenQuarterTurns((org.opengvr.core.PassthroughLayer.BASE_TURNS + settings.cameraTurns) & 3);
         scene.setHeadLockedScreen(camera.horizontalFov);
         scene.setPanelsFollowHead(true);
         settingsPanel = new PhotoSettingsPanel(this);

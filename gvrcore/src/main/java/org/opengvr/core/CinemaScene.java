@@ -109,6 +109,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
     }
 
     private volatile PassthroughLayer passthrough;
+    private int lastCameraTurns = -1;
 
     /** Caméra arrière utilisable comme fond (BG_CAMERA). À fournir avant l'initialisation GL. */
     public void setPassthrough(PassthroughLayer p) {
@@ -226,6 +227,10 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
                 passthrough.setEnabled(want);
             }
             passthrough.setFormat43(settings.arFormat43);
+            if (settings.cameraTurns != lastCameraTurns) {
+                lastCameraTurns = settings.cameraTurns;
+                passthrough.setExtraTurns(lastCameraTurns);
+            }
             passthrough.update();
         }
         for (org.opengvr.core.ui.UiPanel p : pendingInit) {

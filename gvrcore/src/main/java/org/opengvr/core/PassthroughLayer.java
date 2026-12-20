@@ -40,6 +40,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     /** À appeler sur le thread GL (création de la surface). */
     public void init(VrSettings settings) {
         wantedFormat43 = settings.arFormat43;
+        extraTurns = settings.cameraTurns & 3;
         init(settings.reverseLandscape);
     }
 

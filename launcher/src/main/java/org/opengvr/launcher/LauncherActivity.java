@@ -61,7 +61,6 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     private volatile String controllerStatus = "manette non connectée";
     /** Réalité augmentée : 0 = non, 1 = caméra + menu, 2 = caméra seule. */
     private int arMode;
-    private int cameraTurns;
     private static final String[] AR_LABELS = {"Désactivée", "Caméra + menu", "Caméra seule"};
 
     @Override
@@ -77,13 +76,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         controller.setListener(this);
         scene = new LauncherScene(this, settings, controller, this);
         arMode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_mode", 0);
-        android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(this);
-        if (!prefs.getBoolean("ar_turns_v2", false)) {
-            // La correction de base est passée de 3 à 1 quart de tour : on garde la même image
-            prefs.edit().putInt("ar_turns", (prefs.getInt("ar_turns", 0) + 2) & 3).putBoolean("ar_turns_v2", true).apply();
-        }
-        cameraTurns = prefs.getInt("ar_turns", 0);
-        scene.setCameraTurns(cameraTurns);
+        // Ancien réglage caché, remplacé par « Rotation de la caméra (RA) » dans le réglage optique
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .remove("ar_turns").remove("ar_turns_v2").apply();
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -109,6 +104,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         VrSettings current = VrSettings.load(this);
         org.opengvr.core.LandscapeLock.acquire(this, current.reverseLandscape);
         scene.setArFormat43(current.arFormat43);
+        scene.setCameraTurns(current.cameraTurns);
         vrView.onResume();
         controller.connect();
         applyArMode();
@@ -151,12 +147,6 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         } else {
             back();
         }
-    }
-
-    private void rotateCamera(int delta) {
-        cameraTurns = (cameraTurns + delta + 4) % 4;
-        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("ar_turns", cameraTurns).apply();
-        scene.setCameraTurns(cameraTurns);
     }
 
     /** Passe au mode de réalité augmentée suivant. */

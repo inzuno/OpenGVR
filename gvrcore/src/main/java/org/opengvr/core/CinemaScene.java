@@ -115,6 +115,11 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         passthrough = p;
     }
 
+    /** Rotation de l'image de l'écran en quarts de tour (image d'une caméra, par exemple). */
+    public void setScreenQuarterTurns(int turns) {
+        screen.setQuarterTurns(turns);
+    }
+
     /** Ajoute un panneau cliquable (n'importe quel thread). */
     public void addPanel(org.opengvr.core.ui.UiPanel p) {
         panels.add(p);

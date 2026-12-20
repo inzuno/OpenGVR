@@ -46,6 +46,8 @@ public class UiPanel {
     private volatile boolean dirty = true;
     private volatile boolean visible = true;
     private volatile int hover = NONE;
+    /** Panneau seulement décoratif (grille, cadre) : il ne capte jamais le pointeur. */
+    protected boolean clickThrough;
 
     // Position dans le monde (devant l'utilisateur, plan perpendiculaire à -z)
     private float width, height, distance, centerY;
@@ -142,7 +144,7 @@ public class UiPanel {
      *         ou null si le panneau n'est pas touché.
      */
     public Integer hit(float[] origin, float[] dir, float[] hitOut) {
-        if (!visible || !glReady) {
+        if (!visible || !glReady || clickThrough) {
             return null;
         }
         float[] uv = new float[2];

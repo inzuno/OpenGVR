@@ -194,6 +194,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     break;
                 }
             }
+            // WebGVR (navigateur), s'il est installé
+            for (String pkg : new String[]{"org.opengvr.web.debug", "org.opengvr.web"}) {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null) {
+                    tiles.put("web", new MenuPanel.Tile("WebGVR", "Navigateur internet",
+                            library.appIcon(li.getComponent()), COLOR_MEDIA, () -> launch(li)));
+                    break;
+                }
+            }
             // Applications ajoutées par l'utilisateur
             for (String flat : pinnedApps()) {
                 ComponentName cn = ComponentName.unflattenFromString(flat);

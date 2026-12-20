@@ -34,22 +34,31 @@ service Samsung Gear VR de lancer l'interface Oculus quand on branche le casque 
 ## Utilisation
 
 1. Installer MoonlightGVR puis OpenGVR (les deux APK doivent être signés avec la même clé, c'est le cas des
-   releases).
-2. Dans MoonlightGVR, hors du casque : appairer le PC, ouvrir une fois sa liste de jeux, et cocher
-   (MoonlightGVR est toujours en mode Gear VR).
-3. Lancer OpenGVR, puis glisser le téléphone dans le casque.
+   releases) et préparer le téléphone (voir ci-dessus).
+2. Dans MoonlightGVR, hors du casque : appairer le PC et ouvrir une fois sa liste de jeux.
+3. Ouvrir OpenGVR, **mettre le casque**, puis choisir les tuiles dans le casque.
 
-| Commande | Action |
-|---|---|
-| Viser une tuile (manette ou regard) | la sélectionner |
-| Gâchette, clic du pavé de la manette, tape sur le pavé du casque | ouvrir |
-| Retour (manette ou casque) | page précédente |
-| Glisser ←/→ sur la manette | page suivante / précédente |
-| Home (manette) ou appui long sur le pavé du casque | recentrer |
-| Home (appui long) | réalité augmentée : désactivée → caméra + menu → caméra seule |
+Tout s'utilise **avec ou sans manette** : sans manette, on vise au regard (point au centre de la vue).
 
-Dans le lecteur : gâchette, clic du pavé ou tape sur le casque = lecture/pause, glisser ←/→ = reculer/avancer
-de 10 s, glisser ↑/↓ = changer de format (si la détection automatique se trompe), Retour = quitter.
+| Manette | Casque | Action |
+|---|---|---|
+| Viser une tuile | Regarder une tuile | la sélectionner |
+| Gâchette ou clic du pavé | Tape sur le pavé | ouvrir |
+| Retour | Retour | page précédente (appui long : quitter) |
+| Glisser ←/→ | Glisser avant/arrière | page suivante / précédente |
+| Home | Home, ou appui long sur le pavé | recentrer |
+| Home (appui long) | Home (appui long) | réalité augmentée : désactivée → caméra + menu → caméra seule |
+
+Dans le lecteur : gâchette ou tape = lecture/pause ; glisser avant/arrière = ±10 s ; glisser haut/bas =
+changer de format (si la détection automatique se trompe) ; Retour = quitter.
+
+**Mode test** (tuile de l'accueil) : consignes avec compte à rebours dans le casque, enregistrement de tous les
+événements du casque et de la manette (fichiers `files/tests/` de l'application), mesure de la dérive de la
+manette. Utile pour signaler un problème.
+
+**Applis du téléphone** (NewPipe, YouTube…) : « Ajouter une appli » sur l'accueil ; elles s'affichent dans l'écran
+virtuel Samsung. Pour les piloter avec la manette, activer le service d'accessibilité « OpenGVR : manette Gear VR
+dans les applis » (Paramètres > Accessibilité > Services installés).
 
 Réalité augmentée : la caméra arrière doit être dégagée (retirer le cache avant du casque si besoin).
 

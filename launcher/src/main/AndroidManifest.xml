@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Bibliothèque de jeux de MoonlightGVR. La permission est déclarée dans les deux
-         applications (même clé de signature) pour ne pas dépendre de l'ordre d'installation. -->
-    <permission
-        android:name="org.opengvr.permission.LIBRARY"
-        android:protectionLevel="signature" />
-    <uses-permission android:name="org.opengvr.permission.LIBRARY" />
+    <!-- Bibliothèque de jeux de MoonlightGVR : permission org.opengvr.permission.LIBRARY,
+         déclarée par gvrcore dans les deux applications (ordre d'installation indifférent). -->
 
     <!-- Photos et vidéos du téléphone (Gear 360, appareil photo...) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />

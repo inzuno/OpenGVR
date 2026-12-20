@@ -11,7 +11,24 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
 
+    <!-- Partage de la bibliothèque de jeux et des réglages optiques entre les applications
+         OpenGVR (même clé de signature exigée) -->
+    <permission
+        android:name="org.opengvr.permission.LIBRARY"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="org.opengvr.permission.LIBRARY" />
+
+    <queries>
+        <package android:name="org.opengvr.launcher" />
+        <package android:name="org.opengvr.launcher.debug" />
+    </queries>
+
     <application>
+        <provider
+            android:name="org.opengvr.core.OpticsProvider"
+            android:authorities="${applicationId}.optics"
+            android:readPermission="org.opengvr.permission.LIBRARY"
+            android:exported="true" />
         <activity
             android:name="org.opengvr.core.DiagnosticActivity"
             android:label="@string/gvr_diag_title"

@@ -1,0 +1,55 @@
+package org.opengvr.core;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+
+/**
+ * Expose les réglages optiques (lentilles, distorsion, prédiction...) de cette application
+ * aux autres applications OpenGVR signées avec la même clé. Le lanceur OpenGVR sert de
+ * référence : un seul réglage dans la mire vaut pour toutes les applications.
+ */
+public class OpticsProvider extends ContentProvider {
+    static final String[] KEYS = {
+            VrSettings.KEY_LENS_SEP, VrSettings.KEY_VERT_OFFSET, VrSettings.KEY_DISTORTION_SCALE,
+            VrSettings.KEY_CHROMA, VrSettings.KEY_FOV, VrSettings.KEY_PREDICT, VrSettings.KEY_DPI,
+            VrSettings.KEY_REVERSE};
+
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        VrSettings s = VrSettings.loadLocal(getContext());
+        MatrixCursor c = new MatrixCursor(KEYS);
+        c.addRow(new Object[]{
+                Math.round(s.lensSeparation * 1000), Math.round(s.verticalOffset * 1000),
+                Math.round(s.distortionScale * 100), s.chromaCorrection ? 1 : 0, Math.round(s.halfFovDeg),
+                Math.round(s.predictionSeconds * 1000), Math.round(s.dpiOverride), s.reverseLandscape ? 1 : 0});
+        return c;
+    }
+
+    @Override
+    public String getType(Uri uri) {
+        return null;
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException();
+    }
+}

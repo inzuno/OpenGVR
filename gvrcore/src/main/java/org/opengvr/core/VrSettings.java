@@ -53,7 +53,54 @@ public class VrSettings {
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ENABLED, false);
     }
 
+    /** Applications dont les réglages optiques font référence (le lanceur OpenGVR). */
+    public static final String[] MASTER_PACKAGES = {"org.opengvr.launcher.debug", "org.opengvr.launcher"};
+
+    /** Paquet de référence installé (autre que l'application courante), ou null. */
+    public static String masterPackage(Context context) {
+        for (String pkg : MASTER_PACKAGES) {
+            if (pkg.equals(context.getPackageName())) {
+                return null;
+            }
+            try {
+                context.getPackageManager().getPackageInfo(pkg, 0);
+                return pkg;
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Réglages de l'application, avec les réglages optiques du lanceur OpenGVR s'il est
+     * installé (pour qu'un seul réglage de la mire vaille partout).
+     */
     public static VrSettings load(Context context) {
+        VrSettings s = loadLocal(context);
+        String master = masterPackage(context);
+        if (master == null) {
+            return s;
+        }
+        try (android.database.Cursor c = context.getContentResolver().query(
+                android.net.Uri.parse("content://" + master + ".optics"), null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                s.lensSeparation = c.getInt(0) / 1000f;
+                s.verticalOffset = c.getInt(1) / 1000f;
+                s.distortionScale = c.getInt(2) / 100f;
+                s.chromaCorrection = c.getInt(3) != 0;
+                s.halfFovDeg = c.getInt(4);
+                s.predictionSeconds = c.getInt(5) / 1000f;
+                s.dpiOverride = c.getInt(6);
+                s.reverseLandscape = c.getInt(7) != 0;
+            }
+        } catch (Exception e) {
+            android.util.Log.w("VrSettings", "Réglages du lanceur OpenGVR inaccessibles", e);
+        }
+        return s;
+    }
+
+    /** Réglages enregistrés dans cette application uniquement. */
+    public static VrSettings loadLocal(Context context) {
         SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
         VrSettings s = new VrSettings();
         s.lensSeparation = getInt(p, KEY_LENS_SEP, 62) / 1000f;

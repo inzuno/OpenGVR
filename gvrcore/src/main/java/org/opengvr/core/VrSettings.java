@@ -1,0 +1,98 @@
+package org.opengvr.core;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.preference.PreferenceManager;
+
+/**
+ * Réglages Gear VR, lus dans les SharedPreferences par défaut de l'application
+ * (ce qui permet de les exposer dans l'écran de préférences de l'appli hôte).
+ */
+public class VrSettings {
+    public static final String KEY_ENABLED = "gvr_enabled";
+    public static final String KEY_LENS_SEP = "gvr_lens_sep_mm";
+    public static final String KEY_VERT_OFFSET = "gvr_vert_offset_mm";
+    public static final String KEY_DISTORTION_SCALE = "gvr_distortion_scale";
+    public static final String KEY_CHROMA = "gvr_chroma";
+    public static final String KEY_FOV = "gvr_fov_deg";
+    public static final String KEY_PREDICT = "gvr_predict_ms";
+    public static final String KEY_SCREEN_DIST = "gvr_screen_dist_cm";
+    public static final String KEY_SCREEN_SIZE = "gvr_screen_width_cm";
+    public static final String KEY_REVERSE = "gvr_reverse_landscape";
+    public static final String KEY_CTRL_MODE = "gvr_ctrl_mode";
+    public static final String KEY_CTRL_HAND = "gvr_ctrl_left_hand";
+    public static final String KEY_DPI = "gvr_dpi";
+    public static final String KEY_CURVED = "gvr_curved";
+
+    public static final String CTRL_MODE_POINTER = "pointer";
+    public static final String CTRL_MODE_TRACKPAD = "trackpad";
+
+    /** Écart entre les centres des lentilles (m). Gear VR : 62 mm. */
+    public float lensSeparation;
+    /** Décalage vertical du centre des lentilles par rapport au centre de l'écran (m). */
+    public float verticalOffset;
+    /** Facteur multiplicatif appliqué à la courbe de distorsion (1 = profil Gear VR d'origine). */
+    public float distortionScale;
+    public boolean chromaCorrection;
+    /** Demi-champ de vision rendu par œil (degrés). */
+    public float halfFovDeg;
+    /** Prédiction de mouvement de la tête (secondes). */
+    public float predictionSeconds;
+    /** Distance de l'écran virtuel (m). */
+    public float screenDistance;
+    /** Largeur de l'écran virtuel (m). */
+    public float screenWidth;
+    public boolean reverseLandscape;
+    public String controllerMode;
+    public boolean leftHanded;
+    /** Densité de l'écran forcée (0 = valeur fournie par Android). */
+    public float dpiOverride;
+    public boolean curvedScreen;
+
+    public static boolean isEnabled(Context context) {
+        return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ENABLED, false);
+    }
+
+    public static VrSettings load(Context context) {
+        SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
+        VrSettings s = new VrSettings();
+        s.lensSeparation = getInt(p, KEY_LENS_SEP, 62) / 1000f;
+        s.verticalOffset = getInt(p, KEY_VERT_OFFSET, 0) / 1000f;
+        s.distortionScale = getInt(p, KEY_DISTORTION_SCALE, 100) / 100f;
+        s.chromaCorrection = p.getBoolean(KEY_CHROMA, true);
+        s.halfFovDeg = getInt(p, KEY_FOV, 50);
+        s.predictionSeconds = getInt(p, KEY_PREDICT, 30) / 1000f;
+        s.screenDistance = getInt(p, KEY_SCREEN_DIST, 250) / 100f;
+        s.screenWidth = getInt(p, KEY_SCREEN_SIZE, 350) / 100f;
+        s.reverseLandscape = p.getBoolean(KEY_REVERSE, false);
+        s.controllerMode = p.getString(KEY_CTRL_MODE, CTRL_MODE_POINTER);
+        s.leftHanded = p.getBoolean(KEY_CTRL_HAND, false);
+        s.dpiOverride = getInt(p, KEY_DPI, 0);
+        s.curvedScreen = p.getBoolean(KEY_CURVED, false);
+        return s;
+    }
+
+    public void save(Context context) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .putInt(KEY_LENS_SEP, Math.round(lensSeparation * 1000))
+                .putInt(KEY_VERT_OFFSET, Math.round(verticalOffset * 1000))
+                .putInt(KEY_DISTORTION_SCALE, Math.round(distortionScale * 100))
+                .putInt(KEY_SCREEN_DIST, Math.round(screenDistance * 100))
+                .putInt(KEY_SCREEN_SIZE, Math.round(screenWidth * 100))
+                .apply();
+    }
+
+    // Les préférences numériques peuvent avoir été enregistrées en texte
+    // (EditTextPreference) ou en entier (SeekBarPreference) : on accepte les deux.
+    private static int getInt(SharedPreferences p, String key, int def) {
+        try {
+            return p.getInt(key, def);
+        } catch (ClassCastException e) {
+            try {
+                return Integer.parseInt(p.getString(key, Integer.toString(def)).trim());
+            } catch (Exception e2) {
+                return def;
+            }
+        }
+    }
+}

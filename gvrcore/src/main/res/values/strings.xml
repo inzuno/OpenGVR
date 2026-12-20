@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gvr_diag_title">Diagnostic Gear VR</string>
+    <string name="gvr_test_title">Test VR</string>
+</resources>

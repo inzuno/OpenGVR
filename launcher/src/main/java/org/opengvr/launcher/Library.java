@@ -1,0 +1,157 @@
+package org.opengvr.launcher;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.util.Log;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Ce que le lanceur sait trouver sur le téléphone : PC et jeux de MoonlightGVR, applis Cardboard. */
+public class Library {
+    private static final String TAG = "OpenGVR";
+    static final String[] MOONLIGHT_PACKAGES = {"org.opengvr.moonlight.debug", "org.opengvr.moonlight"};
+
+    public static class Computer {
+        public String uuid, name;
+    }
+
+    public static class Game {
+        public String computerUuid;
+        public int appId;
+        public String name;
+        public boolean hdr;
+        public Bitmap boxArt;
+    }
+
+    public static class VrApp {
+        public String label;
+        public ComponentName component;
+        public Bitmap icon;
+    }
+
+    private final Context context;
+
+    public Library(Context context) {
+        this.context = context;
+    }
+
+    /** Paquet MoonlightGVR installé, ou null. */
+    public String moonlightPackage() {
+        PackageManager pm = context.getPackageManager();
+        for (String p : MOONLIGHT_PACKAGES) {
+            try {
+                pm.getPackageInfo(p, 0);
+                return p;
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        return null;
+    }
+
+    public List<Computer> computers() {
+        List<Computer> list = new ArrayList<>();
+        String pkg = moonlightPackage();
+        if (pkg == null) {
+            return list;
+        }
+        try (Cursor c = context.getContentResolver().query(
+                Uri.parse("content://library." + pkg + "/computers"), null, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                Computer pc = new Computer();
+                pc.uuid = c.getString(0);
+                pc.name = c.getString(1);
+                list.add(pc);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Bibliothèque MoonlightGVR inaccessible", e);
+        }
+        return list;
+    }
+
+    public List<Game> games(String computerUuid) {
+        List<Game> list = new ArrayList<>();
+        String pkg = moonlightPackage();
+        if (pkg == null) {
+            return list;
+        }
+        try (Cursor c = context.getContentResolver().query(
+                Uri.parse("content://library." + pkg + "/apps/" + computerUuid), null, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                Game g = new Game();
+                g.computerUuid = computerUuid;
+                g.appId = c.getInt(0);
+                g.name = c.getString(1);
+                g.hdr = c.getInt(2) != 0;
+                g.boxArt = loadBoxArt(pkg, computerUuid, g.appId);
+                list.add(g);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Liste des jeux inaccessible", e);
+        }
+        return list;
+    }
+
+    private Bitmap loadBoxArt(String pkg, String uuid, int appId) {
+        Uri uri = Uri.parse("content://poster." + pkg + "/boxart/" + uuid + "/" + appId);
+        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = 2;
+            return BitmapFactory.decodeStream(in, null, o);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Intent qui démarre directement le stream d'un jeu dans MoonlightGVR. */
+    public Intent streamIntent(Game g) {
+        String pkg = moonlightPackage();
+        Intent i = new Intent();
+        i.setComponent(new ComponentName(pkg, "com.limelight.ShortcutTrampoline"));
+        i.putExtra("UUID", g.computerUuid);
+        i.putExtra("AppId", Integer.toString(g.appId));
+        i.putExtra("AppName", g.name);
+        i.putExtra("HDR", g.hdr);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+
+    /** Applications Cardboard installées (catégorie com.google.intent.category.CARDBOARD). */
+    public List<VrApp> cardboardApps() {
+        List<VrApp> list = new ArrayList<>();
+        PackageManager pm = context.getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory("com.google.intent.category.CARDBOARD");
+        for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
+            if (ri.activityInfo == null || context.getPackageName().equals(ri.activityInfo.packageName)) {
+                continue;
+            }
+            VrApp a = new VrApp();
+            a.label = String.valueOf(ri.loadLabel(pm));
+            a.component = new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name);
+            a.icon = drawableToBitmap(ri.loadIcon(pm), 192);
+            list.add(a);
+        }
+        return list;
+    }
+
+    static Bitmap drawableToBitmap(Drawable d, int size) {
+        if (d == null) {
+            return null;
+        }
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        d.setBounds(0, 0, size, size);
+        d.draw(c);
+        return b;
+    }
+}

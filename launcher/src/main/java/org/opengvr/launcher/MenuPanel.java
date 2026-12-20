@@ -1,0 +1,216 @@
+package org.opengvr.launcher;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.text.TextUtils;
+import android.text.TextPaint;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Panneau de menu dessiné avec Canvas dans une image, affichée ensuite sur un écran
+ * incurvé en VR. Une page = un titre + une grille de tuiles (4 x 2), avec pagination.
+ */
+public class MenuPanel {
+    /** Coordonnées logiques du dessin ; l'image réelle fait 2048 x 1024 (puissance de 2, pour les mipmaps). */
+    public static final int W = 2400, H = 1200;
+    public static final int TEX_W = 2048, TEX_H = 1024;
+    private static final int COLS = 4, ROWS = 2, PER_PAGE = COLS * ROWS;
+    private static final int MARGIN = 70, HEADER = 170, FOOTER = 110, GAP = 40;
+
+    public static class Tile {
+        public final String title;
+        public final String subtitle;
+        public final Bitmap icon;
+        public final int color;
+        public final Runnable action;
+
+        public Tile(String title, String subtitle, Bitmap icon, int color, Runnable action) {
+            this.title = title;
+            this.subtitle = subtitle;
+            this.icon = icon;
+            this.color = color;
+            this.action = action;
+        }
+    }
+
+    public static class Page {
+        public final String title;
+        public final List<Tile> tiles = new ArrayList<>();
+        public String emptyMessage = "";
+        public int scroll;
+
+        public Page(String title) {
+            this.title = title;
+        }
+    }
+
+    // Zones cliquables
+    public static final int HIT_NONE = -1, HIT_BACK = -2, HIT_PREV = -3, HIT_NEXT = -4;
+
+    private final Bitmap bitmap = Bitmap.createBitmap(TEX_W, TEX_H, Bitmap.Config.ARGB_8888);
+    private final Canvas canvas = new Canvas(bitmap);
+
+    public MenuPanel() {
+        canvas.scale((float) TEX_W / W, (float) TEX_H / H);
+    }
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Rect src = new Rect();
+    private final RectF dst = new RectF();
+
+    private final Rect backRect = new Rect(MARGIN, 40, MARGIN + 330, HEADER - 30);
+    private final Rect prevRect = new Rect(W - MARGIN - 420, 40, W - MARGIN - 220, HEADER - 30);
+    private final Rect nextRect = new Rect(W - MARGIN - 200, 40, W - MARGIN, HEADER - 30);
+
+    public Bitmap getBitmap() {
+        return bitmap;
+    }
+
+    private Rect tileRect(int slot) {
+        int col = slot % COLS, row = slot / COLS;
+        int tw = (W - 2 * MARGIN - (COLS - 1) * GAP) / COLS;
+        int th = (H - HEADER - FOOTER - (ROWS - 1) * GAP) / ROWS;
+        int x = MARGIN + col * (tw + GAP), y = HEADER + row * (th + GAP);
+        return new Rect(x, y, x + tw, y + th);
+    }
+
+    /** Ce qui se trouve sous le point (u, v) : index de tuile, ou HIT_*. */
+    public int hitTest(Page page, boolean canGoBack, float u, float v) {
+        int x = (int) (u * W), y = (int) (v * H);
+        if (canGoBack && backRect.contains(x, y)) {
+            return HIT_BACK;
+        }
+        if (page.scroll > 0 && prevRect.contains(x, y)) {
+            return HIT_PREV;
+        }
+        if (page.scroll + PER_PAGE < page.tiles.size() && nextRect.contains(x, y)) {
+            return HIT_NEXT;
+        }
+        for (int slot = 0; slot < PER_PAGE; slot++) {
+            int i = page.scroll + slot;
+            if (i < page.tiles.size() && tileRect(slot).contains(x, y)) {
+                return i;
+            }
+        }
+        return HIT_NONE;
+    }
+
+    public void scroll(Page page, int dir) {
+        int max = Math.max(0, ((page.tiles.size() - 1) / PER_PAGE) * PER_PAGE);
+        page.scroll = Math.max(0, Math.min(max, page.scroll + dir * PER_PAGE));
+    }
+
+    public void draw(Page page, boolean canGoBack, int hover, String footer) {
+        // Fond dégradé, coins arrondis
+        canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+        fill.setShader(new LinearGradient(0, 0, 0, H, Color.rgb(28, 34, 54), Color.rgb(12, 14, 24), Shader.TileMode.CLAMP));
+        dst.set(0, 0, W, H);
+        canvas.drawRoundRect(dst, 60, 60, fill);
+        fill.setShader(null);
+
+        // En-tête
+        text.setColor(Color.WHITE);
+        text.setTextSize(84);
+        text.setFakeBoldText(true);
+        float titleX = canGoBack ? backRect.right + 40 : MARGIN;
+        canvas.drawText(ellipsize(page.title, W - titleX - 480), titleX, HEADER - 60, text);
+        text.setFakeBoldText(false);
+
+        if (canGoBack) {
+            button(backRect, "← Retour", hover == HIT_BACK);
+        }
+        if (page.scroll > 0) {
+            button(prevRect, "◀", hover == HIT_PREV);
+        }
+        if (page.scroll + PER_PAGE < page.tiles.size()) {
+            button(nextRect, "▶", hover == HIT_NEXT);
+        }
+
+        // Tuiles
+        if (page.tiles.isEmpty()) {
+            text.setColor(Color.rgb(170, 180, 200));
+            text.setTextSize(56);
+            canvas.drawText(ellipsize(page.emptyMessage, W - 2 * MARGIN), MARGIN, HEADER + 140, text);
+        }
+        for (int slot = 0; slot < PER_PAGE; slot++) {
+            int i = page.scroll + slot;
+            if (i >= page.tiles.size()) {
+                break;
+            }
+            drawTile(tileRect(slot), page.tiles.get(i), hover == i);
+        }
+
+        // Pied de page
+        text.setColor(Color.rgb(140, 150, 175));
+        text.setTextSize(44);
+        canvas.drawText(ellipsize(footer, W - 2 * MARGIN), MARGIN, H - 40, text);
+        if (page.tiles.size() > PER_PAGE) {
+            String p = (page.scroll / PER_PAGE + 1) + " / " + ((page.tiles.size() - 1) / PER_PAGE + 1);
+            canvas.drawText(p, W - MARGIN - text.measureText(p), H - 40, text);
+        }
+    }
+
+    private void button(Rect r, String label, boolean hover) {
+        fill.setColor(hover ? Color.rgb(90, 170, 255) : Color.rgb(50, 60, 90));
+        dst.set(r);
+        canvas.drawRoundRect(dst, 30, 30, fill);
+        text.setColor(Color.WHITE);
+        text.setTextSize(56);
+        float tw = text.measureText(label);
+        canvas.drawText(label, r.centerX() - tw / 2, r.centerY() + 20, text);
+    }
+
+    private void drawTile(Rect r, Tile t, boolean hover) {
+        dst.set(r);
+        if (hover) {
+            dst.inset(-12, -12);
+        }
+        fill.setColor(t.color);
+        canvas.drawRoundRect(dst, 36, 36, fill);
+        if (hover) {
+            fill.setStyle(Paint.Style.STROKE);
+            fill.setStrokeWidth(10);
+            fill.setColor(Color.WHITE);
+            canvas.drawRoundRect(dst, 36, 36, fill);
+            fill.setStyle(Paint.Style.FILL);
+        }
+
+        int textArea = 130;
+        if (t.icon != null) {
+            // Image dans la partie haute, proportions conservées
+            float availW = dst.width() - 40, availH = dst.height() - textArea - 30;
+            float s = Math.min(availW / t.icon.getWidth(), availH / t.icon.getHeight());
+            float iw = t.icon.getWidth() * s, ih = t.icon.getHeight() * s;
+            float cx = dst.centerX(), top = dst.top + 20 + (availH - ih) / 2;
+            src.set(0, 0, t.icon.getWidth(), t.icon.getHeight());
+            canvas.drawBitmap(t.icon, src, new RectF(cx - iw / 2, top, cx + iw / 2, top + ih), fill);
+        }
+
+        text.setColor(Color.WHITE);
+        text.setTextSize(52);
+        text.setFakeBoldText(true);
+        float baseline = t.icon != null ? dst.bottom - 80 : dst.centerY();
+        canvas.drawText(ellipsize(t.title, dst.width() - 50), dst.left + 25, baseline, text);
+        text.setFakeBoldText(false);
+        if (t.subtitle != null) {
+            text.setColor(Color.argb(200, 255, 255, 255));
+            text.setTextSize(38);
+            canvas.drawText(ellipsize(t.subtitle, dst.width() - 50), dst.left + 25, baseline + 55, text);
+        }
+    }
+
+    private String ellipsize(String s, float width) {
+        if (s == null) {
+            return "";
+        }
+        return TextUtils.ellipsize(s, text, width, TextUtils.TruncateAt.END).toString();
+    }
+}

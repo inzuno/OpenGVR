@@ -80,7 +80,7 @@ public class SettingsPanel extends UiPanel {
             minusPlus(l, 7, ID_B_MINUS, ID_B_PLUS, "−", "+");
         }
         l.add(new Button(ID_RECENTER, new Rect(30, y(8), 590, y(8) + ROW_H), "Recentrer la vue"));
-        l.add(new Button(ID_QUIT, new Rect(610, y(8), 1170, y(8) + ROW_H), "Quitter le stream"));
+        l.add(new Button(ID_QUIT, new Rect(610, y(8), 1170, y(8) + ROW_H), quitLabel));
         l.add(new Button(ID_CLOSE, new Rect(30, y(9) + 10, 1170, y(9) + ROW_H + 10), "Fermer"));
         setButtons(l);
     }
@@ -109,7 +109,7 @@ public class SettingsPanel extends UiPanel {
         drawCentered(String.format(Locale.FRANCE, "%.1f m", settings.screenDistance), vx, y(1) + 62);
         drawCentered(String.format(Locale.FRANCE, "%+.1f °/s", settings.controllerDrift), vx, y(3) + 62);
         paint.setTextSize(36);
-        drawCentered(VrSettings.BG_NAMES[settings.backgroundMode], vx, y(4) + 60);
+        drawCentered(backgroundName(), vx, y(4) + 60);
         paint.setTextSize(44);
         if (color) {
             int c = settings.backgroundColor;
@@ -132,14 +132,60 @@ public class SettingsPanel extends UiPanel {
         return (color & ~(255 << shift)) | (v << shift);
     }
 
-    private void cycleBackground(int dir) {
-        int i = 0;
-        for (int k = 0; k < BG_ORDER.length; k++) {
-            if (BG_ORDER[k] == settings.backgroundMode) {
-                i = k;
+    /** Objectifs du téléphone : la réalité augmentée défile avec chacun (0,6×, 1×, 3×...). */
+    private java.util.List<org.opengvr.core.CameraLenses.Lens> lenses = new java.util.ArrayList<>();
+
+    private String quitLabel = "Quitter le stream";
+
+    /** Libellé du bouton « quitter » (par défaut celui de MoonlightGVR). */
+    public void setQuitLabel(String label) {
+        quitLabel = label;
+        rebuild();
+    }
+
+    public void setLenses(java.util.List<org.opengvr.core.CameraLenses.Lens> l) {
+        lenses = l;
+        invalidate();
+    }
+
+    /** Fonds dans l'ordre de défilement : {mode, objectif} (objectif -1 hors réalité augmentée). */
+    private java.util.List<int[]> backgrounds() {
+        java.util.List<int[]> out = new java.util.ArrayList<>();
+        for (int m : BG_ORDER) {
+            if (m == VrSettings.BG_CAMERA && lenses.size() > 1) {
+                for (org.opengvr.core.CameraLenses.Lens lens : lenses) {
+                    out.add(new int[]{m, lens.kind});
+                }
+            } else {
+                out.add(new int[]{m, m == VrSettings.BG_CAMERA ? org.opengvr.core.CameraLenses.MAIN : -1});
             }
         }
-        settings.backgroundMode = BG_ORDER[(i + dir + BG_ORDER.length) % BG_ORDER.length];
+        return out;
+    }
+
+    private String backgroundName() {
+        String n = VrSettings.BG_NAMES[settings.backgroundMode];
+        if (settings.backgroundMode == VrSettings.BG_CAMERA && lenses.size() > 1) {
+            n += " " + org.opengvr.core.CameraLenses.find(lenses, settings.cameraLens).label();
+        }
+        return n;
+    }
+
+    private void cycleBackground(int dir) {
+        java.util.List<int[]> b = backgrounds();
+        int i = 0;
+        for (int k = 0; k < b.size(); k++) {
+            if (b.get(k)[0] == settings.backgroundMode
+                    && (b.get(k)[1] < 0 || b.get(k)[1] == settings.cameraLens || lenses.size() <= 1)) {
+                i = k;
+                break;
+            }
+        }
+        int[] next = b.get((i + dir + b.size()) % b.size());
+        settings.backgroundMode = next[0];
+        if (next[1] >= 0) {
+            settings.cameraLens = next[1];
+        }
     }
 
     public void press(int id) {

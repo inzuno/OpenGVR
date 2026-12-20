@@ -142,6 +142,8 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
             requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_CAMERA);
         }
         settingsPanel = new SettingsPanel(settings, this);
+        settingsPanel.setLenses(org.opengvr.core.CameraLenses.available(this));
+        settingsPanel.setQuitLabel("Quitter WebGVR");
         keyboard.setVisible(false);
         settingsPanel.setVisible(false);
         bookmarksPanel.setVisible(false);

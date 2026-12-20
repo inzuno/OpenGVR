@@ -105,7 +105,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         org.opengvr.core.LandscapeLock.acquire(this, current.reverseLandscape);
         scene.setArFormat43(current.arFormat43);
         scene.setCameraTurns(current.cameraTurns);
-        scene.setCameraLens(current.cameraLens);
+        arLens = prefs().getInt("ar_lens", org.opengvr.core.CameraLenses.MAIN);
+        scene.setCameraLens(arLens);
         vrView.onResume();
         controller.connect();
         applyArMode();
@@ -154,11 +155,39 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     }
 
     /** Passe au mode de réalité augmentée suivant. */
+    /**
+     * Bouton AR Mode : off → caméra + menu → caméra seule, et pour chaque mode chacun des
+     * objectifs du téléphone (0,6× grand-angle, 1×, 3× téléobjectif...).
+     */
     private void cycleArMode() {
-        arMode = (arMode + 1) % 3;
-        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("ar_mode", arMode).apply();
+        java.util.List<org.opengvr.core.CameraLenses.Lens> lenses = org.opengvr.core.CameraLenses.available(this);
+        int li = lensIndex(lenses);
+        if (arMode == 0) {
+            arMode = 1;
+            li = 0;
+        } else if (li + 1 < lenses.size()) {
+            li++;
+        } else {
+            arMode = (arMode + 1) % 3;
+            li = 0;
+        }
+        arLens = lenses.get(li).kind;
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putInt("ar_mode", arMode).putInt("ar_lens", arLens).apply();
+        scene.setCameraLens(arLens);
         applyArMode();
         redraw();   // reste sur la page en cours
+    }
+
+    private int arLens = org.opengvr.core.CameraLenses.MAIN;
+
+    private int lensIndex(java.util.List<org.opengvr.core.CameraLenses.Lens> lenses) {
+        for (int i = 0; i < lenses.size(); i++) {
+            if (lenses.get(i).kind == arLens) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     // --- Pages ---
@@ -741,7 +770,10 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             return;
         }
         panel.transparentBackground = prefs().getBoolean("menu_transparent", false);
-        panel.centerLabel = "AR Mode : " + new String[]{"off", "on", "seule"}[arMode];
+        java.util.List<org.opengvr.core.CameraLenses.Lens> lenses = org.opengvr.core.CameraLenses.available(this);
+        String lensLabel = arMode > 0 && lenses.size() > 1
+                ? " " + org.opengvr.core.CameraLenses.find(lenses, arLens).label() : "";
+        panel.centerLabel = "AR Mode : " + new String[]{"off", "on", "seule"}[arMode] + lensLabel;
         panel.brightness = brightnessPercent();
         readPhoneStatus();
         readSoundAndBluetooth();

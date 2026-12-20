@@ -42,6 +42,31 @@ public final class CameraLenses {
     private CameraLenses() {
     }
 
+    private static List<Lens> cached;
+
+    /** Objectifs de la caméra arrière principale du téléphone (mis en cache). */
+    public static synchronized List<Lens> available(android.content.Context context) {
+        if (cached == null) {
+            try {
+                CameraManager cm = (CameraManager) context.getSystemService(android.content.Context.CAMERA_SERVICE);
+                for (String id : cm.getCameraIdList()) {
+                    CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                    Integer f = ch.get(CameraCharacteristics.LENS_FACING);
+                    if (f != null && f == CameraCharacteristics.LENS_FACING_BACK) {
+                        cached = list(cm, ch);
+                        break;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            if (cached == null) {
+                cached = new ArrayList<>();
+                cached.add(new Lens(MAIN, 1f));
+            }
+        }
+        return cached;
+    }
+
     /** Plage du rapport de zoom de la caméra (null si le téléphone ne le gère pas). */
     public static Range<Float> zoomRange(CameraCharacteristics ch) {
         if (Build.VERSION.SDK_INT < 30) {

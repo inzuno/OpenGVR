@@ -73,7 +73,7 @@ public class VrSettings {
     public boolean arFormat43;
     /** Rotation supplémentaire de l'image de la caméra (quarts de tour, 0..3), selon le téléphone. */
     public int cameraTurns;
-    /** Objectif de la caméra pour la réalité augmentée (CameraLenses.MAIN, WIDE, TELE). */
+    /** Objectif de la caméra pour le fond « réalité augmentée » de cette appli (CameraLenses.MAIN, WIDE, TELE). */
     public int cameraLens;
 
     public static boolean isEnabled(Context context) {
@@ -131,9 +131,7 @@ public class VrSettings {
                 if (c.getColumnCount() > 11) {
                     s.cameraTurns = c.getInt(11) & 3;
                 }
-                if (c.getColumnCount() > 12) {
-                    s.cameraLens = c.getInt(12);
-                }
+                // Colonne 12 (objectif) : n'est plus partagée, chaque appli garde le sien (fond RA)
                 if (c.getColumnCount() > 13) {
                     s.controllerAutoBias = c.getInt(13) != 0;
                 }

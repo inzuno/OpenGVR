@@ -52,11 +52,11 @@ Tout s'utilise **avec ou sans manette** : sans manette, on vise au regard (point
 Dans le lecteur : gâchette ou tape = lecture/pause ; glisser avant/arrière = ±10 s ; glisser haut/bas =
 changer de format (si la détection automatique se trompe) ; Retour = quitter.
 
-**Mode test** (tuile de l'accueil) : consignes avec compte à rebours dans le casque, enregistrement de tous les
+**Mode test** (tuile Configuration de l'accueil) : consignes avec compte à rebours dans le casque, enregistrement de tous les
 événements du casque et de la manette (fichiers `files/tests/` de l'application), mesure de la dérive de la
 manette. Utile pour signaler un problème.
 
-**Applis du téléphone** (NewPipe, YouTube…) : « Ajouter une appli » sur l'accueil ; elles s'affichent dans l'écran
+**Applis du téléphone** (NewPipe, YouTube…) : « Ajouter une appli » (tuile Configuration) ; elles s'affichent dans l'écran
 virtuel Samsung. Pour les piloter avec la manette, activer le service d'accessibilité « OpenGVR : manette Gear VR
 dans les applis » (Paramètres > Accessibilité > Services installés).
 

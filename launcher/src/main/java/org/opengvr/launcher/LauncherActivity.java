@@ -209,16 +209,10 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     launch(i);
                 }));
             }
-            home.tiles.add(new MenuPanel.Tile("Ajouter une appli", "Choisir parmi les applis installées",
-                    null, COLOR_TOOL, this::openAppPicker));
             home.tiles.add(new MenuPanel.Tile("Réalité augmentée", AR_LABELS[arMode] + " · Home long : changer",
                     null, COLOR_TOOL, this::cycleArMode));
-            home.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, distorsion, écran", null, COLOR_TOOL,
-                    () -> launch(new Intent(this, VrTestActivity.class))));
-            home.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
-                    () -> launch(new Intent(this, DebugActivity.class))));
-            home.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette et casque (hors casque)", null, COLOR_TOOL,
-                    () -> launch(new Intent(this, DiagnosticActivity.class))));
+            home.tiles.add(new MenuPanel.Tile("Configuration", "Applis, réglage optique, mode test, diagnostic",
+                    null, COLOR_TOOL, this::openConfiguration));
             ui.post(() -> {
                 stack.clear();
                 stack.push(home);
@@ -243,6 +237,21 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 redraw();
             });
         }, "Jeux").start();
+    }
+
+    /** Page « Configuration » : applis ajoutées, réglage optique, mode test, diagnostic. */
+    private void openConfiguration() {
+        MenuPanel.Page page = new MenuPanel.Page("Configuration");
+        page.tiles.add(new MenuPanel.Tile("Ajouter une appli", "Choisir parmi les applis installées",
+                null, COLOR_TOOL, this::openAppPicker));
+        page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,
+                () -> launch(new Intent(this, VrTestActivity.class))));
+        page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
+                () -> launch(new Intent(this, DebugActivity.class))));
+        page.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette et casque (hors casque)", null, COLOR_TOOL,
+                () -> launch(new Intent(this, DiagnosticActivity.class))));
+        stack.push(page);
+        redraw();
     }
 
     // --- Applications ajoutées ---

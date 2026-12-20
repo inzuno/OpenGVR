@@ -10,6 +10,7 @@ public class VrView extends GLSurfaceView {
     private final HeadTracker tracker;
     private final StereoRenderer renderer;
     private final boolean reverseLandscape;
+    private DockWatcher dockWatcher;
 
     public VrView(Context context, VrScene scene, VrSettings settings) {
         super(context);
@@ -71,10 +72,22 @@ public class VrView extends GLSurfaceView {
         super.onResume();
         refreshRotation();
         tracker.start();
+        if (dockWatcher == null && getContext() instanceof android.app.Activity) {
+            dockWatcher = new DockWatcher((android.app.Activity) getContext());
+        }
+        if (dockWatcher != null) {
+            dockWatcher.start();
+        }
     }
 
     @Override
     public void onPause() {
+        // Le DockWatcher reste actif pendant le court passage de RefocusActivity : on ne
+        // l'arrête que si l'activité se termine.
+        if (dockWatcher != null && getContext() instanceof android.app.Activity
+                && ((android.app.Activity) getContext()).isFinishing()) {
+            dockWatcher.stop();
+        }
         tracker.stop();
         super.onPause();
     }

@@ -29,6 +29,14 @@
             android:authorities="${applicationId}.optics"
             android:readPermission="org.opengvr.permission.LIBRARY"
             android:exported="true" />
+        <!-- Changement de focus invisible au branchement du casque (voir DockWatcher) -->
+        <activity
+            android:name="org.opengvr.core.RefocusActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
+            android:screenOrientation="landscape"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
         <activity
             android:name="org.opengvr.core.DiagnosticActivity"
             android:label="@string/gvr_diag_title"

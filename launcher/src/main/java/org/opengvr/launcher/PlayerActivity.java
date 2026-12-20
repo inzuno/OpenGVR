@@ -84,6 +84,7 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
 
         VrSettings settings = VrSettings.load(this);
         controller = new GearVrController(this);
+        controller.setYawDrift(settings.controllerDrift);
         controller.setListener(this);
         scene = new CinemaScene(settings, controller, this);
         scene.setShowPointer(false);

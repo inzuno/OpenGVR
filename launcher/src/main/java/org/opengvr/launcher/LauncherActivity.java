@@ -72,6 +72,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         VrSettings settings = VrSettings.load(this);
         library = new Library(this);
         controller = new GearVrController(this);
+        controller.setYawDrift(settings.controllerDrift);
         controller.setListener(this);
         scene = new LauncherScene(this, settings, controller, this);
         arMode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_mode", 0);

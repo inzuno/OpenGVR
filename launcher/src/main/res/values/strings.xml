@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_label">OpenGVR : manette Gear VR dans les applis</string>
+    <string name="a11y_description">Dans le casque Gear VR, permet d\'utiliser la manette Gear VR dans les applications du téléphone (NewPipe, YouTube…) : le pavé fait défiler, la gâchette touche le centre de l\'écran, Retour revient en arrière, Home ramène à OpenGVR. Inactif hors du casque et dans les applications OpenGVR.</string>
+</resources>

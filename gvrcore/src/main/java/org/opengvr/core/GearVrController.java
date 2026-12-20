@@ -105,6 +105,14 @@ public class GearVrController {
         }
     }
 
+    /**
+     * Correction manuelle de la dérive autour de la verticale, en degrés par seconde
+     * (positif : fait tourner le pointeur vers la gauche, pour compenser une dérive à droite).
+     */
+    public void setYawDrift(float degreesPerSecond) {
+        orientation.yawDrift = (float) Math.toRadians(degreesPerSecond);
+    }
+
     /** Remet l'orientation de la manette à « droit devant ». */
     public void recenter() {
         orientation.recenter();
@@ -608,6 +616,7 @@ public class GearVrController {
         private long lastNs;
         private int stillCount;
         private boolean recenterPending = true;
+        volatile float yawDrift;
 
         synchronized void recenter() {
             recenterPending = true;
@@ -620,13 +629,15 @@ public class GearVrController {
                 dt = 1f / 180f;
             }
 
-            // Estimation du biais quand la manette est immobile
-            float gm = (float) Math.sqrt(gyrRaw[0] * gyrRaw[0] + gyrRaw[1] * gyrRaw[1] + gyrRaw[2] * gyrRaw[2]);
+            // Estimation du biais quand la manette est immobile (après correction du biais
+            // déjà connu, pour que l'estimation converge même si le biais initial est grand)
+            float cx = gyrRaw[0] - bias[0], cy = gyrRaw[1] - bias[1], cz = gyrRaw[2] - bias[2];
+            float gm = (float) Math.sqrt(cx * cx + cy * cy + cz * cz);
             float am = (float) Math.sqrt(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
-            if (gm < 0.05f && Math.abs(am - 9.81f) < 0.5f) {
-                if (++stillCount > 100) {
+            if (gm < 0.08f && Math.abs(am - 9.81f) < 0.6f) {
+                if (++stillCount > 60) {
                     for (int i = 0; i < 3; i++) {
-                        bias[i] += (gyrRaw[i] - bias[i]) * 0.01f;
+                        bias[i] += (gyrRaw[i] - bias[i]) * 0.02f;
                     }
                 }
             } else {
@@ -659,6 +670,17 @@ public class GearVrController {
             float nz = qz + qw * hz + qx * hy - qy * hx;
             float n = (float) Math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz);
             qw = nw / n; qx = nx / n; qy = ny / n; qz = nz / n;
+
+            // Correction manuelle de dérive : rotation autour de la verticale du monde
+            if (yawDrift != 0) {
+                float half = yawDrift * dt * 0.5f;
+                float c = (float) Math.cos(half), s = (float) Math.sin(half);
+                float nw2 = c * qw - s * qy;
+                float nx2 = c * qx + s * qz;
+                float ny2 = c * qy + s * qw;
+                float nz2 = c * qz - s * qx;
+                qw = nw2; qx = nx2; qy = ny2; qz = nz2;
+            }
 
             if (recenterPending) {
                 removeYaw();

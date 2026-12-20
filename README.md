@@ -36,7 +36,7 @@ service Samsung Gear VR de lancer l'interface Oculus quand on branche le casque 
 1. Installer MoonlightGVR puis OpenGVR (les deux APK doivent être signés avec la même clé, c'est le cas des
    releases).
 2. Dans MoonlightGVR, hors du casque : appairer le PC, ouvrir une fois sa liste de jeux, et cocher
-   Paramètres > Casque Gear VR > **Mode Gear VR**.
+   (MoonlightGVR est toujours en mode Gear VR).
 3. Lancer OpenGVR, puis glisser le téléphone dans le casque.
 
 | Commande | Action |

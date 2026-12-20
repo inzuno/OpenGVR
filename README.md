@@ -56,7 +56,15 @@ changer de format (si la détection automatique se trompe) ; Retour = quitter.
 événements du casque et de la manette (fichiers `files/tests/` de l'application), mesure de la dérive de la
 manette. Utile pour signaler un problème.
 
-**Applis du téléphone** (NewPipe, YouTube…) : « Ajouter une appli » (tuile Configuration) ; elles s'affichent dans l'écran
+**Organiser l'accueil** : Configuration > **Ajout et réorganisation** : ajouter une appli, déplacer une tuile
+(avancer / reculer), créer des dossiers et y ranger des tuiles, masquer des tuiles (récupérables dans « Tuiles
+masquées »).
+
+**PhotoGVR** (application séparée, même dépôt, module `photo`) : appareil photo et caméra dans le casque, avec
+écran d'aperçu réglable, raccourcis sous l'aperçu (photo / vidéo / panorama, flash, zoom), paramètres (résolution,
+qualité vidéo, minuteur, grille, stabilisation). Fichiers dans `DCIM/PhotoGVR`.
+
+**Applis du téléphone** (NewPipe, YouTube…) : Configuration > Ajout et réorganisation > Ajouter une appli ; elles s'affichent dans l'écran
 virtuel Samsung. Pour les piloter avec la manette, activer le service d'accessibilité « OpenGVR : manette Gear VR
 dans les applis » (Paramètres > Accessibilité > Services installés).
 

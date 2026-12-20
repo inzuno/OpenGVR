@@ -26,6 +26,7 @@ import org.opengvr.core.VrTestActivity;
 import org.opengvr.core.VrView;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -161,27 +162,41 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
 
     // --- Pages ---
 
+    /** Toutes les tuiles disponibles, par clé stable (ordre par défaut). */
+    private final java.util.LinkedHashMap<String, MenuPanel.Tile> allTiles = new java.util.LinkedHashMap<>();
+    private HomeLayout layout;
+    private static final int COLOR_FOLDER = Color.rgb(150, 120, 40);
+    private static final String KEY_CONFIG = "config";
+
     private void buildHome() {
         new Thread(() -> {
-            MenuPanel.Page home = new MenuPanel.Page("OpenGVR");
-            home.emptyMessage = "Rien à afficher.";
+            java.util.LinkedHashMap<String, MenuPanel.Tile> tiles = new java.util.LinkedHashMap<>();
             String moonlight = library.moonlightPackage();
             if (moonlight == null) {
-                home.tiles.add(new MenuPanel.Tile("MoonlightGVR absent", "github.com/inzuno/moonlightGVR",
+                tiles.put("moonlight", new MenuPanel.Tile("MoonlightGVR absent", "github.com/inzuno/moonlightGVR",
                         null, COLOR_WARN, null));
             } else {
                 List<Library.Computer> pcs = library.computers();
                 for (Library.Computer pc : pcs) {
-                    home.tiles.add(new MenuPanel.Tile(pc.name, "Jeux PC · MoonlightGVR", null, COLOR_PC,
+                    tiles.put("pc:" + pc.uuid, new MenuPanel.Tile(pc.name, "Jeux PC · MoonlightGVR", null, COLOR_PC,
                             () -> openComputer(pc)));
                 }
                 if (pcs.isEmpty()) {
-                    home.tiles.add(new MenuPanel.Tile("Ajouter un PC", "Dans MoonlightGVR, hors du casque",
+                    tiles.put("addpc", new MenuPanel.Tile("Ajouter un PC", "Dans MoonlightGVR, hors du casque",
                             null, COLOR_WARN, () -> launch(getPackageManager().getLaunchIntentForPackage(moonlight))));
                 }
             }
-            home.tiles.add(new MenuPanel.Tile("Vidéos et photos", "360°, 180°, 3D, films", null, COLOR_MEDIA,
+            tiles.put("media", new MenuPanel.Tile("Vidéos et photos", "360°, 180°, 3D, films", null, COLOR_MEDIA,
                     this::openMediaFolders));
+            // PhotoGVR, s'il est installé
+            for (String pkg : new String[]{"org.opengvr.photo.debug", "org.opengvr.photo"}) {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null) {
+                    tiles.put("photo", new MenuPanel.Tile("PhotoGVR", "Photos, vidéos, panorama",
+                            library.appIcon(li.getComponent()), COLOR_MEDIA, () -> launch(li)));
+                    break;
+                }
+            }
             // Applications ajoutées par l'utilisateur
             for (String flat : pinnedApps()) {
                 ComponentName cn = ComponentName.unflattenFromString(flat);
@@ -194,7 +209,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 } catch (Exception e) {
                     continue;   // désinstallée
                 }
-                home.tiles.add(new MenuPanel.Tile(label, "Application", library.appIcon(cn), COLOR_APP, () -> {
+                tiles.put("app:" + flat, new MenuPanel.Tile(label, "Application", library.appIcon(cn), COLOR_APP, () -> {
                     Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
                     i.setComponent(cn);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -202,21 +217,237 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 }));
             }
             for (Library.VrApp app : library.cardboardApps()) {
-                home.tiles.add(new MenuPanel.Tile(app.label, "Application Cardboard", app.icon, COLOR_APP, () -> {
+                tiles.put("cardboard:" + app.component.flattenToString(), new MenuPanel.Tile(app.label,
+                        "Application Cardboard", app.icon, COLOR_APP, () -> {
                     Intent i = new Intent(Intent.ACTION_MAIN).addCategory("com.google.intent.category.CARDBOARD");
                     i.setComponent(app.component);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     launch(i);
                 }));
             }
-            home.tiles.add(new MenuPanel.Tile("Configuration", "Applis, réglage optique, mode test, diagnostic",
+            tiles.put(KEY_CONFIG, new MenuPanel.Tile("Configuration", "Applis, réglage optique, mode test, diagnostic",
                     null, COLOR_TOOL, this::openConfiguration));
             ui.post(() -> {
+                allTiles.clear();
+                allTiles.putAll(tiles);
+                layout = HomeLayout.load(prefs());
+                layout.sync(new ArrayList<>(allTiles.keySet()));
+                // La tuile Configuration ne peut pas être masquée
+                if (layout.hidden.remove(KEY_CONFIG)) {
+                    layout.order.add(KEY_CONFIG);
+                }
+                layout.save(prefs());
                 stack.clear();
-                stack.push(home);
+                stack.push(homePage());
                 redraw();
             });
         }, "Bibliotheque").start();
+    }
+
+    /** Page d'accueil selon l'organisation (ordre, dossiers). */
+    private MenuPanel.Page homePage() {
+        MenuPanel.Page home = new MenuPanel.Page("OpenGVR");
+        home.emptyMessage = "Rien à afficher.";
+        for (String key : layout.order) {
+            MenuPanel.Tile t = tileFor(key);
+            if (t != null) {
+                home.tiles.add(t);
+            }
+        }
+        return home;
+    }
+
+    private MenuPanel.Tile tileFor(String key) {
+        if (key.startsWith(HomeLayout.FOLDER_PREFIX)) {
+            HomeLayout.Folder f = layout.folders.get(key);
+            if (f == null) {
+                return null;
+            }
+            return new MenuPanel.Tile("📁 " + f.name, f.children.size() + " élément(s)", null, COLOR_FOLDER,
+                    () -> openFolder(key));
+        }
+        return allTiles.get(key);
+    }
+
+    private String titleOf(String key) {
+        MenuPanel.Tile t = tileFor(key);
+        return t != null ? t.title : key;
+    }
+
+    private void openFolder(String folderKey) {
+        HomeLayout.Folder f = layout.folders.get(folderKey);
+        MenuPanel.Page page = new MenuPanel.Page(f.name);
+        page.emptyMessage = "Dossier vide : Configuration > Ajout et réorganisation pour y ranger des tuiles.";
+        for (String k : f.children) {
+            MenuPanel.Tile t = allTiles.get(k);
+            if (t != null) {
+                page.tiles.add(t);
+            }
+        }
+        stack.push(page);
+        redraw();
+    }
+
+    /** Enregistre l'organisation et met à jour l'accueil (en bas de la pile). */
+    private void layoutChanged() {
+        layout.save(prefs());
+        if (!stack.isEmpty()) {
+            MenuPanel.Page bottom = stack.peekLast();
+            stack.removeLast();
+            stack.addLast(homePage());
+            if (stack.size() == 1) {
+                bottom = null;
+            }
+        }
+    }
+
+    // --- Ajout et réorganisation ---
+
+    private void openOrganizer() {
+        MenuPanel.Page page = new MenuPanel.Page("Ajout et réorganisation");
+        page.tiles.add(new MenuPanel.Tile("➕ Ajouter une appli", "Choisir parmi les applis installées", null,
+                COLOR_TOOL, this::openAppPicker));
+        page.tiles.add(new MenuPanel.Tile("📁 Nouveau dossier", "Créer un dossier sur l'accueil", null, COLOR_FOLDER,
+                () -> {
+                    layout.newFolder();
+                    layoutChanged();
+                    reopen(this::openOrganizer);
+                }));
+        page.tiles.add(new MenuPanel.Tile("👁 Tuiles masquées", layout.hidden.size() + " tuile(s)", null, COLOR_TOOL,
+                this::openHidden));
+        for (String key : new ArrayList<>(layout.order)) {
+            MenuPanel.Tile t = tileFor(key);
+            if (t == null) {
+                continue;
+            }
+            page.tiles.add(new MenuPanel.Tile(t.title, "Choisir pour déplacer, ranger, masquer", t.icon, t.color,
+                    () -> openTileActions(key)));
+        }
+        stack.push(page);
+        redraw();
+    }
+
+    /** Remplace la page courante par une version à jour. */
+    private void reopen(Runnable opener) {
+        if (stack.size() > 1) {
+            stack.pop();
+        }
+        opener.run();
+    }
+
+    private void openTileActions(String key) {
+        List<String> list = layout.listOf(key);
+        String in = layout.folderOf(key);
+        MenuPanel.Page page = new MenuPanel.Page(titleOf(key) + "  (" + (list.indexOf(key) + 1) + "/" + list.size() + ")");
+        Runnable refresh = () -> {
+            layoutChanged();
+            reopen(() -> openTileActions(key));
+        };
+        page.tiles.add(new MenuPanel.Tile("◀ Avancer", "Une place plus tôt", null, COLOR_TOOL, () -> {
+            layout.move(key, -1);
+            refresh.run();
+        }));
+        page.tiles.add(new MenuPanel.Tile("Reculer ▶", "Une place plus loin", null, COLOR_TOOL, () -> {
+            layout.move(key, +1);
+            refresh.run();
+        }));
+        boolean isFolder = key.startsWith(HomeLayout.FOLDER_PREFIX);
+        if (isFolder) {
+            page.tiles.add(new MenuPanel.Tile("Organiser le contenu", "Déplacer ou sortir les tuiles du dossier",
+                    null, COLOR_FOLDER, () -> openFolderOrganizer(key)));
+            page.tiles.add(new MenuPanel.Tile("Changer le nom", "Nom suivant : Jeux, Vidéos, Applis…", null, COLOR_FOLDER,
+                    () -> {
+                        layout.cycleFolderName(key);
+                        refresh.run();
+                    }));
+            page.tiles.add(new MenuPanel.Tile("Supprimer le dossier", "Son contenu revient sur l'accueil", null,
+                    COLOR_WARN, () -> {
+                        layout.deleteFolder(key);
+                        layoutChanged();
+                        back();
+                        reopen(this::openOrganizer);
+                    }));
+        } else if (in != null) {
+            page.tiles.add(new MenuPanel.Tile("Sortir du dossier", "Remettre sur l'accueil", null, COLOR_FOLDER, () -> {
+                layout.takeOutOfFolder(key);
+                refresh.run();
+            }));
+        } else {
+            page.tiles.add(new MenuPanel.Tile("Ranger dans un dossier", "Choisir ou créer un dossier", null, COLOR_FOLDER,
+                    () -> openFolderPicker(key)));
+        }
+        if (!isFolder && !KEY_CONFIG.equals(key)) {
+            page.tiles.add(new MenuPanel.Tile("Masquer", "Retirer de l'accueil (récupérable)", null, COLOR_WARN, () -> {
+                layout.hide(key);
+                if (key.startsWith("app:")) {
+                    // Appli ajoutée à la main : on la retire aussi de la liste des applis ajoutées
+                    ComponentName cn = ComponentName.unflattenFromString(key.substring(4));
+                    if (cn != null) {
+                        setPinned(cn, false);
+                    }
+                    layout.hidden.remove(key);
+                }
+                layoutChanged();
+                back();
+            }));
+        }
+        stack.push(page);
+        redraw();
+    }
+
+    private void openFolderPicker(String key) {
+        MenuPanel.Page page = new MenuPanel.Page("Ranger « " + titleOf(key) + " » dans…");
+        page.tiles.add(new MenuPanel.Tile("📁 Nouveau dossier", "Créer et y ranger", null, COLOR_FOLDER, () -> {
+            String f = layout.newFolder();
+            layout.putInFolder(key, f);
+            layoutChanged();
+            back();
+            reopen(() -> openTileActions(key));
+        }));
+        for (java.util.Map.Entry<String, HomeLayout.Folder> e : layout.folders.entrySet()) {
+            page.tiles.add(new MenuPanel.Tile("📁 " + e.getValue().name, e.getValue().children.size() + " élément(s)",
+                    null, COLOR_FOLDER, () -> {
+                        layout.putInFolder(key, e.getKey());
+                        layoutChanged();
+                        back();
+                        reopen(() -> openTileActions(key));
+                    }));
+        }
+        stack.push(page);
+        redraw();
+    }
+
+    private void openFolderOrganizer(String folderKey) {
+        HomeLayout.Folder f = layout.folders.get(folderKey);
+        MenuPanel.Page page = new MenuPanel.Page("Organiser « " + f.name + " »");
+        page.emptyMessage = "Dossier vide.";
+        for (String k : new ArrayList<>(f.children)) {
+            MenuPanel.Tile t = allTiles.get(k);
+            if (t != null) {
+                page.tiles.add(new MenuPanel.Tile(t.title, "Choisir pour déplacer ou sortir", t.icon, t.color,
+                        () -> openTileActions(k)));
+            }
+        }
+        stack.push(page);
+        redraw();
+    }
+
+    private void openHidden() {
+        MenuPanel.Page page = new MenuPanel.Page("Tuiles masquées");
+        page.emptyMessage = "Aucune tuile masquée.";
+        for (String k : new ArrayList<>(layout.hidden)) {
+            MenuPanel.Tile t = allTiles.get(k);
+            if (t == null) {
+                continue;
+            }
+            page.tiles.add(new MenuPanel.Tile(t.title, "Choisir pour remettre sur l'accueil", t.icon, t.color, () -> {
+                layout.unhide(k);
+                layoutChanged();
+                reopen(this::openHidden);
+            }));
+        }
+        stack.push(page);
+        redraw();
     }
 
     private void openComputer(Library.Computer pc) {
@@ -251,8 +482,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     stack.pop();
                     openConfiguration();   // met à jour le libellé
                 }));
-        page.tiles.add(new MenuPanel.Tile("Ajouter une appli", "Choisir parmi les applis installées",
-                null, COLOR_TOOL, this::openAppPicker));
+        page.tiles.add(new MenuPanel.Tile("Ajout et réorganisation", "Ajouter, déplacer, ranger, masquer des tuiles",
+                null, COLOR_TOOL, this::openOrganizer));
         page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,
                 () -> launch(new Intent(this, VrTestActivity.class))));
         page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,

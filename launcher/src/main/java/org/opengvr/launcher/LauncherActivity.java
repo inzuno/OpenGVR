@@ -878,6 +878,16 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             android.net.wifi.WifiInfo wi = wm != null && wm.isWifiEnabled() ? wm.getConnectionInfo() : null;
             @SuppressWarnings("deprecation")
             int lvl = wi != null && wi.getNetworkId() != -1 ? android.net.wifi.WifiManager.calculateSignalLevel(wi.getRssi(), 5) : -1;
+            if (lvl < 0 && android.os.Build.VERSION.SDK_INT >= 29) {
+                // Android 12+ : le signal Wi-Fi se lit sur le réseau actif (sans localisation)
+                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                if (nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                    int rssi = nc.getSignalStrength();
+                    lvl = rssi == android.net.NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED ? 2
+                            : android.net.wifi.WifiManager.calculateSignalLevel(rssi, 5);
+                }
+            }
             panel.wifiLevel = lvl;
         } catch (Exception e) {
             panel.wifiLevel = -1;

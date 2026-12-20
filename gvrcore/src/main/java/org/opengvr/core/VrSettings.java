@@ -30,6 +30,7 @@ public class VrSettings {
     public static final String KEY_AR_43 = "gvr_ar_4_3";
     public static final String KEY_CAM_TURNS = "gvr_cam_turns";
     public static final String KEY_CAM_LENS = "gvr_cam_lens";
+    public static final String KEY_CTRL_AUTO_BIAS = "gvr_ctrl_auto_bias";
 
     /** Fonds possibles de la scène cinéma. */
     public static final int BG_GRID = 0, BG_BLACK = 1, BG_GREY = 2, BG_WHITE = 3, BG_COLOR = 4, BG_CAMERA = 5;
@@ -63,6 +64,8 @@ public class VrSettings {
     public float controllerDrift;
     /** Durée (s) pendant laquelle la manette doit rester retournée et immobile pour se calibrer. */
     public int controllerCalibrationSeconds;
+    /** Correction automatique de la dérive quand la manette est immobile. */
+    public boolean controllerAutoBias;
     /** Fond de la scène (BG_*) et couleur choisie (0xRRGGBB) pour BG_COLOR. */
     public int backgroundMode;
     public int backgroundColor;
@@ -131,6 +134,9 @@ public class VrSettings {
                 if (c.getColumnCount() > 12) {
                     s.cameraLens = c.getInt(12);
                 }
+                if (c.getColumnCount() > 13) {
+                    s.controllerAutoBias = c.getInt(13) != 0;
+                }
             }
         } catch (Exception e) {
             android.util.Log.w("VrSettings", "Réglages du lanceur OpenGVR inaccessibles", e);
@@ -157,6 +163,7 @@ public class VrSettings {
         s.curvedScreen = p.getBoolean(KEY_CURVED, false);
         s.controllerDrift = getInt(p, KEY_CTRL_DRIFT, 0) / 1000f;
         s.controllerCalibrationSeconds = getInt(p, KEY_CTRL_CAL, 5);
+        s.controllerAutoBias = p.getBoolean(KEY_CTRL_AUTO_BIAS, true);
         s.backgroundMode = getInt(p, KEY_BG_MODE, BG_BLACK);
         s.backgroundColor = getInt(p, KEY_BG_COLOR, 0x203048);
         s.arFormat43 = p.getBoolean(KEY_AR_43, false);
@@ -175,6 +182,7 @@ public class VrSettings {
                 .putBoolean(KEY_CURVED, curvedScreen)
                 .putInt(KEY_CTRL_DRIFT, Math.round(controllerDrift * 1000))
                 .putInt(KEY_CTRL_CAL, controllerCalibrationSeconds)
+                .putBoolean(KEY_CTRL_AUTO_BIAS, controllerAutoBias)
                 .putInt(KEY_BG_MODE, backgroundMode)
                 .putInt(KEY_BG_COLOR, backgroundColor)
                 .putBoolean(KEY_AR_43, arFormat43)

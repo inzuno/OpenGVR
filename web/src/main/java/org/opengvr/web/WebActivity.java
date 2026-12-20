@@ -178,6 +178,15 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
             }
             return;
         }
+        if (BuildConfig.DEBUG && getIntent().hasExtra("test_answer_ms")) {
+            // Essai à distance d'une invite : réponse automatique (0 = premier choix) après un délai
+            int choice = getIntent().getIntExtra("test_choice", 0);
+            ui.postDelayed(() -> {
+                android.util.Log.i("WebGVR", "Test : invite visible = " + promptPanel.isVisible());
+                onListItem(promptPanel, choice);
+                android.util.Log.i("WebGVR", "Test : après réponse, invite visible = " + promptPanel.isVisible());
+            }, getIntent().getIntExtra("test_answer_ms", 8000));
+        }
         String start = urlFromIntent(getIntent());
         session.loadUri(start != null ? start : prefs.getString("web_last_url", HOME));
     }
@@ -362,8 +371,21 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
                     callback.grant();
                     return;
                 }
+                // Déjà accordées (cas normal : accordées à l'installation) : surtout ne pas ouvrir la
+                // fenêtre d'Android, inaccessible avec la manette dans le casque
+                List<String> missing = new ArrayList<>();
+                for (String p : permissions) {
+                    if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        missing.add(p);
+                    }
+                }
+                if (missing.isEmpty()) {
+                    callback.grant();
+                    return;
+                }
                 pendingAndroidPermission = callback;
-                requestPermissions(permissions, REQ_SITE);
+                message("Autorisation Android", "Retirez le casque et acceptez sur l'écran du téléphone", 6000);
+                requestPermissions(missing.toArray(new String[0]), REQ_SITE);
             }
         });
         session.setPromptDelegate(new Prompts());

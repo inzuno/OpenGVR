@@ -36,6 +36,17 @@ public class DiagnosticActivity extends Activity implements GearVrController.Lis
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (12 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
+        // Android 15+ affiche les applis « bord à bord » : la barre de titre système recouvrait
+        // le haut de la page. On la remplace par un titre dans la page, décalé sous la barre d'état.
+        if (getActionBar() != null) {
+            getActionBar().hide();
+        }
+        TextView header = new TextView(this);
+        header.setText("Diagnostic Gear VR");
+        header.setTextSize(22);
+        header.setTypeface(Typeface.DEFAULT_BOLD);
+        header.setPadding(0, 0, 0, pad);
+        root.addView(header);
 
         Button connect = new Button(this);
         connect.setText("Connecter la manette Gear VR");
@@ -67,6 +78,13 @@ public class DiagnosticActivity extends Activity implements GearVrController.Lis
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            @SuppressWarnings("deprecation")
+            int l = insets.getSystemWindowInsetLeft(), t = insets.getSystemWindowInsetTop(),
+                    r = insets.getSystemWindowInsetRight(), b = insets.getSystemWindowInsetBottom();
+            root.setPadding(pad + l, pad + t, pad + r, pad + b);
+            return insets;
+        });
         setContentView(scroll);
 
         controller = new GearVrController(this);

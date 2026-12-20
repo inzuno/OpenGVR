@@ -496,12 +496,63 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 null, COLOR_TOOL, this::openOrganizer));
         page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,
                 () -> launch(new Intent(this, VrTestActivity.class))));
+        page.tiles.add(new MenuPanel.Tile("Manette", "Correction de dérive, calibration", null, COLOR_TOOL,
+                this::openControllerSettings));
         page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DebugActivity.class))));
         page.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette et casque (hors casque)", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DiagnosticActivity.class))));
         stack.push(page);
         redraw();
+    }
+
+    /** Page « Manette » : corrections de dérive, chacune désactivable. */
+    private void openControllerSettings() {
+        VrSettings s = VrSettings.loadLocal(this);
+        MenuPanel.Page page = new MenuPanel.Page("Manette");
+        page.tiles.add(new MenuPanel.Tile("Correction au repos", s.controllerAutoBias
+                ? "Activée (touchez pour désactiver)" : "Désactivée (touchez pour activer)", null,
+                s.controllerAutoBias ? COLOR_APP : COLOR_WARN, () -> changeController(x -> x.controllerAutoBias = !x.controllerAutoBias)));
+        page.tiles.add(new MenuPanel.Tile("Calibration retournée", s.controllerCalibrationSeconds <= 0 ? "Désactivée"
+                : "Après " + s.controllerCalibrationSeconds + " s face vers le bas", null,
+                s.controllerCalibrationSeconds > 0 ? COLOR_APP : COLOR_WARN, () -> changeController(x -> {
+                    int[] steps = {0, 3, 5, 8, 12};
+                    int i = 0;
+                    for (int k = 0; k < steps.length; k++) {
+                        if (steps[k] == x.controllerCalibrationSeconds) i = k;
+                    }
+                    x.controllerCalibrationSeconds = steps[(i + 1) % steps.length];
+                })));
+        String drift = s.controllerDrift == 0 ? "Désactivée" : String.format(java.util.Locale.FRANCE,
+                "%+.1f °/s (+ = vers la gauche)", s.controllerDrift);
+        page.tiles.add(new MenuPanel.Tile("Dérive manuelle", drift + " · touchez pour remettre à 0", null,
+                s.controllerDrift == 0 ? COLOR_WARN : COLOR_APP, () -> changeController(x -> x.controllerDrift = 0)));
+        page.tiles.add(new MenuPanel.Tile("Dérive − 0,2 °/s", "Le pointeur part à gauche ?", null, COLOR_TOOL,
+                () -> changeController(x -> x.controllerDrift = Math.round((x.controllerDrift - 0.2f) * 10) / 10f)));
+        page.tiles.add(new MenuPanel.Tile("Dérive + 0,2 °/s", "Le pointeur part à droite ?", null, COLOR_TOOL,
+                () -> changeController(x -> x.controllerDrift = Math.round((x.controllerDrift + 0.2f) * 10) / 10f)));
+        page.tiles.add(new MenuPanel.Tile("Tout désactiver", "Aucune correction de dérive", null, COLOR_WARN,
+                () -> changeController(x -> {
+                    x.controllerAutoBias = false;
+                    x.controllerCalibrationSeconds = 0;
+                    x.controllerDrift = 0;
+                })));
+        stack.push(page);
+        redraw();
+    }
+
+    private interface SettingsChange {
+        void apply(VrSettings s);
+    }
+
+    /** Modifie un réglage de la manette, l'enregistre (vaut pour toutes les applis) et l'applique. */
+    private void changeController(SettingsChange c) {
+        VrSettings s = VrSettings.loadLocal(this);
+        c.apply(s);
+        s.save(this);
+        controller.applySettings(s);
+        stack.pop();
+        openControllerSettings();
     }
 
     // --- Applications ajoutées ---

@@ -226,7 +226,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             case 4: return String.format(Locale.FRANCE, "%.1f m", s.screenDistance);
             case 5: return s.curvedScreen ? "oui" : "non";
             case 7: return String.format(Locale.FRANCE, "%+.1f °/s (+ = vers la gauche)", s.controllerDrift);
-            case 8: return s.controllerCalibrationSeconds + " s retournée et immobile";
+            case 8: return s.controllerCalibrationSeconds <= 0 ? "désactivée" : s.controllerCalibrationSeconds + " s retournée et immobile";
             case 9: return s.arFormat43 ? "4:3 (image entière du capteur)" : "16:9 (large)";
             case 10: return (s.cameraTurns * 90) + "°" + (s.cameraTurns == 2 ? " (image retournée)" : "");
             case 11: return CameraLenses.NAMES[s.cameraLens] + " (si le téléphone l'a)";
@@ -250,7 +250,11 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             case 4: s.screenDistance = Math.max(0.5f, s.screenDistance + dir * 0.25f); break;
             case 5: s.curvedScreen = !s.curvedScreen; break;
             case 7: s.controllerDrift = Math.round((s.controllerDrift + dir * 0.2f) * 10) / 10f; break;
-            case 8: s.controllerCalibrationSeconds = Math.max(2, Math.min(15, s.controllerCalibrationSeconds + dir)); break;
+            case 8: {
+                int v = s.controllerCalibrationSeconds + dir;
+                s.controllerCalibrationSeconds = v < 2 ? (dir < 0 ? 0 : 2) : Math.min(15, v);
+                break;
+            }
             case 9: s.arFormat43 = !s.arFormat43; break;
             case 10: s.cameraTurns = (s.cameraTurns + dir + 4) & 3; break;
             case 11: s.cameraLens = (s.cameraLens + dir + 3) % 3; break;

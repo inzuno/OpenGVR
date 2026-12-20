@@ -54,13 +54,21 @@ public class MenuPanel {
     }
 
     // Zones cliquables
-    public static final int HIT_NONE = -1, HIT_BACK = -2, HIT_PREV = -3, HIT_NEXT = -4, HIT_CENTER = -5;
+    public static final int HIT_NONE = -1, HIT_BACK = -2, HIT_PREV = -3, HIT_NEXT = -4, HIT_CENTER = -5,
+            HIT_BRIGHT_MINUS = -6, HIT_BRIGHT_PLUS = -7;
 
     /** Bouton permanent au centre de l'en-tête (raccourci réalité augmentée), ou null. */
     public volatile String centerLabel;
     public volatile boolean centerActive;
     /** Fond transparent : seules les tuiles et les textes sont dessinés (pour voir la réalité augmentée). */
     public volatile boolean transparentBackground;
+    /** Luminosité de l'écran (%, -1 = réglage masqué), à droite du titre de l'accueil. */
+    public volatile int brightness = -1;
+    /** État du téléphone à droite du bouton central : batterie (%), signaux (0..4, -1 = absent). */
+    public volatile int battery = -1, wifiLevel = -1, cellLevel = -1;
+    public volatile boolean charging;
+    /** Volume des médias (%), mode de sonnerie (0 silencieux, 1 vibreur, 2 normal), Bluetooth (0 coupé, 1 activé, 2 connecté). */
+    public volatile int volume = -1, ringerMode = 2, bluetooth = -1;
 
     private final Bitmap bitmap = Bitmap.createBitmap(TEX_W, TEX_H, Bitmap.Config.ARGB_8888);
     private final Canvas canvas = new Canvas(bitmap);
@@ -76,7 +84,9 @@ public class MenuPanel {
     private final Rect backRect = new Rect(MARGIN, 40, MARGIN + 330, HEADER - 30);
     private final Rect prevRect = new Rect(W - MARGIN - 420, 40, W - MARGIN - 220, HEADER - 30);
     private final Rect nextRect = new Rect(W - MARGIN - 200, 40, W - MARGIN, HEADER - 30);
-    private final Rect centerRect = new Rect(W / 2 - 360, 40, W / 2 + 360, HEADER - 30);
+    private final Rect centerRect = new Rect(W / 2 - 240, 40, W / 2 + 240, HEADER - 30);
+    private final Rect brightMinusRect = new Rect(540, 40, 630, HEADER - 30);
+    private final Rect brightPlusRect = new Rect(840, 40, 930, HEADER - 30);
 
     public Bitmap getBitmap() {
         return bitmap;
@@ -95,6 +105,12 @@ public class MenuPanel {
         int x = (int) (u * W), y = (int) (v * H);
         if (canGoBack && backRect.contains(x, y)) {
             return HIT_BACK;
+        }
+        if (brightness >= 0 && !canGoBack && brightMinusRect.contains(x, y)) {
+            return HIT_BRIGHT_MINUS;
+        }
+        if (brightness >= 0 && !canGoBack && brightPlusRect.contains(x, y)) {
+            return HIT_BRIGHT_PLUS;
         }
         if (centerLabel != null && centerRect.contains(x, y)) {
             return HIT_CENTER;
@@ -138,7 +154,8 @@ public class MenuPanel {
         text.setTextSize(84);
         text.setFakeBoldText(true);
         float titleX = canGoBack ? backRect.right + 40 : MARGIN;
-        float titleMax = (centerLabel != null ? centerRect.left - 30 : W - 480) - titleX;
+        boolean showBright = brightness >= 0 && !canGoBack;
+        float titleMax = (showBright ? brightMinusRect.left : centerLabel != null ? centerRect.left - 30 : W - 480) - titleX - 20;
         canvas.drawText(ellipsize(page.title, titleMax), titleX, HEADER - 60, text);
         text.setFakeBoldText(false);
 
@@ -154,6 +171,17 @@ public class MenuPanel {
             String l = ellipsize(centerLabel, centerRect.width() - 40);
             canvas.drawText(l, centerRect.centerX() - text.measureText(l) / 2, centerRect.centerY() + 17, text);
         }
+        if (showBright) {
+            // Luminosité : −  ☀ 60 %  +
+            button(brightMinusRect, "−", hover == HIT_BRIGHT_MINUS);
+            button(brightPlusRect, "+", hover == HIT_BRIGHT_PLUS);
+            text.setColor(Color.WHITE);
+            text.setTextSize(44);
+            String b = "☀ " + brightness + " %";
+            float cx = (brightMinusRect.right + brightPlusRect.left) / 2f;
+            canvas.drawText(b, cx - text.measureText(b) / 2, brightMinusRect.centerY() + 15, text);
+        }
+        drawStatus(centerRect.right + 30, prevRect.left - 20, centerRect.centerY());
         // Flèches de pagination toujours affichées (grisées s'il n'y a pas d'autre page)
         arrow(prevRect, "‹", page.scroll > 0, hover == HIT_PREV);
         arrow(nextRect, "›", page.scroll + PER_PAGE < page.tiles.size(), hover == HIT_NEXT);
@@ -175,7 +203,7 @@ public class MenuPanel {
         // Pied de page
         text.setColor(Color.rgb(140, 150, 175));
         text.setTextSize(44);
-        canvas.drawText(ellipsize(footer, W - 2 * MARGIN), MARGIN, H - 40, text);
+        canvas.drawText(ellipsize(footer, W - 2 * MARGIN - 140), MARGIN, H - 40, text);
         if (page.tiles.size() > PER_PAGE) {
             String p = (page.scroll / PER_PAGE + 1) + " / " + ((page.tiles.size() - 1) / PER_PAGE + 1);
             canvas.drawText(p, W - MARGIN - text.measureText(p), H - 40, text);
@@ -183,6 +211,68 @@ public class MenuPanel {
     }
 
     /** Flèche simple, sans fond : blanche si utilisable, grise sinon, cerclée quand visée. */
+    /**
+     * État du téléphone entre x0 et x1, sur deux lignes :
+     * batterie · son (niveau et mode) · Bluetooth, puis Wi-Fi · réseau mobile.
+     */
+    private void drawStatus(float x0, float x1, float cy) {
+        float y1 = cy - 26, y2 = cy + 28;
+        float x = x0;
+        text.setColor(Color.WHITE);
+        text.setTextSize(34);
+        if (battery >= 0) {
+            // Pile dessinée : contour, remplissage selon la charge (rouge sous 20 %, vert en charge)
+            float bw = 54, bh = 28, top = y1 - bh / 2;
+            fill.setStyle(Paint.Style.STROKE);
+            fill.setStrokeWidth(4);
+            fill.setColor(Color.WHITE);
+            dst.set(x, top, x + bw, top + bh);
+            canvas.drawRoundRect(dst, 5, 5, fill);
+            fill.setStyle(Paint.Style.FILL);
+            canvas.drawRect(x + bw, y1 - 6, x + bw + 6, y1 + 6, fill);
+            fill.setColor(charging ? Color.rgb(90, 200, 120) : battery < 20 ? Color.rgb(230, 80, 70) : Color.WHITE);
+            canvas.drawRect(x + 5, top + 5, x + 5 + (bw - 10) * battery / 100f, top + bh - 5, fill);
+            x += bw + 14;
+            String t = battery + "%" + (charging ? "⚡" : "");
+            canvas.drawText(t, x, y1 + 12, text);
+            x += text.measureText(t) + 24;
+        }
+        if (volume >= 0) {
+            String mode = ringerMode == 0 ? "🔕" : ringerMode == 1 ? "📳" : "🔔";
+            String t = (volume == 0 ? "🔈" : "🔊") + volume + "% " + mode;
+            canvas.drawText(t, x, y1 + 12, text);
+            x += text.measureText(t) + 24;
+        }
+        if (bluetooth >= 0) {
+            // BT : gris = coupé, blanc = activé, bleu = appareil connecté
+            text.setColor(bluetooth == 0 ? Color.argb(110, 255, 255, 255)
+                    : bluetooth == 2 ? Color.rgb(90, 170, 255) : Color.WHITE);
+            text.setFakeBoldText(true);
+            canvas.drawText("BT", x, y1 + 12, text);
+            text.setFakeBoldText(false);
+            text.setColor(Color.WHITE);
+        }
+        x = bars(x0, y2, wifiLevel, "Wi-Fi", x1);
+        bars(x, y2, cellLevel, "Réseau", x1);
+    }
+
+    /** Petites barres de signal (0..4) précédées d'un libellé ; renvoie la position suivante. */
+    private float bars(float x, float cy, int level, String label, float max) {
+        if (level < 0 || x > max - 120) {
+            return x;
+        }
+        text.setTextSize(32);
+        canvas.drawText(label, x, cy + 11, text);
+        x += text.measureText(label) + 10;
+        for (int i = 0; i < 4; i++) {
+            float h = 10 + i * 7;
+            fill.setColor(i < level ? Color.WHITE : Color.argb(90, 255, 255, 255));
+            canvas.drawRect(x, cy + 16 - h, x + 8, cy + 16, fill);
+            x += 12;
+        }
+        return x + 30;
+    }
+
     private void arrow(Rect r, String label, boolean enabled, boolean hover) {
         if (hover && enabled) {
             fill.setStyle(Paint.Style.STROKE);

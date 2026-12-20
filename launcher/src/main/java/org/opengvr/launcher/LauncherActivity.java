@@ -109,10 +109,13 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         controller.connect();
         applyArMode();
         buildHome();
+        ui.removeCallbacks(statusTick);
+        ui.postDelayed(statusTick, 30000);
     }
 
     @Override
     protected void onPause() {
+        ui.removeCallbacks(statusTick);
         controller.disconnect();
         // Libère la caméra pour les autres applications
         scene.setPassthrough(false, true);
@@ -684,12 +687,24 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             return;
         }
         panel.transparentBackground = prefs().getBoolean("menu_transparent", false);
-        panel.centerLabel = "Réalité augmentée : " + AR_LABELS[arMode].toLowerCase();
+        panel.centerLabel = "AR Mode : " + new String[]{"off", "on", "seule"}[arMode];
+        panel.brightness = brightnessPercent();
+        readPhoneStatus();
+        readSoundAndBluetooth();
         panel.centerActive = arMode > 0;
         String footer = controllerStatus + " · Gâchette ou tape : choisir · Retour : revenir (long : quitter) · Home : recentrer (long : caméra)";
         panel.draw(page, stack.size() > 1, hover, footer);
         Bitmap copy = panel.getBitmap().copy(Bitmap.Config.ARGB_8888, false);
         scene.updateMenu(copy);
+        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("dump_menu", false)) {
+            // Vérification à distance de la mise en page (version de test uniquement) :
+            // adb shell am start -n …/.LauncherActivity --ez dump_menu true
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(
+                    new java.io.File(getExternalFilesDir(null), "menu.png"))) {
+                copy.compress(Bitmap.CompressFormat.PNG, 100, out);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void select() {
@@ -700,6 +715,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         int h = panel.hitTest(page, stack.size() > 1, pointerU, pointerV);
         if (h == MenuPanel.HIT_BACK) {
             back();
+        } else if (h == MenuPanel.HIT_BRIGHT_MINUS || h == MenuPanel.HIT_BRIGHT_PLUS) {
+            changeBrightness(h == MenuPanel.HIT_BRIGHT_PLUS ? 10 : -10);
         } else if (h == MenuPanel.HIT_CENTER) {
             cycleArMode();
         } else if (h == MenuPanel.HIT_PREV) {
@@ -712,6 +729,124 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             page.tiles.get(h).action.run();
         }
     }
+
+    // --- Luminosité et état du téléphone (en-tête) ---
+
+    private int brightnessPercent() {
+        float w = getWindow().getAttributes().screenBrightness;
+        if (w >= 0) {
+            return Math.round(w * 100);
+        }
+        try {
+            int v = android.provider.Settings.System.getInt(getContentResolver(),
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS);
+            return Math.round(v * 100f / 255);
+        } catch (Exception e) {
+            return 50;
+        }
+    }
+
+    /** Luminosité de l'écran par pas de 10 % (réglage du téléphone, ou de la fenêtre à défaut). */
+    private void changeBrightness(int deltaPercent) {
+        int p = Math.max(5, Math.min(100, (brightnessPercent() + deltaPercent) / 10 * 10));
+        if (deltaPercent < 0 && p > 5 && brightnessPercent() <= 10) {
+            p = 5;
+        }
+        boolean system = android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.System.canWrite(this);
+        if (system) {
+            try {
+                android.provider.Settings.System.putInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                android.provider.Settings.System.putInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS, Math.round(p * 255 / 100f));
+            } catch (Exception e) {
+                system = false;
+            }
+        }
+        android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+        // Réglage du téléphone : la fenêtre suit le système ; sinon réglage propre à OpenGVR
+        lp.screenBrightness = system ? android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : p / 100f;
+        getWindow().setAttributes(lp);
+        panel.brightness = p;
+        redraw();
+    }
+
+    private void readPhoneStatus() {
+        try {
+            Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (b != null) {
+                int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                int scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                panel.battery = level >= 0 ? Math.round(level * 100f / scale) : -1;
+                int st = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0);
+                panel.charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING
+                        || st == android.os.BatteryManager.BATTERY_STATUS_FULL;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext()
+                    .getSystemService(WIFI_SERVICE);
+            @SuppressWarnings("deprecation")
+            android.net.wifi.WifiInfo wi = wm != null && wm.isWifiEnabled() ? wm.getConnectionInfo() : null;
+            @SuppressWarnings("deprecation")
+            int lvl = wi != null && wi.getNetworkId() != -1 ? android.net.wifi.WifiManager.calculateSignalLevel(wi.getRssi(), 5) : -1;
+            panel.wifiLevel = lvl;
+        } catch (Exception e) {
+            panel.wifiLevel = -1;
+        }
+        try {
+            android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) getSystemService(TELEPHONY_SERVICE);
+            android.telephony.SignalStrength ss = tm != null && android.os.Build.VERSION.SDK_INT >= 28 ? tm.getSignalStrength() : null;
+            panel.cellLevel = ss != null && tm.getSimState() == android.telephony.TelephonyManager.SIM_STATE_READY ? ss.getLevel() : -1;
+        } catch (Exception e) {
+            panel.cellLevel = -1;
+        }
+    }
+
+    private void readSoundAndBluetooth() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            panel.volume = Math.round(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100f / Math.max(1, max));
+            int rm = am.getRingerMode();
+            panel.ringerMode = rm == android.media.AudioManager.RINGER_MODE_SILENT ? 0
+                    : rm == android.media.AudioManager.RINGER_MODE_VIBRATE ? 1 : 2;
+        } catch (Exception e) {
+            panel.volume = -1;
+        }
+        try {
+            android.bluetooth.BluetoothManager bm = (android.bluetooth.BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+            android.bluetooth.BluetoothAdapter ba = bm != null ? bm.getAdapter() : null;
+            if (ba == null) {
+                panel.bluetooth = -1;
+            } else if (!ba.isEnabled()) {
+                panel.bluetooth = 0;
+            } else {
+                boolean connected = controller.getState() != null && controller.getState().connected;
+                try {
+                    connected |= ba.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP)
+                            == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+                            || ba.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET)
+                            == android.bluetooth.BluetoothProfile.STATE_CONNECTED;
+                } catch (SecurityException ignored) {
+                }
+                panel.bluetooth = connected ? 2 : 1;
+            }
+        } catch (Exception e) {
+            panel.bluetooth = -1;
+        }
+    }
+
+    /** Rafraîchit batterie et signaux toutes les 30 s. */
+    private final Runnable statusTick = new Runnable() {
+        @Override
+        public void run() {
+            redraw();
+            ui.postDelayed(this, 10000);
+        }
+    };
 
     private void recenter() {
         vrView.getTracker().recenter();

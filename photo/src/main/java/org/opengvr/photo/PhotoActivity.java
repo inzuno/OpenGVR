@@ -144,7 +144,11 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
 
     private void requestPermissionsIfNeeded() {
         java.util.List<String> wanted = new java.util.ArrayList<>(java.util.Arrays.asList(
-                Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION));
+                Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO));
+        if (android.os.Build.VERSION.SDK_INT <= 30) {
+            // Recherche Bluetooth : localisation exigée jusqu'à Android 11 seulement
+            wanted.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             // Manette Gear VR (Bluetooth) : « Appareils à proximité » depuis Android 12
             wanted.add(Manifest.permission.BLUETOOTH_SCAN);

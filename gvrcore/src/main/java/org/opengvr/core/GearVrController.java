@@ -156,6 +156,11 @@ public class GearVrController {
     }
 
     public void connect() {
+        // Déjà en cours ou connectée : une 2e connexion par-dessus casserait la première
+        if (status == Status.CONNECTING || status == Status.INITIALIZING || status == Status.CONNECTED) {
+            wanted = true;
+            return;
+        }
         wanted = true;
         BluetoothDevice device;
         try {

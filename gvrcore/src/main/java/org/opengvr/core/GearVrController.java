@@ -113,6 +113,17 @@ public class GearVrController {
         orientation.yawDrift = (float) Math.toRadians(degreesPerSecond);
     }
 
+    /** Durée (s) d'immobilité, manette retournée, avant calibration du gyroscope. */
+    public void setCalibrationSeconds(int seconds) {
+        orientation.calNs = Math.max(2, seconds) * 1_000_000_000L;
+    }
+
+    /** Applique les réglages de la manette (dérive, calibration). */
+    public void applySettings(VrSettings s) {
+        setYawDrift(s.controllerDrift);
+        setCalibrationSeconds(s.controllerCalibrationSeconds);
+    }
+
     /** Remet l'orientation de la manette à « droit devant ». */
     public void recenter() {
         orientation.recenter();
@@ -623,6 +634,7 @@ public class GearVrController {
         private int calCount;
         private long calStartNs;
         volatile int calibrations;
+        volatile long calNs = 5_000_000_000L;
 
         synchronized void recenter() {
             recenterPending = true;
@@ -651,7 +663,7 @@ public class GearVrController {
             }
 
             // Manette retournée (face vers le bas, donc gravité vers -y dans notre repère),
-            // posée à plat et immobile pendant 2 s : on prend la moyenne du gyroscope comme biais.
+            // posée à plat et immobile (5 s par défaut, réglable) : moyenne du gyroscope = biais.
             boolean upsideDown = acc[1] < -9.0f && Math.abs(acc[0]) < 1.5f && Math.abs(acc[2]) < 1.5f;
             if (upsideDown && gm < 0.15f) {
                 if (calCount == 0) {
@@ -661,7 +673,7 @@ public class GearVrController {
                     calSum[i] += gyrRaw[i];
                 }
                 calCount++;
-                if (tNs - calStartNs > 2_000_000_000L && calCount > 100) {
+                if (tNs - calStartNs > calNs && calCount > 100) {
                     for (int i = 0; i < 3; i++) {
                         bias[i] = calSum[i] / calCount;
                         calSum[i] = 0;

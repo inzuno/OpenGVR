@@ -46,7 +46,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
             {"Autres boutons du casque", "Appuyez sur les autres boutons du casque (Home, volume…), s'il y en a.", "12"},
             {"Manette (si vous en avez une)", "Appuyez sur chaque bouton de la manette, et glissez sur son pavé.", "15"},
             {"Dérive de la manette", "POSEZ la manette à plat et ne la touchez plus. Mesure de la dérive…", "20"},
-            {"Calibration de la manette", "RETOURNEZ la manette (face vers le bas), posée à plat, sans la toucher.", "12"},
+            {"Calibration de la manette", "RETOURNEZ la manette (face vers le bas), posée à plat, sans la toucher.", "15"},
             {"Terminé", "Merci ! Le journal du test est enregistré. Retour (manette ou téléphone) : quitter.", "0"},
     };
 
@@ -74,7 +74,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         settings = VrSettings.load(this);
         controller = new GearVrController(this);
-        controller.setYawDrift(settings.controllerDrift);
+        controller.applySettings(settings);
         controller.setListener(this);
         panel.setPlacement(1.6f, 1.6f, 0f);
         passthrough = new org.opengvr.core.PassthroughLayer(this);

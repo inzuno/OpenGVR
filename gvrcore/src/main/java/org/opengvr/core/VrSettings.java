@@ -24,6 +24,7 @@ public class VrSettings {
     public static final String KEY_DPI = "gvr_dpi";
     public static final String KEY_CURVED = "gvr_curved";
     public static final String KEY_CTRL_DRIFT = "gvr_ctrl_drift_mdeg";
+    public static final String KEY_CTRL_CAL = "gvr_ctrl_cal_s";
 
     public static final String CTRL_MODE_POINTER = "pointer";
     public static final String CTRL_MODE_TRACKPAD = "trackpad";
@@ -51,6 +52,8 @@ public class VrSettings {
     public boolean curvedScreen;
     /** Correction de la dérive de la manette autour de la verticale (degrés par seconde, + = vers la gauche). */
     public float controllerDrift;
+    /** Durée (s) pendant laquelle la manette doit rester retournée et immobile pour se calibrer. */
+    public int controllerCalibrationSeconds;
 
     public static boolean isEnabled(Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ENABLED, false);
@@ -96,7 +99,10 @@ public class VrSettings {
                 s.dpiOverride = c.getInt(6);
                 s.reverseLandscape = c.getInt(7) != 0;
                 if (c.getColumnCount() > 8) {
-                    s.controllerDrift = c.getInt(8) / 1000f;   // dérive mesurée par le Mode test d'OpenGVR
+                    s.controllerDrift = c.getInt(8) / 1000f;
+                }
+                if (c.getColumnCount() > 9) {
+                    s.controllerCalibrationSeconds = c.getInt(9);
                 }
             }
         } catch (Exception e) {
@@ -123,6 +129,7 @@ public class VrSettings {
         s.dpiOverride = getInt(p, KEY_DPI, 0);
         s.curvedScreen = p.getBoolean(KEY_CURVED, false);
         s.controllerDrift = getInt(p, KEY_CTRL_DRIFT, 0) / 1000f;
+        s.controllerCalibrationSeconds = getInt(p, KEY_CTRL_CAL, 5);
         return s;
     }
 
@@ -135,6 +142,7 @@ public class VrSettings {
                 .putInt(KEY_SCREEN_SIZE, Math.round(screenWidth * 100))
                 .putBoolean(KEY_CURVED, curvedScreen)
                 .putInt(KEY_CTRL_DRIFT, Math.round(controllerDrift * 1000))
+                .putInt(KEY_CTRL_CAL, controllerCalibrationSeconds)
                 .apply();
     }
 

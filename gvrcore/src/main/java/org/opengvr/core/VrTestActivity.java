@@ -25,7 +25,8 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
 
     private static final String[] PARAMS = {
             "Distorsion", "Écart des lentilles", "Décalage vertical", "Taille de l'écran",
-            "Distance de l'écran", "Écran incurvé", "Aberration chromatique", "Dérive de la manette"};
+            "Distance de l'écran", "Écran incurvé", "Aberration chromatique", "Dérive de la manette",
+            "Calibration de la manette"};
 
     private VrView vrView;
     private CinemaScene scene;
@@ -88,7 +89,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
         }
 
         controller = new GearVrController(this);
-        controller.setYawDrift(settings.controllerDrift);
+        controller.applySettings(settings);
         controller.setListener(this);
         scene = new CinemaScene(settings, controller, this);
         scene.setVideoSize(1920, 1080);
@@ -224,6 +225,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             case 4: return String.format(Locale.FRANCE, "%.1f m", s.screenDistance);
             case 5: return s.curvedScreen ? "oui" : "non";
             case 7: return String.format(Locale.FRANCE, "%+.1f °/s (+ = vers la gauche)", s.controllerDrift);
+            case 8: return s.controllerCalibrationSeconds + " s retournée et immobile";
             default: return s.chromaCorrection ? "oui" : "non";
         }
     }
@@ -244,6 +246,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             case 4: s.screenDistance = Math.max(0.5f, s.screenDistance + dir * 0.25f); break;
             case 5: s.curvedScreen = !s.curvedScreen; break;
             case 7: s.controllerDrift = Math.round((s.controllerDrift + dir * 0.2f) * 10) / 10f; break;
+            case 8: s.controllerCalibrationSeconds = Math.max(2, Math.min(15, s.controllerCalibrationSeconds + dir)); break;
             default: s.chromaCorrection = !s.chromaCorrection; break;
         }
         s.save(this);
@@ -252,7 +255,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
                 .putBoolean(VrSettings.KEY_CHROMA, s.chromaCorrection)
                 .apply();
         settings = s;
-        controller.setYawDrift(s.controllerDrift);
+        controller.applySettings(s);
         scene.setSettings(s);
         vrView.getRenderer().updateSettings(s);
     }

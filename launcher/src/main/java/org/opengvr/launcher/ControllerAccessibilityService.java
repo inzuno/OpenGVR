@@ -51,7 +51,7 @@ public class ControllerAccessibilityService extends AccessibilityService
     protected void onServiceConnected() {
         controller = new GearVrController(this);
         controller.setListener(this);
-        controller.setYawDrift(VrSettings.load(this).controllerDrift);
+        controller.applySettings(VrSettings.load(this));
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         inputManager.registerInputDeviceListener(new InputManager.InputDeviceListener() {

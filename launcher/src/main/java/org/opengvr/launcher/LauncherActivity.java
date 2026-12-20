@@ -500,7 +500,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 this::openControllerSettings));
         page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DebugActivity.class))));
-        page.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette et casque (hors casque)", null, COLOR_TOOL,
+        page.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette, pavé et boutons du casque, en direct", null, COLOR_TOOL,
+                () -> launch(new Intent(this, org.opengvr.core.DiagnosticVrActivity.class))));
+        page.tiles.add(new MenuPanel.Tile("Diagnostic hors casque", "Version écran du téléphone", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DiagnosticActivity.class))));
         stack.push(page);
         redraw();

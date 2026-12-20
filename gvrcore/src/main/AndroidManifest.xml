@@ -57,6 +57,13 @@
             android:label="@string/gvr_diag_title"
             android:exported="true" />
         <activity
+            android:name="org.opengvr.core.DiagnosticVrActivity"
+            android:label="@string/gvr_diag_title"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|uiMode"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:exported="true" />
+        <activity
             android:name="org.opengvr.core.VrTestActivity"
             android:label="@string/gvr_test_title"
             android:screenOrientation="landscape"

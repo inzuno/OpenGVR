@@ -108,6 +108,13 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         overlayUntil = android.os.SystemClock.uptimeMillis() + durationMs;
     }
 
+    private volatile PassthroughLayer passthrough;
+
+    /** Caméra arrière utilisable comme fond (BG_CAMERA). À fournir avant l'initialisation GL. */
+    public void setPassthrough(PassthroughLayer p) {
+        passthrough = p;
+    }
+
     /** Ajoute un panneau cliquable (n'importe quel thread). */
     public void addPanel(org.opengvr.core.ui.UiPanel p) {
         panels.add(p);
@@ -145,6 +152,9 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         shapes.init();
         screen.init();
         sphere.init();
+        if (passthrough != null) {
+            passthrough.init(settings.reverseLandscape);
+        }
         screen.texture = TexturedQuad.createExternalTexture();
         sphere.texture = screen.texture;
         overlay.init();
@@ -175,6 +185,13 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
 
     @Override
     public void onFrame(float[] headRotation) {
+        if (passthrough != null) {
+            boolean want = settings.backgroundMode == VrSettings.BG_CAMERA;
+            if (want != passthrough.isEnabled()) {
+                passthrough.setEnabled(want);
+            }
+            passthrough.update();
+        }
         for (org.opengvr.core.ui.UiPanel p : pendingInit) {
             p.glInit();
             pendingInit.remove(p);
@@ -252,9 +269,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
             drawOverlay(view, projection);
             return;
         }
-        if (showFloor) {
-            shapes.drawGrid(view, projection);
-        }
+        drawBackground(eye, view, projection);
         screen.setCrop(l.eyeRect(eye));
         screen.draw(view, projection);
         for (org.opengvr.core.ui.UiPanel p : panels) {
@@ -277,6 +292,36 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         shapes.drawPoint(view, projection, end, onSomething ? 14f : 8f, onSomething ? CURSOR : CURSOR_OFF);
     }
 
+    /** Fond de la scène selon le réglage : quadrillage, couleur unie ou caméra. */
+    private void drawBackground(int eye, float[] view, float[] projection) {
+        VrSettings s = settings;
+        int mode = s.backgroundMode;
+        if (mode == VrSettings.BG_CAMERA && passthrough != null && passthrough.isEnabled()) {
+            passthrough.draw(eye, projection);
+            return;
+        }
+        int rgb;
+        switch (mode) {
+            case VrSettings.BG_GREY: rgb = 0x505050; break;
+            case VrSettings.BG_WHITE: rgb = 0xF0F0F0; break;
+            case VrSettings.BG_COLOR: rgb = s.backgroundColor; break;
+            case VrSettings.BG_GRID: rgb = 0x05050A; break;
+            default: rgb = 0x000000; break;
+        }
+        GLES20.glClearColor(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        if (mode == VrSettings.BG_GRID && showFloor) {
+            shapes.drawGrid(view, projection);
+        }
+    }
+
+    public void release() {
+        if (passthrough != null) {
+            passthrough.release();
+        }
+        releaseSurface();
+    }
+
     private void drawOverlay(float[] view, float[] projection) {
         if (android.os.SystemClock.uptimeMillis() < overlayUntil) {
             GLES20.glDisable(GLES20.GL_DEPTH_TEST);
@@ -285,7 +330,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         }
     }
 
-    public void release() {
+    private void releaseSurface() {
         if (surface != null) {
             surface.release();
             surface = null;

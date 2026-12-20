@@ -25,6 +25,12 @@ public class VrSettings {
     public static final String KEY_CURVED = "gvr_curved";
     public static final String KEY_CTRL_DRIFT = "gvr_ctrl_drift_mdeg";
     public static final String KEY_CTRL_CAL = "gvr_ctrl_cal_s";
+    public static final String KEY_BG_MODE = "gvr_bg_mode";
+    public static final String KEY_BG_COLOR = "gvr_bg_color";
+
+    /** Fonds possibles de la scène cinéma. */
+    public static final int BG_GRID = 0, BG_BLACK = 1, BG_GREY = 2, BG_WHITE = 3, BG_COLOR = 4, BG_CAMERA = 5;
+    public static final String[] BG_NAMES = {"Sol quadrillé", "Noir", "Gris", "Blanc", "Couleur", "Réalité augmentée"};
 
     public static final String CTRL_MODE_POINTER = "pointer";
     public static final String CTRL_MODE_TRACKPAD = "trackpad";
@@ -54,6 +60,9 @@ public class VrSettings {
     public float controllerDrift;
     /** Durée (s) pendant laquelle la manette doit rester retournée et immobile pour se calibrer. */
     public int controllerCalibrationSeconds;
+    /** Fond de la scène (BG_*) et couleur choisie (0xRRGGBB) pour BG_COLOR. */
+    public int backgroundMode;
+    public int backgroundColor;
 
     public static boolean isEnabled(Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ENABLED, false);
@@ -130,6 +139,8 @@ public class VrSettings {
         s.curvedScreen = p.getBoolean(KEY_CURVED, false);
         s.controllerDrift = getInt(p, KEY_CTRL_DRIFT, 0) / 1000f;
         s.controllerCalibrationSeconds = getInt(p, KEY_CTRL_CAL, 5);
+        s.backgroundMode = getInt(p, KEY_BG_MODE, BG_BLACK);
+        s.backgroundColor = getInt(p, KEY_BG_COLOR, 0x203048);
         return s;
     }
 
@@ -143,6 +154,8 @@ public class VrSettings {
                 .putBoolean(KEY_CURVED, curvedScreen)
                 .putInt(KEY_CTRL_DRIFT, Math.round(controllerDrift * 1000))
                 .putInt(KEY_CTRL_CAL, controllerCalibrationSeconds)
+                .putInt(KEY_BG_MODE, backgroundMode)
+                .putInt(KEY_BG_COLOR, backgroundColor)
                 .apply();
     }
 

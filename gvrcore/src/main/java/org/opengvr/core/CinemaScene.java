@@ -38,6 +38,12 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
     private volatile StereoLayout layout = StereoLayout.FLAT_MONO;
     private final float[] sphereView = new float[16];
 
+    // Panneaux cliquables (barre d'outils, clavier, réglages), du dessous vers le dessus
+    private final java.util.List<org.opengvr.core.ui.UiPanel> panels = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final java.util.List<org.opengvr.core.ui.UiPanel> pendingInit = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile org.opengvr.core.ui.UiPanel pointerPanel;
+    private volatile int pointerButton = org.opengvr.core.ui.UiPanel.NONE;
+
     // Panneau d'informations (texte), affiché sous le regard
     private final TexturedQuad overlay = new TexturedQuad(false);
     private final Object overlayLock = new Object();
@@ -58,6 +64,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
     private final float[] hit = new float[3];
     private final float[] uv = new float[2];
     private boolean pointerOnScreen;
+    private boolean panelHit;
     private boolean usingController;
 
     private static final float[] LASER = {0.3f, 0.7f, 1f, 0.6f};
@@ -101,12 +108,32 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         overlayUntil = android.os.SystemClock.uptimeMillis() + durationMs;
     }
 
+    /** Ajoute un panneau cliquable (n'importe quel thread). */
+    public void addPanel(org.opengvr.core.ui.UiPanel p) {
+        panels.add(p);
+        pendingInit.add(p);
+    }
+
+    /** Panneau visé par le pointeur (ou null si c'est l'écran ou rien). */
+    public org.opengvr.core.ui.UiPanel getPointerPanel() {
+        return pointerPanel;
+    }
+
+    public int getPointerButton() {
+        return pointerButton;
+    }
+
     public void setShowPointer(boolean show) {
         showPointer = show;
     }
 
     public void setShowFloor(boolean show) {
         showFloor = show;
+    }
+
+    /** Hauteur actuelle de l'écran virtuel (m), pour placer les panneaux en dessous. */
+    public float screenHeight() {
+        return settings.screenWidth / layout.eyeAspect(videoWidth, videoHeight);
     }
 
     public Surface getSurface() {
@@ -148,6 +175,13 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
 
     @Override
     public void onFrame(float[] headRotation) {
+        for (org.opengvr.core.ui.UiPanel p : pendingInit) {
+            p.glInit();
+            pendingInit.remove(p);
+        }
+        for (org.opengvr.core.ui.UiPanel p : panels) {
+            p.glUpdate();
+        }
         synchronized (overlayLock) {
             if (pendingOverlay != null) {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlay.texture);
@@ -182,8 +216,28 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
             rayDir[1] = -headRotation[5];
             rayDir[2] = -headRotation[8];
         }
-        pointerOnScreen = screen.intersect(rayOrigin, rayDir, uv, hit);
-        callbacks.onPointer(pointerOnScreen, uv[0], uv[1]);
+        // Les panneaux passent devant l'écran : on teste du dessus vers le dessous
+        org.opengvr.core.ui.UiPanel hitPanel = null;
+        int hitButton = org.opengvr.core.ui.UiPanel.NONE;
+        for (int i = panels.size() - 1; i >= 0; i--) {
+            org.opengvr.core.ui.UiPanel p = panels.get(i);
+            Integer b = p.hit(rayOrigin, rayDir, hit);
+            if (b != null && hitPanel == null) {
+                hitPanel = p;
+                hitButton = b;
+            }
+        }
+        pointerPanel = hitPanel;
+        pointerButton = hitButton;
+        if (hitPanel != null) {
+            pointerOnScreen = false;
+            panelHit = true;
+            callbacks.onPointer(false, 0, 0);
+        } else {
+            panelHit = false;
+            pointerOnScreen = screen.intersect(rayOrigin, rayDir, uv, hit);
+            callbacks.onPointer(pointerOnScreen, uv[0], uv[1]);
+        }
     }
 
     @Override
@@ -203,20 +257,24 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         }
         screen.setCrop(l.eyeRect(eye));
         screen.draw(view, projection);
+        for (org.opengvr.core.ui.UiPanel p : panels) {
+            p.draw(view, projection);
+        }
         drawOverlay(view, projection);
 
         if (!showPointer) {
             return;
         }
         float[] end = hit;
-        if (!pointerOnScreen) {
+        if (!pointerOnScreen && !panelHit) {
             // Hors écran : laser de 3 m
             end = new float[]{rayOrigin[0] + rayDir[0] * 3, rayOrigin[1] + rayDir[1] * 3, rayOrigin[2] + rayDir[2] * 3};
         }
         if (usingController) {
             shapes.drawLine(view, projection, rayOrigin, end, LASER);
         }
-        shapes.drawPoint(view, projection, end, pointerOnScreen ? 14f : 8f, pointerOnScreen ? CURSOR : CURSOR_OFF);
+        boolean onSomething = pointerOnScreen || panelHit;
+        shapes.drawPoint(view, projection, end, onSomething ? 14f : 8f, onSomething ? CURSOR : CURSOR_OFF);
     }
 
     private void drawOverlay(float[] view, float[] projection) {

@@ -126,6 +126,7 @@ public class VrSettings {
                 .putInt(KEY_DISTORTION_SCALE, Math.round(distortionScale * 100))
                 .putInt(KEY_SCREEN_DIST, Math.round(screenDistance * 100))
                 .putInt(KEY_SCREEN_SIZE, Math.round(screenWidth * 100))
+                .putBoolean(KEY_CURVED, curvedScreen)
                 .apply();
     }
 

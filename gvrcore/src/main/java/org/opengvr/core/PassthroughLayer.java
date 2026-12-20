@@ -15,6 +15,8 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     /** Distance à laquelle l'image est placée (m) : donne une légère profondeur aux deux yeux. */
     private static final float DISTANCE = 1.5f;
     private static final float IPD = 0.063f;
+    /** Rotation de l'image de la caméra en quarts de tour (vérifiée sur le Galaxy S9 dans le casque). */
+    public static final int BASE_TURNS = 1;
 
     private final PassthroughCamera camera;
     private final TexturedQuad quad = new TexturedQuad(true);
@@ -62,10 +64,10 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     /** Rotation de l'image : correction constante + réglage manuel en quarts de tour. */
     private void applyGeometry() {
         // La caméra livre une image redressée pour un téléphone tenu en portrait. OpenGVR est
-        // toujours en paysage (imposé), donc la correction est une constante : 3 quarts de tour
-        // (calé sur le Galaxy S9) ; l'option « Image à l'envers » retourne l'image par setCrop().
+        // toujours en paysage (imposé), donc la correction est une constante : BASE_TURNS ;
+        // l'option « Image à l'envers » retourne l'image par setCrop().
         // Aucune lecture de l'orientation du téléphone.
-        int turns = (3 + extraTurns) & 3;
+        int turns = (BASE_TURNS + extraTurns) & 3;
         quad.setQuarterTurns(turns);
         quad.setGeometry(width, width / camera.aspect, DISTANCE, 0f, false);
     }

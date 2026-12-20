@@ -119,7 +119,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         scene.setVideoSize(camera.previewSize.getWidth(), camera.previewSize.getHeight());
         // Comme la réalité augmentée : même correction d'orientation (image livrée pour le
         // portrait), image fixée à la tête et à sa taille réelle ; l'interface suit le regard
-        scene.setScreenQuarterTurns(3);
+        scene.setScreenQuarterTurns(org.opengvr.core.PassthroughLayer.BASE_TURNS);
         scene.setHeadLockedScreen(camera.horizontalFov);
         scene.setPanelsFollowHead(true);
         settingsPanel = new PhotoSettingsPanel(this);

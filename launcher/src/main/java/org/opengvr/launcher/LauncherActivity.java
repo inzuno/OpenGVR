@@ -77,7 +77,12 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         controller.setListener(this);
         scene = new LauncherScene(this, settings, controller, this);
         arMode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_mode", 0);
-        cameraTurns = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_turns", 0);
+        android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        if (!prefs.getBoolean("ar_turns_v2", false)) {
+            // La correction de base est passée de 3 à 1 quart de tour : on garde la même image
+            prefs.edit().putInt("ar_turns", (prefs.getInt("ar_turns", 0) + 2) & 3).putBoolean("ar_turns_v2", true).apply();
+        }
+        cameraTurns = prefs.getInt("ar_turns", 0);
         scene.setCameraTurns(cameraTurns);
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);

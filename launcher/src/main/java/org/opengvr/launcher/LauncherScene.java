@@ -23,6 +23,8 @@ public class LauncherScene implements VrScene {
     }
 
     private final GearVrController controller;
+    private final org.opengvr.core.PassthroughLayer passthrough;
+    private volatile boolean menuVisible = true;
     private final Callbacks callbacks;
     private volatile VrSettings settings;
 
@@ -42,10 +44,22 @@ public class LauncherScene implements VrScene {
     private static final float[] CURSOR = {1f, 1f, 1f, 0.95f};
     private static final float[] CURSOR_OFF = {0.6f, 0.6f, 0.6f, 0.5f};
 
-    public LauncherScene(VrSettings settings, GearVrController controller, Callbacks callbacks) {
+    public LauncherScene(android.content.Context context, VrSettings settings, GearVrController controller,
+                         Callbacks callbacks) {
+        this.passthrough = new org.opengvr.core.PassthroughLayer(context);
         this.settings = settings;
         this.controller = controller;
         this.callbacks = callbacks;
+    }
+
+    /** Réalité augmentée : image de la caméra en fond ; menu affiché ou non. */
+    public void setPassthrough(boolean enabled, boolean showMenu) {
+        passthrough.setEnabled(enabled);
+        menuVisible = showMenu || !enabled;
+    }
+
+    public void release() {
+        passthrough.release();
     }
 
     /** Demande l'envoi d'une nouvelle image du menu (n'importe quel thread). */
@@ -59,6 +73,7 @@ public class LauncherScene implements VrScene {
     public void onGlInit() {
         shapes.init();
         menu.init();
+        passthrough.init(settings.reverseLandscape);
         int[] t = new int[1];
         GLES20.glGenTextures(1, t, 0);
         menu.texture = t[0];
@@ -74,6 +89,7 @@ public class LauncherScene implements VrScene {
 
     @Override
     public void onFrame(float[] headRotation) {
+        passthrough.update();
         Bitmap b;
         synchronized (bitmapLock) {
             b = pendingBitmap;
@@ -98,13 +114,20 @@ public class LauncherScene implements VrScene {
             dir[1] = -headRotation[5];
             dir[2] = -headRotation[8];
         }
-        onMenu = menu.intersect(origin, dir, uv, hit);
+        onMenu = menuVisible && menu.intersect(origin, dir, uv, hit);
         callbacks.onPointer(onMenu, uv[0], uv[1]);
     }
 
     @Override
     public void drawEye(int eye, float[] view, float[] projection) {
-        shapes.drawGrid(view, projection);
+        if (passthrough.isEnabled()) {
+            passthrough.draw(eye, projection);
+        } else {
+            shapes.drawGrid(view, projection);
+        }
+        if (!menuVisible) {
+            return;
+        }
         menu.draw(view, projection);
         float[] end = hit;
         if (!onMenu) {

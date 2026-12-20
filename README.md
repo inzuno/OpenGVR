@@ -5,11 +5,16 @@ virtuelle, piloté avec la **manette Gear VR**, le **pavé du casque** ou le reg
 
 - les **jeux de vos PC** appairés dans [MoonlightGVR](https://github.com/inzuno/moonlightGVR), avec leurs jaquettes ;
   un clic lance directement le stream dans le casque ;
+- les **vidéos et photos** du téléphone (360°, 180°, 3D côte à côte ou haut/bas, films sur écran de cinéma),
+  classées par dossier ; les fichiers de la caméra **Samsung Gear 360** sont reconnus automatiquement ;
+  « Ouvrir avec > Voir dans le casque (OpenGVR) » fonctionne aussi depuis la Galerie ;
+- la **réalité augmentée** : l'image de la caméra arrière du téléphone devant les yeux, pour voir autour de
+  soi sans enlever le casque (caméra + menu, ou caméra seule) ;
 - les **applications Cardboard** installées ;
-- les outils de **réglage optique** (mire) et de **diagnostic** de la manette.
+- les outils de **réglage optique** (mire) et de **diagnostic** de la manette. Le réglage optique fait dans
+  OpenGVR vaut aussi pour MoonlightGVR.
 
-À venir : lecteur de vidéos et photos 360° / 3D (y compris depuis le NAS), cinéma virtuel pour les films,
-pilotage de toutes les applications du téléphone avec la manette.
+À venir : vidéos depuis le NAS, pilotage de toutes les applications du téléphone avec la manette.
 
 Testé sur Galaxy S9 (SM-G960F, Android 10), sans root.
 
@@ -41,6 +46,12 @@ service Samsung Gear VR de lancer l'interface Oculus quand on branche le casque.
 | Retour (manette ou casque) | page précédente |
 | Glisser ←/→ sur la manette | page suivante / précédente |
 | Home (manette) ou appui long sur le pavé du casque | recentrer |
+| Home (appui long) | réalité augmentée : désactivée → caméra + menu → caméra seule |
+
+Dans le lecteur : gâchette, clic du pavé ou tape sur le casque = lecture/pause, glisser ←/→ = reculer/avancer
+de 10 s, glisser ↑/↓ = changer de format (si la détection automatique se trompe), Retour = quitter.
+
+Réalité augmentée : la caméra arrière doit être dégagée (retirer le cache avant du casque si besoin).
 
 ## Compilation
 

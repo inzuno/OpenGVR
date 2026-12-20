@@ -57,6 +57,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     private volatile boolean pointerOnMenu;
     private volatile float pointerU, pointerV;
     private volatile String controllerStatus = "manette non connectée";
+    /** Réalité augmentée : 0 = non, 1 = caméra + menu, 2 = caméra seule. */
+    private int arMode;
+    private static final String[] AR_LABELS = {"Désactivée", "Caméra + menu", "Caméra seule"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,7 +71,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         library = new Library(this);
         controller = new GearVrController(this);
         controller.setListener(this);
-        scene = new LauncherScene(settings, controller, this);
+        scene = new LauncherScene(this, settings, controller, this);
+        arMode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_mode", 0);
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -93,14 +97,40 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         super.onResume();
         vrView.onResume();
         controller.connect();
+        applyArMode();
         buildHome();
     }
 
     @Override
     protected void onPause() {
         controller.disconnect();
+        // Libère la caméra pour les autres applications
+        scene.setPassthrough(false, true);
         vrView.onPause();
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        scene.release();
+        super.onDestroy();
+    }
+
+    private void applyArMode() {
+        if (arMode > 0 && checkSelfPermission(android.Manifest.permission.CAMERA)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 4444);
+            arMode = 0;
+        }
+        scene.setPassthrough(arMode > 0, arMode != 2);
+    }
+
+    /** Passe au mode de réalité augmentée suivant. */
+    private void cycleArMode() {
+        arMode = (arMode + 1) % 3;
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("ar_mode", arMode).apply();
+        applyArMode();
+        buildHome();
     }
 
     // --- Pages ---
@@ -134,6 +164,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     launch(i);
                 }));
             }
+            home.tiles.add(new MenuPanel.Tile("Réalité augmentée", AR_LABELS[arMode] + " · Home long : changer",
+                    null, COLOR_TOOL, this::cycleArMode));
             home.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, distorsion, écran", null, COLOR_TOOL,
                     () -> launch(new Intent(this, VrTestActivity.class))));
             home.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette et casque (hors casque)", null, COLOR_TOOL,
@@ -369,12 +401,21 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     back();
                     break;
                 case GearVrController.BTN_HOME:
-                    recenter();
+                    if (!longPress) {   // l'appui long change le mode de réalité augmentée
+                        recenter();
+                    }
                     break;
                 default:
                     break;
             }
         });
+    }
+
+    @Override
+    public void onLongPress(int button) {
+        if (button == GearVrController.BTN_HOME) {
+            ui.post(this::cycleArMode);
+        }
     }
 
     @Override

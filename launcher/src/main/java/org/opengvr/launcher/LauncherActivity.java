@@ -156,7 +156,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         arMode = (arMode + 1) % 3;
         android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("ar_mode", arMode).apply();
         applyArMode();
-        buildHome();
+        redraw();   // reste sur la page en cours
     }
 
     // --- Pages ---
@@ -209,8 +209,6 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     launch(i);
                 }));
             }
-            home.tiles.add(new MenuPanel.Tile("Réalité augmentée", AR_LABELS[arMode] + " · Home long : changer",
-                    null, COLOR_TOOL, this::cycleArMode));
             home.tiles.add(new MenuPanel.Tile("Configuration", "Applis, réglage optique, mode test, diagnostic",
                     null, COLOR_TOOL, this::openConfiguration));
             ui.post(() -> {
@@ -437,6 +435,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         if (page == null) {
             return;
         }
+        panel.centerLabel = "Réalité augmentée : " + AR_LABELS[arMode].toLowerCase();
+        panel.centerActive = arMode > 0;
         String footer = controllerStatus + " · Gâchette ou tape : choisir · Retour : revenir (long : quitter) · Home : recentrer (long : caméra)";
         panel.draw(page, stack.size() > 1, hover, footer);
         Bitmap copy = panel.getBitmap().copy(Bitmap.Config.ARGB_8888, false);
@@ -451,6 +451,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         int h = panel.hitTest(page, stack.size() > 1, pointerU, pointerV);
         if (h == MenuPanel.HIT_BACK) {
             back();
+        } else if (h == MenuPanel.HIT_CENTER) {
+            cycleArMode();
         } else if (h == MenuPanel.HIT_PREV) {
             panel.scroll(page, -1);
             redraw();

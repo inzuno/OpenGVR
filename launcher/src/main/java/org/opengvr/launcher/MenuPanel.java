@@ -54,7 +54,11 @@ public class MenuPanel {
     }
 
     // Zones cliquables
-    public static final int HIT_NONE = -1, HIT_BACK = -2, HIT_PREV = -3, HIT_NEXT = -4;
+    public static final int HIT_NONE = -1, HIT_BACK = -2, HIT_PREV = -3, HIT_NEXT = -4, HIT_CENTER = -5;
+
+    /** Bouton permanent au centre de l'en-tête (raccourci réalité augmentée), ou null. */
+    public volatile String centerLabel;
+    public volatile boolean centerActive;
 
     private final Bitmap bitmap = Bitmap.createBitmap(TEX_W, TEX_H, Bitmap.Config.ARGB_8888);
     private final Canvas canvas = new Canvas(bitmap);
@@ -70,6 +74,7 @@ public class MenuPanel {
     private final Rect backRect = new Rect(MARGIN, 40, MARGIN + 330, HEADER - 30);
     private final Rect prevRect = new Rect(W - MARGIN - 420, 40, W - MARGIN - 220, HEADER - 30);
     private final Rect nextRect = new Rect(W - MARGIN - 200, 40, W - MARGIN, HEADER - 30);
+    private final Rect centerRect = new Rect(W / 2 - 360, 40, W / 2 + 360, HEADER - 30);
 
     public Bitmap getBitmap() {
         return bitmap;
@@ -88,6 +93,9 @@ public class MenuPanel {
         int x = (int) (u * W), y = (int) (v * H);
         if (canGoBack && backRect.contains(x, y)) {
             return HIT_BACK;
+        }
+        if (centerLabel != null && centerRect.contains(x, y)) {
+            return HIT_CENTER;
         }
         if (prevRect.contains(x, y)) {
             return HIT_PREV;
@@ -122,11 +130,21 @@ public class MenuPanel {
         text.setTextSize(84);
         text.setFakeBoldText(true);
         float titleX = canGoBack ? backRect.right + 40 : MARGIN;
-        canvas.drawText(ellipsize(page.title, W - titleX - 480), titleX, HEADER - 60, text);
+        float titleMax = (centerLabel != null ? centerRect.left - 30 : W - 480) - titleX;
+        canvas.drawText(ellipsize(page.title, titleMax), titleX, HEADER - 60, text);
         text.setFakeBoldText(false);
 
         if (canGoBack) {
             button(backRect, "← Retour", hover == HIT_BACK);
+        }
+        if (centerLabel != null) {
+            fill.setColor(hover == HIT_CENTER ? Color.rgb(90, 170, 255) : centerActive ? Color.rgb(60, 110, 80) : Color.rgb(50, 60, 90));
+            dst.set(centerRect);
+            canvas.drawRoundRect(dst, 30, 30, fill);
+            text.setColor(Color.WHITE);
+            text.setTextSize(48);
+            String l = ellipsize(centerLabel, centerRect.width() - 40);
+            canvas.drawText(l, centerRect.centerX() - text.measureText(l) / 2, centerRect.centerY() + 17, text);
         }
         // Flèches de pagination toujours affichées (grisées s'il n'y a pas d'autre page)
         arrow(prevRect, "‹", page.scroll > 0, hover == HIT_PREV);

@@ -40,6 +40,17 @@ public class Library {
         public Bitmap icon;
     }
 
+    /** Photo ou vidéo du téléphone. */
+    public static class Media {
+        public Uri uri;
+        public String name;
+        public String folder;
+        public boolean video;
+        public int width, height;
+        public long date;
+        public long durationMs;
+    }
+
     private final Context context;
 
     public Library(Context context) {
@@ -142,6 +153,56 @@ public class Library {
             list.add(a);
         }
         return list;
+    }
+
+    /** Photos et vidéos du téléphone, les plus récentes d'abord. */
+    public List<Media> media() {
+        List<Media> list = new ArrayList<>();
+        queryMedia(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, list);
+        queryMedia(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, list);
+        java.util.Collections.sort(list, (a, b) -> Long.compare(b.date, a.date));
+        return list;
+    }
+
+    private void queryMedia(Uri base, boolean video, List<Media> out) {
+        String[] cols = video
+                ? new String[]{"_id", "_display_name", "bucket_display_name", "width", "height", "date_modified", "duration"}
+                : new String[]{"_id", "_display_name", "bucket_display_name", "width", "height", "date_modified"};
+        try (Cursor c = context.getContentResolver().query(base, cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                Media m = new Media();
+                m.uri = android.content.ContentUris.withAppendedId(base, c.getLong(0));
+                m.name = c.getString(1);
+                m.folder = c.getString(2) != null ? c.getString(2) : "Autres";
+                m.width = c.getInt(3);
+                m.height = c.getInt(4);
+                m.date = c.getLong(5);
+                m.video = video;
+                if (video) {
+                    m.durationMs = c.getLong(6);
+                }
+                out.add(m);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Médias inaccessibles (permission ?)", e);
+        }
+    }
+
+    /** Miniature d'une photo ou vidéo (peut être lent : à appeler hors du thread principal). */
+    public Bitmap thumbnail(Media m) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                return context.getContentResolver().loadThumbnail(m.uri, new android.util.Size(384, 216), null);
+            }
+            long id = android.content.ContentUris.parseId(m.uri);
+            return m.video
+                    ? android.provider.MediaStore.Video.Thumbnails.getThumbnail(context.getContentResolver(), id,
+                    android.provider.MediaStore.Video.Thumbnails.MINI_KIND, null)
+                    : android.provider.MediaStore.Images.Thumbnails.getThumbnail(context.getContentResolver(), id,
+                    android.provider.MediaStore.Images.Thumbnails.MINI_KIND, null);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static Bitmap drawableToBitmap(Drawable d, int size) {

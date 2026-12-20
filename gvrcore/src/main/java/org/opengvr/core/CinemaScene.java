@@ -1,8 +1,10 @@
 package org.opengvr.core;
 
 import android.graphics.SurfaceTexture;
+import android.opengl.GLES20;
 import android.view.Surface;
 
+import org.opengvr.core.gl.MediaSphere;
 import org.opengvr.core.gl.Shapes;
 import org.opengvr.core.gl.TexturedQuad;
 
@@ -32,6 +34,15 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
 
     private final Shapes shapes = new Shapes();
     private final TexturedQuad screen = new TexturedQuad(true);
+    private final MediaSphere sphere = new MediaSphere();
+    private volatile StereoLayout layout = StereoLayout.FLAT_MONO;
+    private final float[] sphereView = new float[16];
+
+    // Panneau d'informations (texte), affiché sous le regard
+    private final TexturedQuad overlay = new TexturedQuad(false);
+    private final Object overlayLock = new Object();
+    private android.graphics.Bitmap pendingOverlay;
+    private volatile long overlayUntil;
     private SurfaceTexture surfaceTexture;
     private Surface surface;
     private volatile boolean frameAvailable;
@@ -70,6 +81,26 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         }
     }
 
+    /** Format de l'image : plat, 180° ou 360°, mono ou 3D. */
+    public void setLayout(StereoLayout layout) {
+        this.layout = layout;
+    }
+
+    public StereoLayout getLayout() {
+        return layout;
+    }
+
+    /**
+     * Affiche un panneau d'informations (image 1024 x 256) pendant « durationMs ».
+     * Utilisable depuis n'importe quel thread.
+     */
+    public void showOverlay(android.graphics.Bitmap bitmap, long durationMs) {
+        synchronized (overlayLock) {
+            pendingOverlay = bitmap;
+        }
+        overlayUntil = android.os.SystemClock.uptimeMillis() + durationMs;
+    }
+
     public void setShowPointer(boolean show) {
         showPointer = show;
     }
@@ -86,7 +117,20 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
     public void onGlInit() {
         shapes.init();
         screen.init();
+        sphere.init();
         screen.texture = TexturedQuad.createExternalTexture();
+        sphere.texture = screen.texture;
+        overlay.init();
+        int[] ot = new int[1];
+        GLES20.glGenTextures(1, ot, 0);
+        overlay.texture = ot[0];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlay.texture);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        overlay.alpha = 0.95f;
+        overlay.setGeometry(1.2f, 0.3f, 1.6f, -0.55f, false);
         if (surfaceTexture != null) {
             surfaceTexture.release();
         }
@@ -104,16 +148,24 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
 
     @Override
     public void onFrame(float[] headRotation) {
+        synchronized (overlayLock) {
+            if (pendingOverlay != null) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlay.texture);
+                android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, pendingOverlay, 0);
+                pendingOverlay = null;
+            }
+        }
         if (frameAvailable) {
             frameAvailable = false;
             surfaceTexture.updateTexImage();
             surfaceTexture.getTransformMatrix(stMatrix);
             screen.setSurfaceTextureTransform(stMatrix);
+            sphere.setSurfaceTextureTransform(stMatrix);
         }
 
         VrSettings s = settings;
         float w = s.screenWidth;
-        float h = w * videoHeight / videoWidth;
+        float h = w / layout.eyeAspect(videoWidth, videoHeight);
         screen.setGeometry(w, h, s.screenDistance, 0f, s.curvedScreen);
 
         ControllerState cs = controller != null ? controller.getState() : null;
@@ -136,10 +188,22 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
 
     @Override
     public void drawEye(int eye, float[] view, float[] projection) {
+        StereoLayout l = layout;
+        if (l.projection != StereoLayout.Projection.FLAT) {
+            // Image à l'infini : on ne garde que la rotation de la tête
+            System.arraycopy(view, 0, sphereView, 0, 16);
+            sphereView[12] = sphereView[13] = sphereView[14] = 0;
+            sphere.setCrop(l.eyeRect(eye));
+            sphere.draw(sphereView, projection, l.projection == StereoLayout.Projection.PANO180);
+            drawOverlay(view, projection);
+            return;
+        }
         if (showFloor) {
             shapes.drawGrid(view, projection);
         }
+        screen.setCrop(l.eyeRect(eye));
         screen.draw(view, projection);
+        drawOverlay(view, projection);
 
         if (!showPointer) {
             return;
@@ -153,6 +217,14 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
             shapes.drawLine(view, projection, rayOrigin, end, LASER);
         }
         shapes.drawPoint(view, projection, end, pointerOnScreen ? 14f : 8f, pointerOnScreen ? CURSOR : CURSOR_OFF);
+    }
+
+    private void drawOverlay(float[] view, float[] projection) {
+        if (android.os.SystemClock.uptimeMillis() < overlayUntil) {
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+            overlay.draw(view, projection);
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        }
     }
 
     public void release() {

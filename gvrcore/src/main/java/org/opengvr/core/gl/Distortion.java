@@ -53,7 +53,10 @@ public class Distortion {
             "  float r = texture2D(uTex, vR).r;\n" +
             "  float g = texture2D(uTex, vG).g;\n" +
             "  float b = texture2D(uTex, vB).b;\n" +
-            "  gl_FragColor = vec4(vec3(r, g, b) * vVig, 1.0);\n" +
+            "  // Assombrissement des bords calculé par pixel (bord net, sans escalier)\n" +
+            "  vec2 e = min(vB, 1.0 - vB);\n" +
+            "  float vig = clamp(min(e.x, e.y) / 0.03, 0.0, 1.0);\n" +
+            "  gl_FragColor = vec4(vec3(r, g, b) * vig, 1.0);\n" +
             "}\n";
 
     private int program;

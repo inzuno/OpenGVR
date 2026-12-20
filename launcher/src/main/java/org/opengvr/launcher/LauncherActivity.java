@@ -41,6 +41,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     private static final int COLOR_APP = Color.rgb(60, 110, 80);
     private static final int COLOR_TOOL = Color.rgb(80, 70, 110);
     private static final int COLOR_WARN = Color.rgb(140, 80, 40);
+    private static final int COLOR_MEDIA = Color.rgb(130, 60, 90);
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private VrView vrView;
@@ -62,6 +63,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         VrPermissions.check(this);
+        requestMediaPermission();
         VrSettings settings = VrSettings.load(this);
         library = new Library(this);
         controller = new GearVrController(this);
@@ -72,6 +74,18 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+    }
+
+    private void requestMediaPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 23) {
+            return;
+        }
+        String[] perms = android.os.Build.VERSION.SDK_INT >= 33
+                ? new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"}
+                : new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE};
+        if (checkSelfPermission(perms[0]) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(perms, 4343);
+        }
     }
 
     @Override
@@ -110,6 +124,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                             null, COLOR_WARN, () -> launch(getPackageManager().getLaunchIntentForPackage(moonlight))));
                 }
             }
+            home.tiles.add(new MenuPanel.Tile("Vidéos et photos", "360°, 180°, 3D, films", null, COLOR_MEDIA,
+                    this::openMediaFolders));
             for (Library.VrApp app : library.cardboardApps()) {
                 home.tiles.add(new MenuPanel.Tile(app.label, "Application Cardboard", app.icon, COLOR_APP, () -> {
                     Intent i = new Intent(Intent.ACTION_MAIN).addCategory("com.google.intent.category.CARDBOARD");
@@ -146,6 +162,105 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 redraw();
             });
         }, "Jeux").start();
+    }
+
+    // --- Vidéos et photos ---
+
+    private void openMediaFolders() {
+        MenuPanel.Page page = new MenuPanel.Page("Vidéos et photos");
+        page.emptyMessage = "Chargement…";
+        stack.push(page);
+        redraw();
+        new Thread(() -> {
+            List<Library.Media> all = library.media();
+            // Regroupement par dossier, dans l'ordre du fichier le plus récent
+            java.util.LinkedHashMap<String, List<Library.Media>> folders = new java.util.LinkedHashMap<>();
+            for (Library.Media m : all) {
+                List<Library.Media> l = folders.get(m.folder);
+                if (l == null) {
+                    l = new java.util.ArrayList<>();
+                    folders.put(m.folder, l);
+                }
+                l.add(m);
+            }
+            ui.post(() -> {
+                page.tiles.add(new MenuPanel.Tile("Tout", all.size() + " fichiers", null, COLOR_MEDIA,
+                        () -> openMediaList("Toutes les vidéos et photos", all)));
+                for (java.util.Map.Entry<String, List<Library.Media>> e : folders.entrySet()) {
+                    List<Library.Media> l = e.getValue();
+                    page.tiles.add(new MenuPanel.Tile(e.getKey(), l.size() + " fichiers", null, COLOR_MEDIA,
+                            () -> openMediaList(e.getKey(), l)));
+                }
+                page.emptyMessage = "Aucune photo ni vidéo (autorisation d'accès aux fichiers refusée ?)";
+                redraw();
+                loadThumbnails(page, folders.values(), true);
+            });
+        }, "Medias").start();
+    }
+
+    private void openMediaList(String title, List<Library.Media> items) {
+        MenuPanel.Page page = new MenuPanel.Page(title);
+        page.emptyMessage = "Dossier vide";
+        for (Library.Media m : items) {
+            String sub = m.video ? "Vidéo " + duration(m.durationMs) : "Photo";
+            String fmt = org.opengvr.core.StereoLayout.guess(m.name, m.width, m.height).label;
+            page.tiles.add(new MenuPanel.Tile(m.name, sub + " · " + fmt, null, COLOR_GAME, () -> {
+                Intent i = new Intent(this, PlayerActivity.class);
+                i.putExtra(PlayerActivity.EXTRA_URI, m.uri.toString());
+                i.putExtra(PlayerActivity.EXTRA_NAME, m.name);
+                i.putExtra(PlayerActivity.EXTRA_VIDEO, m.video);
+                launch(i);
+            }));
+        }
+        stack.push(page);
+        redraw();
+        List<List<Library.Media>> single = new java.util.ArrayList<>();
+        for (Library.Media m : items) {
+            single.add(java.util.Collections.singletonList(m));
+        }
+        loadThumbnails(page, single, false);
+    }
+
+    /**
+     * Charge les miniatures en tâche de fond : pour chaque tuile, celle du premier élément
+     * de son groupe. Les tuiles de la page affichée sont servies en premier.
+     */
+    private void loadThumbnails(MenuPanel.Page page, java.util.Collection<List<Library.Media>> groups, boolean skipFirst) {
+        List<List<Library.Media>> g = new java.util.ArrayList<>(groups);
+        int offset = skipFirst ? 1 : 0;
+        new Thread(() -> {
+            int loaded = 0;
+            boolean[] done = new boolean[g.size()];
+            while (loaded < g.size() && stack.contains(page)) {
+                // Priorité aux tuiles visibles
+                int idx = -1;
+                int first = Math.max(0, page.scroll - offset);
+                for (int i = first; i < g.size() && i < first + 8; i++) {
+                    if (!done[i]) { idx = i; break; }
+                }
+                if (idx < 0) {
+                    for (int i = 0; i < g.size(); i++) {
+                        if (!done[i]) { idx = i; break; }
+                    }
+                }
+                done[idx] = true;
+                loaded++;
+                Bitmap b = library.thumbnail(g.get(idx).get(0));
+                int tile = idx + offset;
+                if (b != null && tile < page.tiles.size()) {
+                    page.tiles.get(tile).icon = b;
+                    if (stack.peek() == page) {
+                        ui.post(this::redraw);
+                    }
+                }
+            }
+        }, "Miniatures").start();
+    }
+
+    private static String duration(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(java.util.Locale.FRANCE, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.FRANCE, "%d:%02d", s / 60, s % 60);
     }
 
     private void launch(Intent i) {

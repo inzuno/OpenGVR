@@ -49,6 +49,19 @@ public class TexturedQuad {
     public final float[] texMatrix = new float[16];
     public int texture;
     public float alpha = 1f;
+    private final float[] crop = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    private final float[] finalTex = new float[16];
+
+    /**
+     * Ne montre qu'une partie de l'image (u0, v0, largeur, hauteur ; v = 0 en haut),
+     * par exemple la moitié d'une vidéo 3D destinée à un œil.
+     */
+    public void setCrop(float[] rect) {
+        crop[0] = rect[2];
+        crop[5] = rect[3];
+        crop[12] = rect[0];
+        crop[13] = rect[1];
+    }
 
     public TexturedQuad(boolean external) {
         this.external = external;
@@ -143,7 +156,8 @@ public class TexturedQuad {
         Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
         GLES20.glUseProgram(program);
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
-        GLES20.glUniformMatrix4fv(uTexM, 1, false, texMatrix, 0);
+        Matrix.multiplyMM(finalTex, 0, texMatrix, 0, crop, 0);
+        GLES20.glUniformMatrix4fv(uTexM, 1, false, finalTex, 0);
         GLES20.glUniform1f(uAlpha, alpha);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(external ? GLES11Ext.GL_TEXTURE_EXTERNAL_OES : GLES20.GL_TEXTURE_2D, texture);

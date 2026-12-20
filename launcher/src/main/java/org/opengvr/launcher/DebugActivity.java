@@ -46,7 +46,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
             {"Autres boutons du casque", "Appuyez sur les autres boutons du casque (Home, volume…), s'il y en a.", "12"},
             {"Manette (si vous en avez une)", "Appuyez sur chaque bouton de la manette, et glissez sur son pavé.", "15"},
             {"Dérive de la manette", "POSEZ la manette à plat et ne la touchez plus. Mesure de la dérive…", "20"},
-            {"Terminé", "Merci ! Le journal du test est enregistré. Retour : quitter.", "0"},
+            {"Terminé", "Merci ! Le journal du test est enregistré. Retour (manette ou téléphone) : quitter.", "0"},
     };
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -209,14 +209,11 @@ public class DebugActivity extends Activity implements GearVrController.Listener
         float rate = dyaw / Math.max(dt, 1f);      // °/s, positif = vers la gauche
         // Nouvelle correction = ancienne - dérive mesurée (qui est mesurée après correction)
         float newDrift = Math.round((settings.controllerDrift - rate) * 10) / 10f;
-        result = String.format(Locale.FRANCE, "Dérive mesurée %+.2f °/s sur %.0f s → correction %+.1f °/s enregistrée.",
-                rate, dt, newDrift);
+        // Mesure seulement : la compensation automatique du gyroscope (manette immobile)
+        // fausse une correction fixe ; le réglage manuel reste dans la mire et les réglages.
+        result = String.format(Locale.FRANCE, "Dérive mesurée %+.2f °/s sur %.0f s (correction actuelle %+.1f °/s, suggestion %+.1f).",
+                rate, dt, settings.controllerDrift, newDrift);
         record(result);
-        if (Math.abs(rate) > 0.05f) {
-            settings.controllerDrift = newDrift;
-            settings.save(this);
-            controller.setYawDrift(newDrift);
-        }
     }
 
     // --- Événements ---
@@ -262,6 +259,11 @@ public class DebugActivity extends Activity implements GearVrController.Listener
     @Override
     public void onControllerState(ControllerState s) {
         lastState = s;
+        // Bouton Retour de la manette : quitter à la fin du test (ou appui en fin d'étape 8)
+        if ((s.buttons & GearVrController.BTN_BACK) != 0 && (lastButtons & GearVrController.BTN_BACK) == 0
+                && step >= STEPS.length - 1) {
+            ui.post(this::finish);
+        }
         if (s.buttons != lastButtons || s.touching != lastTouch) {
             lastButtons = s.buttons;
             lastTouch = s.touching;

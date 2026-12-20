@@ -43,6 +43,29 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             lastInput = "appui long sur le pavé du casque";
             runOnUiThread(VrTestActivity.this::recenter);
         }
+
+        @Override
+        public void onHeadsetSwipe(int direction) {
+            lastInput = "glissement casque " + direction;
+            runOnUiThread(() -> {
+                switch (direction) {
+                    case HeadsetPad.SWIPE_FORWARD: selectParam(+1); break;
+                    case HeadsetPad.SWIPE_BACKWARD: selectParam(-1); break;
+                    case HeadsetPad.SWIPE_UP: adjust(+1); break;
+                    default: adjust(-1); break;
+                }
+            });
+        }
+
+        @Override
+        public void onHeadsetBack(boolean longPress) {
+            runOnUiThread(VrTestActivity.this::finish);
+        }
+
+        @Override
+        public void onHeadsetHome(boolean longPress) {
+            runOnUiThread(VrTestActivity.this::recenter);
+        }
     });
     private VrSettings settings;
     private int param;
@@ -163,7 +186,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
                 String[] lines = {
                         String.format(Locale.FRANCE, "> %s : %s", PARAMS[param], valueOf(param, st)),
                         "Manette : glisser ←/→ choisir, ↑/↓ modifier, Home recentrer",
-                        "Casque : tape = réglage suivant, appui long = recentrer",
+                        "Casque : glisser avant/arrière = choisir, haut/bas = modifier, Retour = quitter",
                         String.format(Locale.FRANCE, "Distorsion %.2f · lentilles %.0f mm · vertical %.0f mm",
                                 st.distortionScale, st.lensSeparation * 1000, st.verticalOffset * 1000),
                         String.format(Locale.FRANCE, "Écran %.1f m à %.1f m%s · %.0f i/s",
@@ -282,6 +305,9 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (headsetPad.onKeyEvent(event)) {
+            return true;
+        }
         lastInput = KeyEvent.keyCodeToString(event.getKeyCode())
                 + (event.getDevice() != null ? " <- " + event.getDevice().getName() : "");
         if (event.getAction() != KeyEvent.ACTION_UP) {

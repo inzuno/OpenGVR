@@ -569,6 +569,40 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     }
 
     @Override
+    public void onHeadsetSwipe(int direction) {
+        ui.post(() -> {
+            MenuPanel.Page page = stack.peek();
+            if (page == null) {
+                return;
+            }
+            if (direction == HeadsetPad.SWIPE_FORWARD || direction == HeadsetPad.SWIPE_DOWN) {
+                panel.scroll(page, +1);
+            } else {
+                panel.scroll(page, -1);
+            }
+            redraw();
+        });
+    }
+
+    @Override
+    public void onHeadsetBack(boolean longPress) {
+        ui.post(() -> {
+            if (longPress) {
+                finish();
+            } else if (arMode == 2 || stack.size() > 1) {
+                backOrShowMenu();
+            } else {
+                finish();
+            }
+        });
+    }
+
+    @Override
+    public void onHeadsetHome(boolean longPress) {
+        ui.post(longPress ? this::cycleArMode : this::recenter);
+    }
+
+    @Override
     public boolean dispatchGenericMotionEvent(MotionEvent ev) {
         return headsetPad.onMotionEvent(ev) || super.dispatchGenericMotionEvent(ev);
     }
@@ -587,6 +621,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (headsetPad.onKeyEvent(event)) {
+            return true;
+        }
         if (event.getAction() != KeyEvent.ACTION_UP) {
             return event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN
                     || super.dispatchKeyEvent(event);

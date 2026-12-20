@@ -29,6 +29,16 @@
             android:authorities="${applicationId}.optics"
             android:readPermission="org.opengvr.permission.LIBRARY"
             android:exported="true" />
+        <!-- Mode VR standard d'Android (voir VrListener) -->
+        <service
+            android:name="org.opengvr.core.VrListener"
+            android:label="OpenGVR"
+            android:permission="android.permission.BIND_VR_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.vr.VrListenerService" />
+            </intent-filter>
+        </service>
         <!-- Changement de focus invisible au branchement du casque (voir DockWatcher) -->
         <activity
             android:name="org.opengvr.core.RefocusActivity"

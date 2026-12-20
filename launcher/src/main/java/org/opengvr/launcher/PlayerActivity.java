@@ -386,6 +386,28 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
     }
 
     @Override
+    public void onHeadsetSwipe(int direction) {
+        ui.post(() -> {
+            switch (direction) {
+                case HeadsetPad.SWIPE_FORWARD: seek(10000); break;
+                case HeadsetPad.SWIPE_BACKWARD: seek(-10000); break;
+                case HeadsetPad.SWIPE_UP: changeLayout(true); break;
+                default: changeLayout(false); break;
+            }
+        });
+    }
+
+    @Override
+    public void onHeadsetBack(boolean longPress) {
+        ui.post(this::finish);
+    }
+
+    @Override
+    public void onHeadsetHome(boolean longPress) {
+        ui.post(this::recenter);
+    }
+
+    @Override
     public boolean dispatchGenericMotionEvent(MotionEvent ev) {
         return headsetPad.onMotionEvent(ev) || super.dispatchGenericMotionEvent(ev);
     }
@@ -400,6 +422,9 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (headsetPad.onKeyEvent(event)) {
+            return true;
+        }
         int code = event.getKeyCode();
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
             return super.dispatchKeyEvent(event);

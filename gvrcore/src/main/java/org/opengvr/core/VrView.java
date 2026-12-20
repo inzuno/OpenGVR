@@ -51,6 +51,23 @@ public class VrView extends GLSurfaceView {
     }
 
     /**
+     * Mode VR standard d'Android : fait couper par Samsung son écran virtuel (MetaScreen), qui
+     * sinon garde le focus et reçoit le pavé et les boutons du casque à notre place.
+     */
+    private void setAndroidVrMode(boolean enabled) {
+        if (android.os.Build.VERSION.SDK_INT < 24 || !(getContext() instanceof android.app.Activity)) {
+            return;
+        }
+        android.app.Activity a = (android.app.Activity) getContext();
+        try {
+            a.setVrModeEnabled(enabled, new android.content.ComponentName(a, VrListener.class));
+            android.util.Log.i("VrView", "Mode VR Android " + (enabled ? "activé" : "désactivé"));
+        } catch (Exception e) {
+            android.util.Log.w("VrView", "Mode VR Android indisponible (service d'aide VR non autorisé ?) : " + e);
+        }
+    }
+
+    /**
      * Le rendu VR est toujours en paysage. Si l'écran est encore en portrait (activité lancée
      * depuis l'accueil, rotation pas encore appliquée), on prend le paysage attendu.
      */
@@ -78,6 +95,7 @@ public class VrView extends GLSurfaceView {
         if (dockWatcher != null) {
             dockWatcher.start();
         }
+        setAndroidVrMode(true);
     }
 
     @Override

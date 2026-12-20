@@ -66,6 +66,9 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
     private static final String SEARCH = "https://www.google.fr/search?q=";
 
     private static GeckoRuntime runtime;
+    private static final int REQ_CAMERA = 1, REQ_SITE = 2;
+    /** Autorisations Android demandées par un site (micro, caméra), en attente de la réponse. */
+    private GeckoSession.PermissionDelegate.Callback pendingAndroidPermission;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private VrView vrView;
@@ -133,6 +136,11 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
 
         scene = new CinemaScene(settings, controller, this);
         scene.setVideoSize(PAGE_W, PAGE_H);
+        // Réalité augmentée possible en fond (Réglages → Fond)
+        scene.setPassthrough(new org.opengvr.core.PassthroughLayer(this));
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_CAMERA);
+        }
         settingsPanel = new SettingsPanel(settings, this);
         keyboard.setVisible(false);
         settingsPanel.setVisible(false);
@@ -153,6 +161,23 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
 
         createSession();
+        String test = BuildConfig.DEBUG ? getIntent().getStringExtra("test_text") : null;
+        if (test != null) {
+            // Essai de la saisie à distance (version de test) : champ de texte, tape dessus, texte
+            session.loadUri("data:text/html;charset=utf-8,<body style='background:%23fff'><input id=i style='font-size:80px;width:90%25;margin-top:40px'>");
+            testPointer = true;
+            ui.postDelayed(() -> {
+                pointerOnPage = true;
+                pointerX = PAGE_W / 2f;
+                pointerY = 120;
+                tap();
+            }, 5000);
+            for (int k = 0; k < test.length(); k++) {
+                String c = test.substring(k, k + 1);
+                ui.postDelayed(() -> sendText(c), 6500 + k * 250L);
+            }
+            return;
+        }
         String start = urlFromIntent(getIntent());
         session.loadUri(start != null ? start : prefs.getString("web_last_url", HOME));
     }
@@ -294,14 +319,60 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
         session.setPermissionDelegate(new GeckoSession.PermissionDelegate() {
             @Override
             public GeckoResult<Integer> onContentPermissionRequest(GeckoSession s, ContentPermission perm) {
-                // Lecture automatique des vidéos autorisée ; le reste (position, notifications...) refusé
-                boolean allow = perm.permission == PERMISSION_AUTOPLAY_AUDIBLE
-                        || perm.permission == PERMISSION_AUTOPLAY_INAUDIBLE;
-                return GeckoResult.fromValue(allow ? ContentPermission.VALUE_ALLOW : ContentPermission.VALUE_DENY);
+                // Lecture automatique des vidéos : toujours ; le reste : on demande à l'utilisateur
+                if (perm.permission == PERMISSION_AUTOPLAY_AUDIBLE || perm.permission == PERMISSION_AUTOPLAY_INAUDIBLE) {
+                    return GeckoResult.fromValue(ContentPermission.VALUE_ALLOW);
+                }
+                String what;
+                switch (perm.permission) {
+                    case PERMISSION_GEOLOCATION: what = "connaître votre position"; break;
+                    case PERMISSION_DESKTOP_NOTIFICATION: what = "afficher des notifications"; break;
+                    case PERMISSION_PERSISTENT_STORAGE: what = "stocker des données sur le téléphone"; break;
+                    case PERMISSION_STORAGE_ACCESS: what = "accéder à ses cookies (stockage)"; break;
+                    case PERMISSION_XR: what = "utiliser la réalité virtuelle"; break;
+                    case PERMISSION_MEDIA_KEY_SYSTEM_ACCESS: what = "lire des vidéos protégées (DRM)"; break;
+                    case PERMISSION_LOCAL_DEVICE_ACCESS:
+                    case PERMISSION_LOCAL_NETWORK_ACCESS: what = "accéder au réseau local"; break;
+                    default: what = "une autorisation (" + perm.permission + ")"; break;
+                }
+                GeckoResult<Integer> r = new GeckoResult<>();
+                ui.post(() -> askAllow(host(perm.uri) + " veut " + what, ok ->
+                        r.complete(ok ? ContentPermission.VALUE_ALLOW : ContentPermission.VALUE_DENY)));
+                return r;
+            }
+
+            @Override
+            public void onMediaPermissionRequest(GeckoSession s, String uri, MediaSource[] video, MediaSource[] audio,
+                                                 MediaCallback callback) {
+                String what = video != null && audio != null ? "utiliser la caméra et le micro"
+                        : video != null ? "utiliser la caméra" : "utiliser le micro";
+                ui.post(() -> askAllow(host(uri) + " veut " + what, ok -> {
+                    if (ok) {
+                        callback.grant(pick(video, MediaSource.SOURCE_CAMERA), pick(audio, MediaSource.SOURCE_MICROPHONE));
+                    } else {
+                        callback.reject();
+                    }
+                }));
+            }
+
+            @Override
+            public void onAndroidPermissionsRequest(GeckoSession s, String[] permissions, Callback callback) {
+                // Le site a été autorisé : Android doit encore accorder micro / caméra à WebGVR
+                if (permissions == null || permissions.length == 0) {
+                    callback.grant();
+                    return;
+                }
+                pendingAndroidPermission = callback;
+                requestPermissions(permissions, REQ_SITE);
             }
         });
         session.setPromptDelegate(new Prompts());
         session.getTextInput().setDelegate(new GeckoSession.TextInputDelegate() {
+            @Override
+            public void restartInput(GeckoSession s, int reason) {
+                cachedIc = null;   // nouveau champ de texte
+            }
+
             @Override
             public void showSoftInput(GeckoSession s) {
                 // Champ de texte de la page touché : clavier virtuel
@@ -314,11 +385,14 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
 
             @Override
             public void hideSoftInput(GeckoSession s) {
+                cachedIc = null;
                 if (!editingAddress) {
                     keyboard.setVisible(false);
                 }
             }
         });
+        // Saisie : la vue VR sert de « vue » à Gecko, pour ouvrir une vraie connexion de saisie
+        session.getTextInput().setView(vrView);
         session.open(runtime(this));
         display = session.acquireDisplay();
     }
@@ -484,6 +558,9 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
     @Override
     public void onPointer(boolean onScreen, float u, float v) {
         headsetPad.poll();
+        if (testPointer) {
+            return;
+        }
         pointerOnPage = onScreen;
         if (onScreen) {
             pointerX = u * PAGE_W;
@@ -562,16 +639,110 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
         ui.postDelayed(() -> sendTouch(MotionEvent.ACTION_UP), 40);
     }
 
+    /** Connexion de saisie avec le champ de texte actif de la page (comme un clavier Android). */
+    private android.view.inputmethod.InputConnection inputConnection() {
+        // Une seule connexion par champ : en recréer une à chaque touche réinitialise la saisie
+        if (cachedIc == null) {
+            cachedIc = session.getTextInput().onCreateInputConnection(new android.view.inputmethod.EditorInfo());
+        }
+        return cachedIc;
+    }
+
+    private android.view.inputmethod.InputConnection cachedIc;
+    private volatile boolean testPointer;
+
     private void sendKey(int keyCode) {
         long now = SystemClock.uptimeMillis();
-        session.getTextInput().onKeyDown(keyCode, new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0));
-        session.getTextInput().onKeyUp(keyCode, new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0));
+        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, 0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE);
+        KeyEvent up = KeyEvent.changeAction(down, KeyEvent.ACTION_UP);
+        android.view.inputmethod.InputConnection ic = inputConnection();
+        if (ic != null) {
+            ic.sendKeyEvent(down);
+            ic.sendKeyEvent(up);
+        } else {
+            session.getTextInput().onKeyDown(keyCode, down);
+            session.getTextInput().onKeyUp(keyCode, up);
+        }
     }
 
     private void sendText(String text) {
-        // Texte Unicode tel quel (accents, €...) : Gecko le découpe en caractères
+        android.view.inputmethod.InputConnection ic = inputConnection();
+        if (ic != null) {
+            ic.commitText(text, 1);
+            return;
+        }
+        // Pas de champ actif côté saisie : touches « caractères » (accents compris)
         KeyEvent e = new KeyEvent(SystemClock.uptimeMillis(), text, KeyCharacterMap.VIRTUAL_KEYBOARD, 0);
         session.getTextInput().onKeyMultiple(KeyEvent.KEYCODE_UNKNOWN, 0, e);
+    }
+
+    // --- Autorisations demandées par les sites ---
+
+    private interface Answer {
+        void onAnswer(boolean allow);
+    }
+
+    /** Question « Autoriser / Refuser » dans un panneau visé au pointeur. */
+    private void askAllow(String question, Answer answer) {
+        List<String> labels = new ArrayList<>();
+        labels.add("✔ Autoriser");
+        labels.add("✖ Refuser");
+        boolean[] done = {false};
+        showPrompt(question, labels, -1, new PromptHandler() {
+            @Override
+            public void onItem(int index) {
+                done[0] = true;
+                hidePrompt();
+                answer.onAnswer(index == 0);
+            }
+
+            @Override
+            public void onClose() {
+                if (!done[0]) {
+                    answer.onAnswer(false);
+                }
+            }
+        });
+    }
+
+    private static String host(String uri) {
+        try {
+            String h = Uri.parse(uri).getHost();
+            return h != null ? h : uri;
+        } catch (Exception e) {
+            return uri;
+        }
+    }
+
+    /** Source préférée (caméra / micro du téléphone), sinon la première. */
+    private static String pick(GeckoSession.PermissionDelegate.MediaSource[] sources, int preferred) {
+        if (sources == null || sources.length == 0) {
+            return null;
+        }
+        for (GeckoSession.PermissionDelegate.MediaSource m : sources) {
+            if (m.source == preferred) {
+                return m.id;
+            }
+        }
+        return sources[0].id;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_SITE && pendingAndroidPermission != null) {
+            boolean all = grantResults.length > 0;
+            for (int g : grantResults) {
+                all &= g == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            }
+            if (all) {
+                pendingAndroidPermission.grant();
+            } else {
+                pendingAndroidPermission.reject();
+            }
+            pendingAndroidPermission = null;
+        }
     }
 
     // --- Actions ---

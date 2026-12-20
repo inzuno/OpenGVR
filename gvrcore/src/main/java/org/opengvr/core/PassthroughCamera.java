@@ -54,6 +54,17 @@ public class PassthroughCamera {
      * @param format43 image 4:3 (tout le capteur) au lieu de 16:9 (recadrée en hauteur)
      */
     public Size prepare(boolean format43) {
+        return prepare(format43, CameraLenses.MAIN);
+    }
+
+    /** Rapport de zoom appliqué (choix de l'objectif : 0,6 = grand-angle, 3 = téléobjectif...). */
+    public volatile float zoomRatio = 1f;
+
+    /**
+     * @param format43 image 4:3 (tout le capteur) au lieu de 16:9
+     * @param lensKind objectif voulu (CameraLenses.MAIN, WIDE, TELE) ; le principal s'il n'existe pas
+     */
+    public Size prepare(boolean format43, int lensKind) {
         try {
             CameraManager cm = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
             String id = backCameraId(cm);
@@ -87,7 +98,11 @@ public class PassthroughCamera {
                 // Capteur 4:3 : le 16:9 est recadré en hauteur, la largeur (donc le champ horizontal) ne change pas
                 horizontalFov = (float) (2 * Math.atan(sensor.getWidth() / (2 * focals[0])));
             }
-            Log.i(TAG, "Caméra " + id + " " + best + " champ " + Math.toDegrees(horizontalFov) + "° capteur "
+            CameraLenses.Lens lens = CameraLenses.find(CameraLenses.list(cm, ch), lensKind);
+            zoomRatio = lens.ratio;
+            // L'image reste à l'échelle réelle : le champ affiché suit l'objectif
+            horizontalFov = CameraLenses.fovForRatio(horizontalFov, zoomRatio);
+            Log.i(TAG, "Caméra " + id + " " + best + " objectif ×" + zoomRatio + " champ " + Math.toDegrees(horizontalFov) + "° capteur "
                     + sensorOrientation + "°");
             return best;
         } catch (Exception e) {
@@ -133,6 +148,9 @@ public class PassthroughCamera {
                                     b.addTarget(surface);
                                     b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
                                     b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new android.util.Range<>(30, 30));
+                                    if (Build.VERSION.SDK_INT >= 30 && zoomRatio != 1f) {
+                                        b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio);
+                                    }
                                     if (Build.VERSION.SDK_INT >= 21) {
                                         b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                                                 CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);

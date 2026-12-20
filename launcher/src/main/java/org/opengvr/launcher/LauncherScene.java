@@ -67,6 +67,11 @@ public class LauncherScene implements VrScene {
         passthrough.setExtraTurns(turns);
     }
 
+    /** Objectif de la caméra de la réalité augmentée, n'importe quel thread. */
+    public void setCameraLens(int kind) {
+        passthrough.setLens(kind);
+    }
+
     /** Format de l'image de la réalité augmentée (4:3 ou 16:9), n'importe quel thread. */
     public void setArFormat43(boolean f) {
         passthrough.setFormat43(f);

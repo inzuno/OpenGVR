@@ -105,6 +105,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         org.opengvr.core.LandscapeLock.acquire(this, current.reverseLandscape);
         scene.setArFormat43(current.arFormat43);
         scene.setCameraTurns(current.cameraTurns);
+        scene.setCameraLens(current.cameraLens);
         vrView.onResume();
         controller.connect();
         applyArMode();

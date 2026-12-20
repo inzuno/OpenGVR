@@ -27,7 +27,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             "Distorsion", "Écart des lentilles", "Décalage vertical", "Taille de l'écran",
             "Distance de l'écran", "Écran incurvé", "Aberration chromatique", "Dérive de la manette",
             "Calibration de la manette", "Format de la réalité augmentée",
-            "Rotation de la caméra (RA)"};
+            "Rotation de la caméra (RA)", "Objectif de la caméra (RA)"};
 
     private VrView vrView;
     private CinemaScene scene;
@@ -229,6 +229,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             case 8: return s.controllerCalibrationSeconds + " s retournée et immobile";
             case 9: return s.arFormat43 ? "4:3 (image entière du capteur)" : "16:9 (large)";
             case 10: return (s.cameraTurns * 90) + "°" + (s.cameraTurns == 2 ? " (image retournée)" : "");
+            case 11: return CameraLenses.NAMES[s.cameraLens] + " (si le téléphone l'a)";
             default: return s.chromaCorrection ? "oui" : "non";
         }
     }
@@ -252,6 +253,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
             case 8: s.controllerCalibrationSeconds = Math.max(2, Math.min(15, s.controllerCalibrationSeconds + dir)); break;
             case 9: s.arFormat43 = !s.arFormat43; break;
             case 10: s.cameraTurns = (s.cameraTurns + dir + 4) & 3; break;
+            case 11: s.cameraLens = (s.cameraLens + dir + 3) % 3; break;
             default: s.chromaCorrection = !s.chromaCorrection; break;
         }
         s.save(this);

@@ -97,6 +97,9 @@ public class PhotoCamera {
     private volatile boolean recording;
     private volatile boolean panoramaShot;
     public float horizontalFov = (float) Math.toRadians(66);
+    /** Objectifs disponibles (grand-angle, principal, téléobjectif) et plage du rapport de zoom. */
+    public List<org.opengvr.core.CameraLenses.Lens> lenses = new ArrayList<>();
+    private Range<Float> zoomRange;
 
     public PhotoCamera(Context context, Listener listener) {
         this.context = context.getApplicationContext();
@@ -138,6 +141,13 @@ public class PhotoCamera {
                 videoSizes.add(new Size(1280, 720));
             }
             videoSize = videoSizes.contains(new Size(1920, 1080)) ? new Size(1920, 1080) : videoSizes.get(0);
+            zoomRange = org.opengvr.core.CameraLenses.zoomRange(chars);
+            lenses = org.opengvr.core.CameraLenses.list(manager, chars);
+            StringBuilder ls = new StringBuilder();
+            for (org.opengvr.core.CameraLenses.Lens l : lenses) {
+                ls.append(l.name()).append("  ");
+            }
+            Log.i(TAG, "Objectifs : " + ls + "zoom " + zoomRange);
             android.util.SizeF sensor = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
             float[] focals = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
             if (sensor != null && focals != null && focals.length > 0) {
@@ -233,8 +243,16 @@ public class PhotoCamera {
     }
 
     public float maxZoom() {
+        if (zoomRange != null) {
+            return Math.min(zoomRange.getUpper(), 10f);
+        }
         Float z = chars != null ? chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) : null;
         return z != null ? Math.min(z, 8f) : 4f;
+    }
+
+    /** Zoom minimal : en dessous de 1, c'est l'objectif grand-angle. */
+    public float minZoom() {
+        return zoomRange != null ? Math.max(zoomRange.getLower(), 0.5f) : 1f;
     }
 
     public boolean isRecording() {
@@ -353,7 +371,12 @@ public class PhotoCamera {
     }
 
     private void applyCommon(CaptureRequest.Builder b, boolean still) {
-        b.set(CaptureRequest.SCALER_CROP_REGION, cropRegion());
+        if (zoomRange != null && Build.VERSION.SDK_INT >= 30) {
+            // Rapport de zoom : le téléphone choisit lui-même l'objectif (0,6× grand-angle, 3× télé...)
+            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(minZoom(), Math.min(zoom, maxZoom())));
+        } else {
+            b.set(CaptureRequest.SCALER_CROP_REGION, cropRegion());
+        }
         b.set(CaptureRequest.CONTROL_AF_MODE, still || !recording
                 ? CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE : CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
         switch (flash) {

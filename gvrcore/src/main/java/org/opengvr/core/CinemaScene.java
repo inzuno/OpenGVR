@@ -227,6 +227,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
                 passthrough.setEnabled(want);
             }
             passthrough.setFormat43(settings.arFormat43);
+            passthrough.setLens(settings.cameraLens);
             if (settings.cameraTurns != lastCameraTurns) {
                 lastCameraTurns = settings.cameraTurns;
                 passthrough.setExtraTurns(lastCameraTurns);

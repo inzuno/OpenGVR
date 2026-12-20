@@ -98,6 +98,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
             Log.w(TAG, "Pas de caméra arrière");
         }
         camera.flash = prefs.getInt("photo_flash", PhotoCamera.FLASH_OFF);
+        camera.zoom = Math.max(camera.minZoom(), Math.min(camera.maxZoom(), prefs.getFloat("photo_zoom", 1f)));
         camera.stabilization = prefs.getBoolean("photo_stab", true);
         // Téléphone retourné dans le casque : photos et vidéos remises à l'endroit
         camera.upsideDown = settings.reverseLandscape ^ (settings.cameraTurns == 2);
@@ -262,7 +263,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
                 break;
         }
         toolbar.update(MODE_NAMES[mode], shutter, active, PhotoCamera.FLASH_NAMES[camera.flash],
-                String.format(Locale.FRANCE, "×%.1f", camera.zoom));
+                "🔭 " + currentLens().label(), String.format(Locale.FRANCE, "×%.1f", camera.zoom));
     }
 
     private void refreshSettings() {
@@ -316,7 +317,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
             if (panoActive) {
                 float yaw = headYaw();
                 float turned = Math.abs(angle(panoStartYaw - yaw));
-                float step = (float) Math.toDegrees(camera.horizontalFov) * 0.5f;
+                float step = (float) Math.toDegrees(effectiveFov()) * 0.5f;
                 if (!panoWaiting && Math.abs(angle(yaw - panoLastYaw)) >= step) {
                     panoLastYaw = yaw;
                     panoWaiting = true;
@@ -357,7 +358,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
                 if (panoActive) {
                     finishPanorama();
                 } else {
-                    panorama = new Panorama(camera.horizontalFov);
+                    panorama = new Panorama(effectiveFov());
                     panoActive = true;
                     panoStartYaw = panoLastYaw = headYaw();
                     panoWaiting = true;
@@ -424,8 +425,40 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         refreshToolbar();
     }
 
+    /** Champ horizontal réellement photographié avec le zoom (ou l'objectif) actuel. */
+    private float effectiveFov() {
+        return org.opengvr.core.CameraLenses.fovForRatio(camera.horizontalFov, camera.zoom);
+    }
+
+    /** Objectif correspondant au zoom actuel (le plus serré dont le rapport est atteint). */
+    private org.opengvr.core.CameraLenses.Lens currentLens() {
+        org.opengvr.core.CameraLenses.Lens best = camera.lenses.isEmpty() ? null : camera.lenses.get(0);
+        for (org.opengvr.core.CameraLenses.Lens l : camera.lenses) {
+            if (camera.zoom + 0.01f >= l.ratio) {
+                best = l;
+            }
+        }
+        return best != null ? best : new org.opengvr.core.CameraLenses.Lens(org.opengvr.core.CameraLenses.MAIN, 1f);
+    }
+
+    /** Objectif suivant (grand-angle → principal → téléobjectif → grand-angle). */
+    private void cycleLens() {
+        if (camera.lenses.size() < 2) {
+            message("🔭 Objectif", "Un seul objectif sur ce téléphone", 2000);
+            return;
+        }
+        int i = camera.lenses.indexOf(currentLens());
+        org.opengvr.core.CameraLenses.Lens next = camera.lenses.get((i + 1) % camera.lenses.size());
+        camera.zoom = next.ratio;
+        prefs.edit().putFloat("photo_zoom", camera.zoom).apply();
+        camera.updateRepeating();
+        refreshToolbar();
+        message("🔭 " + next.name(), "", 1500);
+    }
+
     private void zoom(float factor) {
-        camera.zoom = Math.max(1f, Math.min(camera.maxZoom(), Math.round(camera.zoom * factor * 10) / 10f));
+        camera.zoom = Math.max(camera.minZoom(), Math.min(camera.maxZoom(), Math.round(camera.zoom * factor * 10) / 10f));
+        prefs.edit().putFloat("photo_zoom", camera.zoom).apply();
         camera.updateRepeating();
         refreshToolbar();
     }
@@ -468,6 +501,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
                 case PhotoToolbar.ID_MODE: cycleMode(); break;
                 case PhotoToolbar.ID_SHUTTER: shutter(); break;
                 case PhotoToolbar.ID_FLASH: cycleFlash(); break;
+                case PhotoToolbar.ID_LENS: cycleLens(); break;
                 case PhotoToolbar.ID_ZOOM_OUT: zoom(1 / 1.25f); break;
                 case PhotoToolbar.ID_ZOOM_IN: zoom(1.25f); break;
                 case PhotoToolbar.ID_SETTINGS: settingsPanel.setVisible(!settingsPanel.isVisible()); break;

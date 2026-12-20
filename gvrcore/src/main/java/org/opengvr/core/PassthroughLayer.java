@@ -29,6 +29,8 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     private volatile int extraTurns;
     private boolean format43;
     private volatile boolean wantedFormat43;
+    private int lens;
+    private volatile int wantedLens;
     private volatile boolean geometryDirty;
     private final float[] st = new float[16];
     private final float[] eyeView = new float[16];
@@ -41,6 +43,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     public void init(VrSettings settings) {
         wantedFormat43 = settings.arFormat43;
         extraTurns = settings.cameraTurns & 3;
+        wantedLens = settings.cameraLens;
         init(settings.reverseLandscape);
     }
 
@@ -52,7 +55,8 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         texture = new SurfaceTexture(quad.texture);
         texture.setOnFrameAvailableListener(this);
         format43 = wantedFormat43;
-        size = camera.prepare(format43);
+        lens = wantedLens;
+        size = camera.prepare(format43, lens);
         width = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov / 2));
         // Téléphone tenu dans l'autre sens : l'image de la caméra est retournée
         quad.setCrop(reverse ? new float[]{1, 1, -1, -1} : new float[]{0, 0, 1, 1});
@@ -77,6 +81,11 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     public void setExtraTurns(int turns) {
         extraTurns = turns & 3;
         geometryDirty = true;
+    }
+
+    /** Objectif (CameraLenses.MAIN, WIDE, TELE), n'importe quel thread. */
+    public void setLens(int kind) {
+        wantedLens = kind;
     }
 
     /** Format de l'image : 4:3 ou 16:9 (n'importe quel thread ; appliqué à l'image suivante). */
@@ -112,12 +121,13 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     /** Thread GL, une fois par image. */
     public void update() {
-        if (texture != null && wantedFormat43 != format43) {
-            // Changement de format : la caméra est rouverte avec la nouvelle taille d'image
+        if (texture != null && (wantedFormat43 != format43 || wantedLens != lens)) {
+            // Changement de format ou d'objectif : la caméra est rouverte
             format43 = wantedFormat43;
+            lens = wantedLens;
             boolean was = camera.running;
             camera.stop();
-            size = camera.prepare(format43);
+            size = camera.prepare(format43, lens);
             width = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov / 2));
             applyGeometry();
             if (was && wanted) {

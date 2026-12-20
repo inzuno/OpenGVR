@@ -29,6 +29,7 @@ public class VrSettings {
     public static final String KEY_BG_COLOR = "gvr_bg_color";
     public static final String KEY_AR_43 = "gvr_ar_4_3";
     public static final String KEY_CAM_TURNS = "gvr_cam_turns";
+    public static final String KEY_CAM_LENS = "gvr_cam_lens";
 
     /** Fonds possibles de la scène cinéma. */
     public static final int BG_GRID = 0, BG_BLACK = 1, BG_GREY = 2, BG_WHITE = 3, BG_COLOR = 4, BG_CAMERA = 5;
@@ -69,6 +70,8 @@ public class VrSettings {
     public boolean arFormat43;
     /** Rotation supplémentaire de l'image de la caméra (quarts de tour, 0..3), selon le téléphone. */
     public int cameraTurns;
+    /** Objectif de la caméra pour la réalité augmentée (CameraLenses.MAIN, WIDE, TELE). */
+    public int cameraLens;
 
     public static boolean isEnabled(Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ENABLED, false);
@@ -125,6 +128,9 @@ public class VrSettings {
                 if (c.getColumnCount() > 11) {
                     s.cameraTurns = c.getInt(11) & 3;
                 }
+                if (c.getColumnCount() > 12) {
+                    s.cameraLens = c.getInt(12);
+                }
             }
         } catch (Exception e) {
             android.util.Log.w("VrSettings", "Réglages du lanceur OpenGVR inaccessibles", e);
@@ -155,6 +161,7 @@ public class VrSettings {
         s.backgroundColor = getInt(p, KEY_BG_COLOR, 0x203048);
         s.arFormat43 = p.getBoolean(KEY_AR_43, false);
         s.cameraTurns = getInt(p, KEY_CAM_TURNS, 0) & 3;
+        s.cameraLens = getInt(p, KEY_CAM_LENS, CameraLenses.MAIN);
         return s;
     }
 
@@ -172,6 +179,7 @@ public class VrSettings {
                 .putInt(KEY_BG_COLOR, backgroundColor)
                 .putBoolean(KEY_AR_43, arFormat43)
                 .putInt(KEY_CAM_TURNS, cameraTurns)
+                .putInt(KEY_CAM_LENS, cameraLens)
                 .apply();
     }
 

@@ -46,6 +46,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
             {"Autres boutons du casque", "Appuyez sur les autres boutons du casque (Home, volume…), s'il y en a.", "12"},
             {"Manette (si vous en avez une)", "Appuyez sur chaque bouton de la manette, et glissez sur son pavé.", "15"},
             {"Dérive de la manette", "POSEZ la manette à plat et ne la touchez plus. Mesure de la dérive…", "20"},
+            {"Calibration de la manette", "RETOURNEZ la manette (face vers le bas), posée à plat, sans la toucher.", "12"},
             {"Terminé", "Merci ! Le journal du test est enregistré. Retour (manette ou téléphone) : quitter.", "0"},
     };
 
@@ -54,6 +55,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
     private GearVrController controller;
     private VrSettings settings;
     private final InstructionPanel panel = new InstructionPanel();
+    private org.opengvr.core.PassthroughLayer passthrough;
     private FileWriter log;
     private int step = -1;
     private long stepEnd;
@@ -75,6 +77,10 @@ public class DebugActivity extends Activity implements GearVrController.Listener
         controller.setYawDrift(settings.controllerDrift);
         controller.setListener(this);
         panel.setPlacement(1.6f, 1.6f, 0f);
+        passthrough = new org.opengvr.core.PassthroughLayer(this);
+        // Réalité augmentée en fond si la caméra est autorisée (on voit ce qu'on fait)
+        passthrough.setEnabled(checkSelfPermission(android.Manifest.permission.CAMERA)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED);
         vrView = new VrView(this, new TestScene(), settings);
         setContentView(vrView);
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -90,10 +96,13 @@ public class DebugActivity extends Activity implements GearVrController.Listener
         super.onResume();
         vrView.onResume();
         controller.connect();
+        passthrough.setEnabled(checkSelfPermission(android.Manifest.permission.CAMERA)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
 
     @Override
     protected void onPause() {
+        passthrough.setEnabled(false);
         controller.disconnect();
         vrView.onPause();
         super.onPause();
@@ -255,10 +264,15 @@ public class DebugActivity extends Activity implements GearVrController.Listener
 
     private int lastButtons = -1;
     private boolean lastTouch;
+    private int lastCalibrations;
 
     @Override
     public void onControllerState(ControllerState s) {
         lastState = s;
+        if (s.calibrations != lastCalibrations) {
+            lastCalibrations = s.calibrations;
+            ui.post(() -> event("MANETTE calibrée (retournée à plat)"));
+        }
         // Bouton Retour de la manette : quitter à la fin du test (ou appui en fin d'étape 8)
         if ((s.buttons & GearVrController.BTN_BACK) != 0 && (lastButtons & GearVrController.BTN_BACK) == 0
                 && step >= STEPS.length - 1) {
@@ -323,23 +337,30 @@ public class DebugActivity extends Activity implements GearVrController.Listener
         }
     }
 
+    /** Scène du test : caméra arrière en fond (réalité augmentée) et consignes devant. */
     private class TestScene implements VrScene {
         private final Shapes shapes = new Shapes();
 
         @Override
         public void onGlInit() {
             shapes.init();
+            passthrough.init(settings.reverseLandscape);
             panel.glInit();
         }
 
         @Override
         public void onFrame(float[] headRotation) {
+            passthrough.update();
             panel.glUpdate();
         }
 
         @Override
         public void drawEye(int eye, float[] view, float[] projection) {
-            shapes.drawGrid(view, projection);
+            if (passthrough.isEnabled()) {
+                passthrough.draw(eye, projection);
+            } else {
+                shapes.drawGrid(view, projection);
+            }
             panel.draw(view, projection);
         }
     }

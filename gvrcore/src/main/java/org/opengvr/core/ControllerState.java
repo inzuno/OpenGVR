@@ -16,6 +16,8 @@ public class ControllerState {
     public final float[] orientation = {1, 0, 0, 0};
     public int battery = -1;
     public int packets;
+    /** Nombre de calibrations « manette retournée » réussies depuis la connexion. */
+    public int calibrations;
     public byte[] lastRaw;
 
     public boolean pressed(int button) {
@@ -53,6 +55,7 @@ public class ControllerState {
         System.arraycopy(orientation, 0, c.orientation, 0, 4);
         c.battery = battery;
         c.packets = packets;
+        c.calibrations = calibrations;
         c.lastRaw = lastRaw;
         return c;
     }

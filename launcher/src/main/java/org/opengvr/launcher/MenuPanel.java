@@ -89,10 +89,10 @@ public class MenuPanel {
         if (canGoBack && backRect.contains(x, y)) {
             return HIT_BACK;
         }
-        if (page.scroll > 0 && prevRect.contains(x, y)) {
+        if (prevRect.contains(x, y)) {
             return HIT_PREV;
         }
-        if (page.scroll + PER_PAGE < page.tiles.size() && nextRect.contains(x, y)) {
+        if (nextRect.contains(x, y)) {
             return HIT_NEXT;
         }
         for (int slot = 0; slot < PER_PAGE; slot++) {
@@ -128,12 +128,9 @@ public class MenuPanel {
         if (canGoBack) {
             button(backRect, "← Retour", hover == HIT_BACK);
         }
-        if (page.scroll > 0) {
-            button(prevRect, "◀", hover == HIT_PREV);
-        }
-        if (page.scroll + PER_PAGE < page.tiles.size()) {
-            button(nextRect, "▶", hover == HIT_NEXT);
-        }
+        // Flèches de pagination toujours affichées (grisées s'il n'y a pas d'autre page)
+        arrow(prevRect, "‹", page.scroll > 0, hover == HIT_PREV);
+        arrow(nextRect, "›", page.scroll + PER_PAGE < page.tiles.size(), hover == HIT_NEXT);
 
         // Tuiles
         if (page.tiles.isEmpty()) {
@@ -157,6 +154,24 @@ public class MenuPanel {
             String p = (page.scroll / PER_PAGE + 1) + " / " + ((page.tiles.size() - 1) / PER_PAGE + 1);
             canvas.drawText(p, W - MARGIN - text.measureText(p), H - 40, text);
         }
+    }
+
+    /** Flèche simple, sans fond : blanche si utilisable, grise sinon, cerclée quand visée. */
+    private void arrow(Rect r, String label, boolean enabled, boolean hover) {
+        if (hover && enabled) {
+            fill.setStyle(Paint.Style.STROKE);
+            fill.setStrokeWidth(6);
+            fill.setColor(Color.argb(200, 255, 255, 255));
+            dst.set(r);
+            canvas.drawRoundRect(dst, 40, 40, fill);
+            fill.setStyle(Paint.Style.FILL);
+        }
+        text.setColor(enabled ? Color.WHITE : Color.rgb(80, 88, 110));
+        text.setTextSize(120);
+        text.setFakeBoldText(true);
+        float tw = text.measureText(label);
+        canvas.drawText(label, r.centerX() - tw / 2, r.centerY() + 40, text);
+        text.setFakeBoldText(false);
     }
 
     private void button(Rect r, String label, boolean hover) {

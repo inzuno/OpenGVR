@@ -590,6 +590,7 @@ public class GearVrController {
             System.arraycopy(acc, 0, state.accel, 0, 3);
             System.arraycopy(gyr, 0, state.gyro, 0, 3);
             orientation.get(state.orientation);
+            state.calibrations = orientation.calibrations;
             state.packets = packetCount;
             state.lastRaw = v.clone();
             snapshot = state.copy();
@@ -617,6 +618,11 @@ public class GearVrController {
         private int stillCount;
         private boolean recenterPending = true;
         volatile float yawDrift;
+        // Calibration « manette retournée à plat et immobile » (comme le fait Samsung)
+        private final float[] calSum = new float[3];
+        private int calCount;
+        private long calStartNs;
+        volatile int calibrations;
 
         synchronized void recenter() {
             recenterPending = true;
@@ -642,6 +648,32 @@ public class GearVrController {
                 }
             } else {
                 stillCount = 0;
+            }
+
+            // Manette retournée (face vers le bas, donc gravité vers -y dans notre repère),
+            // posée à plat et immobile pendant 2 s : on prend la moyenne du gyroscope comme biais.
+            boolean upsideDown = acc[1] < -9.0f && Math.abs(acc[0]) < 1.5f && Math.abs(acc[2]) < 1.5f;
+            if (upsideDown && gm < 0.15f) {
+                if (calCount == 0) {
+                    calStartNs = tNs;
+                }
+                for (int i = 0; i < 3; i++) {
+                    calSum[i] += gyrRaw[i];
+                }
+                calCount++;
+                if (tNs - calStartNs > 2_000_000_000L && calCount > 100) {
+                    for (int i = 0; i < 3; i++) {
+                        bias[i] = calSum[i] / calCount;
+                        calSum[i] = 0;
+                    }
+                    calCount = 0;
+                    calibrations++;
+                    Log.i(TAG, String.format(java.util.Locale.US, "Manette calibrée (retournée) : biais %.4f %.4f %.4f rad/s",
+                            bias[0], bias[1], bias[2]));
+                }
+            } else if (calCount != 0) {
+                calCount = 0;
+                calSum[0] = calSum[1] = calSum[2] = 0;
             }
 
             float wx = gyrRaw[0] - bias[0], wy = gyrRaw[1] - bias[1], wz = gyrRaw[2] - bias[2];

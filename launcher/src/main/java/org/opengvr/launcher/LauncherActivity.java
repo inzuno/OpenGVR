@@ -538,13 +538,11 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             if (page == null) {
                 return;
             }
-            if (direction == ControllerEvents.SWIPE_LEFT) {
+            // Pavé de la manette : glisser dans n'importe quel sens change de page
+            if (direction == ControllerEvents.SWIPE_LEFT || direction == ControllerEvents.SWIPE_UP) {
                 panel.scroll(page, +1);
-            } else if (direction == ControllerEvents.SWIPE_RIGHT) {
+            } else {
                 panel.scroll(page, -1);
-            } else if (arMode > 0) {
-                // Réalité augmentée : glisser haut/bas fait tourner l'image de la caméra
-                rotateCamera(direction == ControllerEvents.SWIPE_UP ? 1 : -1);
             }
             redraw();
         });

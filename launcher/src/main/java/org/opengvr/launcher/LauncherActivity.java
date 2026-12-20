@@ -237,9 +237,20 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         }, "Jeux").start();
     }
 
+    private android.content.SharedPreferences prefs() {
+        return android.preference.PreferenceManager.getDefaultSharedPreferences(this);
+    }
+
     /** Page « Configuration » : applis ajoutées, réglage optique, mode test, diagnostic. */
     private void openConfiguration() {
         MenuPanel.Page page = new MenuPanel.Page("Configuration");
+        boolean transparent = prefs().getBoolean("menu_transparent", false);
+        page.tiles.add(new MenuPanel.Tile("Fond du menu", transparent ? "Transparent (voir la réalité augmentée)" : "Opaque",
+                null, COLOR_TOOL, () -> {
+                    prefs().edit().putBoolean("menu_transparent", !prefs().getBoolean("menu_transparent", false)).apply();
+                    stack.pop();
+                    openConfiguration();   // met à jour le libellé
+                }));
         page.tiles.add(new MenuPanel.Tile("Ajouter une appli", "Choisir parmi les applis installées",
                 null, COLOR_TOOL, this::openAppPicker));
         page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,
@@ -435,6 +446,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         if (page == null) {
             return;
         }
+        panel.transparentBackground = prefs().getBoolean("menu_transparent", false);
         panel.centerLabel = "Réalité augmentée : " + AR_LABELS[arMode].toLowerCase();
         panel.centerActive = arMode > 0;
         String footer = controllerStatus + " · Gâchette ou tape : choisir · Retour : revenir (long : quitter) · Home : recentrer (long : caméra)";

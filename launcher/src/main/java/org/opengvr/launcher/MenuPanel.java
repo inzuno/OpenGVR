@@ -59,6 +59,8 @@ public class MenuPanel {
     /** Bouton permanent au centre de l'en-tête (raccourci réalité augmentée), ou null. */
     public volatile String centerLabel;
     public volatile boolean centerActive;
+    /** Fond transparent : seules les tuiles et les textes sont dessinés (pour voir la réalité augmentée). */
+    public volatile boolean transparentBackground;
 
     private final Bitmap bitmap = Bitmap.createBitmap(TEX_W, TEX_H, Bitmap.Config.ARGB_8888);
     private final Canvas canvas = new Canvas(bitmap);
@@ -120,10 +122,16 @@ public class MenuPanel {
     public void draw(Page page, boolean canGoBack, int hover, String footer) {
         // Fond dégradé, coins arrondis
         canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
-        fill.setShader(new LinearGradient(0, 0, 0, H, Color.rgb(28, 34, 54), Color.rgb(12, 14, 24), Shader.TileMode.CLAMP));
-        dst.set(0, 0, W, H);
-        canvas.drawRoundRect(dst, 60, 60, fill);
-        fill.setShader(null);
+        if (transparentBackground) {
+            // Ombre portée sous le texte pour rester lisible sur l'image de la caméra
+            text.setShadowLayer(8, 0, 0, Color.BLACK);
+        } else {
+            text.clearShadowLayer();
+            fill.setShader(new LinearGradient(0, 0, 0, H, Color.rgb(28, 34, 54), Color.rgb(12, 14, 24), Shader.TileMode.CLAMP));
+            dst.set(0, 0, W, H);
+            canvas.drawRoundRect(dst, 60, 60, fill);
+            fill.setShader(null);
+        }
 
         // En-tête
         text.setColor(Color.WHITE);

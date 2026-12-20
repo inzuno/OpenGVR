@@ -137,6 +137,33 @@ public class Library {
         return i;
     }
 
+    /** Toutes les applications installées qui ont une icône, triées par nom. */
+    public List<VrApp> installedApps() {
+        List<VrApp> list = new ArrayList<>();
+        PackageManager pm = context.getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
+            if (ri.activityInfo == null || context.getPackageName().equals(ri.activityInfo.packageName)) {
+                continue;
+            }
+            VrApp a = new VrApp();
+            a.label = String.valueOf(ri.loadLabel(pm));
+            a.component = new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name);
+            list.add(a);
+        }
+        java.util.Collections.sort(list, (x, y) -> x.label.compareToIgnoreCase(y.label));
+        return list;
+    }
+
+    /** Icône d'une application (à appeler hors du thread principal). */
+    public Bitmap appIcon(ComponentName c) {
+        try {
+            return drawableToBitmap(context.getPackageManager().getActivityIcon(c), 192);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Applications Cardboard installées (catégorie com.google.intent.category.CARDBOARD). */
     public List<VrApp> cardboardApps() {
         List<VrApp> list = new ArrayList<>();

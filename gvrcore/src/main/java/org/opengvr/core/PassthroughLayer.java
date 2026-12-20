@@ -55,11 +55,12 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
      * réglage manuel en quarts de tour si l'image apparaît quand même tournée.
      */
     private void applyGeometry() {
-        int turns = ((camera.sensorOrientation - 90) / 90 + extraTurns + 8) & 3;
+        // La caméra livre une image redressée pour un téléphone tenu en portrait : en
+        // paysage, il faut la tourner d'un quart de tour (le cadre, lui, reste en paysage).
+        // Vérifié sur Galaxy S9 : sans correction, l'image apparaît tournée de 90° en sens horaire.
+        int turns = (3 + extraTurns) & 3;
         quad.setQuarterTurns(turns);
-        boolean portrait = (turns & 1) == 1;
-        float h = width / camera.aspect;
-        quad.setGeometry(portrait ? h : width, portrait ? width : h, DISTANCE, 0f, false);
+        quad.setGeometry(width, width / camera.aspect, DISTANCE, 0f, false);
     }
 
     /** Fait tourner l'image d'un quart de tour (réglage manuel, n'importe quel thread). */

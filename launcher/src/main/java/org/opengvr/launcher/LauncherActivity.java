@@ -2,6 +2,7 @@ package org.opengvr.launcher;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -177,6 +178,25 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             }
             home.tiles.add(new MenuPanel.Tile("Vidéos et photos", "360°, 180°, 3D, films", null, COLOR_MEDIA,
                     this::openMediaFolders));
+            // Applications ajoutées par l'utilisateur
+            for (String flat : pinnedApps()) {
+                ComponentName cn = ComponentName.unflattenFromString(flat);
+                if (cn == null) {
+                    continue;
+                }
+                String label;
+                try {
+                    label = String.valueOf(getPackageManager().getActivityInfo(cn, 0).loadLabel(getPackageManager()));
+                } catch (Exception e) {
+                    continue;   // désinstallée
+                }
+                home.tiles.add(new MenuPanel.Tile(label, "Application", library.appIcon(cn), COLOR_APP, () -> {
+                    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                    i.setComponent(cn);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    launch(i);
+                }));
+            }
             for (Library.VrApp app : library.cardboardApps()) {
                 home.tiles.add(new MenuPanel.Tile(app.label, "Application Cardboard", app.icon, COLOR_APP, () -> {
                     Intent i = new Intent(Intent.ACTION_MAIN).addCategory("com.google.intent.category.CARDBOARD");
@@ -185,6 +205,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     launch(i);
                 }));
             }
+            home.tiles.add(new MenuPanel.Tile("Ajouter une appli", "Choisir parmi les applis installées",
+                    null, COLOR_TOOL, this::openAppPicker));
             home.tiles.add(new MenuPanel.Tile("Réalité augmentée", AR_LABELS[arMode] + " · Home long : changer",
                     null, COLOR_TOOL, this::cycleArMode));
             home.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, distorsion, écran", null, COLOR_TOOL,
@@ -215,6 +237,66 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 redraw();
             });
         }, "Jeux").start();
+    }
+
+    // --- Applications ajoutées ---
+
+    private java.util.List<String> pinnedApps() {
+        String raw = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getString("pinned_apps", "");
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (String s : raw.split("\n")) {
+            if (!s.isEmpty()) {
+                l.add(s);
+            }
+        }
+        return l;
+    }
+
+    private void setPinned(ComponentName cn, boolean pinned) {
+        java.util.List<String> l = pinnedApps();
+        l.remove(cn.flattenToString());
+        if (pinned) {
+            l.add(cn.flattenToString());
+        }
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putString("pinned_apps", android.text.TextUtils.join("\n", l)).apply();
+    }
+
+    /** Liste de toutes les applis : choisir = ajouter à l'accueil (ou retirer si déjà ajoutée). */
+    private void openAppPicker() {
+        MenuPanel.Page page = new MenuPanel.Page("Ajouter une appli");
+        page.emptyMessage = "Chargement…";
+        stack.push(page);
+        redraw();
+        new Thread(() -> {
+            List<Library.VrApp> apps = library.installedApps();
+            java.util.List<String> pinned = pinnedApps();
+            ui.post(() -> {
+                for (Library.VrApp a : apps) {
+                    boolean on = pinned.contains(a.component.flattenToString());
+                    page.tiles.add(new MenuPanel.Tile(a.label, on ? "✓ Ajoutée · choisir pour retirer" : "Choisir pour ajouter",
+                            null, on ? COLOR_APP : COLOR_GAME, () -> {
+                        setPinned(a.component, !on);
+                        buildHome();   // retour à l'accueil mis à jour
+                    }));
+                }
+                page.emptyMessage = "Aucune application trouvée";
+                redraw();
+                // Icônes en tâche de fond
+                new Thread(() -> {
+                    for (int i = 0; i < apps.size() && stack.contains(page); i++) {
+                        Bitmap b = library.appIcon(apps.get(i).component);
+                        if (b != null && i < page.tiles.size()) {
+                            page.tiles.get(i).icon = b;
+                            if (i % 8 == 7 && stack.peek() == page) {
+                                ui.post(this::redraw);
+                            }
+                        }
+                    }
+                    ui.post(this::redraw);
+                }, "Icones").start();
+            });
+        }, "Applis").start();
     }
 
     // --- Vidéos et photos ---

@@ -224,6 +224,8 @@ public class GearVrController {
         }
     };
 
+    private int scanRound;
+
     private void startScan() {
         if (scanning) {
             return;
@@ -243,7 +245,18 @@ public class GearVrController {
         try {
             ScanSettings settings = new ScanSettings.Builder()
                     .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
-            scanner.startScan(null, settings, scanCallback);
+            // Une recherche sur deux est filtrée (fabricant Samsung, service de la manette) :
+            // certains téléphones (S9 en mode VR) refusent les recherches non filtrées en les
+            // croyant « écran éteint ». Le nom est de toute façon vérifié dans onScanResult.
+            java.util.List<android.bluetooth.le.ScanFilter> filters = null;
+            if ((scanRound++ & 1) == 1) {
+                filters = new java.util.ArrayList<>();
+                filters.add(new android.bluetooth.le.ScanFilter.Builder()
+                        .setManufacturerData(0x0075, new byte[0]).build());
+                filters.add(new android.bluetooth.le.ScanFilter.Builder()
+                        .setServiceUuid(new android.os.ParcelUuid(SERVICE)).build());
+            }
+            scanner.startScan(filters, settings, scanCallback);
             scanning = true;
             setStatus(Status.SEARCHING, "Appuyez sur Home de la manette (ou maintenez-le pour l'appairer)");
             // On relance la recherche régulièrement (Android limite les recherches longues)

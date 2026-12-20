@@ -84,7 +84,7 @@ public class MenuPanel {
     private final Rect backRect = new Rect(MARGIN, 40, MARGIN + 330, HEADER - 30);
     private final Rect prevRect = new Rect(W - MARGIN - 420, 40, W - MARGIN - 220, HEADER - 30);
     private final Rect nextRect = new Rect(W - MARGIN - 200, 40, W - MARGIN, HEADER - 30);
-    private final Rect centerRect = new Rect(W / 2 - 240, 40, W / 2 + 240, HEADER - 30);
+    private final Rect centerRect = new Rect(W / 2 - 250, 40, W / 2 + 120, HEADER - 30);
     private final Rect brightMinusRect = new Rect(540, 40, 630, HEADER - 30);
     private final Rect brightPlusRect = new Rect(840, 40, 930, HEADER - 30);
 
@@ -167,8 +167,8 @@ public class MenuPanel {
             dst.set(centerRect);
             canvas.drawRoundRect(dst, 30, 30, fill);
             text.setColor(Color.WHITE);
-            text.setTextSize(48);
-            String l = ellipsize(centerLabel, centerRect.width() - 40);
+            text.setTextSize(40);
+            String l = ellipsize(centerLabel, centerRect.width() - 30);
             canvas.drawText(l, centerRect.centerX() - text.measureText(l) / 2, centerRect.centerY() + 17, text);
         }
         if (showBright) {

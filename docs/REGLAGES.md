@@ -1,0 +1,82 @@
+# Réglages d'OpenGVR — arborescence actuelle (20/12/2026)
+
+Légende : **[partagé]** = vaut pour toutes les applis (lu dans le lanceur OpenGVR, qui fait
+référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais sans écran pour le régler.
+
+## 1. Lanceur OpenGVR — en-tête de l'accueil
+- **Luminosité − / +** : luminosité du téléphone par pas de 10 % (coupe la luminosité auto).
+- **AR Mode** : off → on (caméra + menu) → seule (caméra sans menu), et pour chaque mode chaque
+  objectif du téléphone (0,6× / 1× / 3× sur S24+). [local lanceur]
+- **État** (affichage seul) : batterie, son (volume médias + mode sonnerie/vibreur/silencieux),
+  BT (gris coupé, blanc activé, bleu connecté), Wi-Fi, réseau mobile.
+
+## 2. Lanceur — tuile Configuration
+- **Fond du menu** : opaque / transparent (pour voir la réalité augmentée derrière). [local]
+- **Ajout et réorganisation**
+  - ➕ Ajouter une appli : choisir une appli installée (applis normales ou Cardboard).
+  - 📁 Nouveau dossier.
+  - 👁 Tuiles masquées : les réafficher.
+  - Toucher une tuile → ◀ Avancer / Reculer ▶ · Ranger dans un dossier · Sortir du dossier · Masquer.
+  - Toucher un dossier → Organiser le contenu · Changer le nom (liste de noms) · Supprimer le dossier.
+- **Réglage optique** (mire dans le casque ; glisser gauche/droite = choisir, haut/bas = modifier)
+  1. Distorsion (force de la correction des lentilles) [partagé]
+  2. Écart des lentilles (mm) [partagé]
+  3. Décalage vertical (mm) [partagé]
+  4. Taille de l'écran (m) [local]
+  5. Distance de l'écran (m) [local]
+  6. Écran incurvé [local]
+  7. Aberration chromatique [partagé]
+  8. Dérive de la manette (°/s) [partagé]
+  9. Calibration de la manette (s retournée, ou désactivée) [partagé]
+  10. Format de la réalité augmentée (16:9 / 4:3) [partagé]
+  11. Rotation de la caméra (RA) (0/90/180/270°) [partagé]
+- **Manette** (correction de dérive) [partagé]
+  - Correction au repos : activée / désactivée.
+  - Calibration retournée : désactivée / 3 / 5 / 8 / 12 s.
+  - Dérive manuelle (touchez = remise à 0) · Dérive − 0,2 °/s · Dérive + 0,2 °/s.
+  - Tout désactiver.
+- **Mode test** : parcours guidé (boutons, pavé, dérive, calibration), journal dans files/tests.
+- **Diagnostic** (dans le casque) : manette, pavé et boutons du casque, tête, en direct.
+- **Diagnostic hors casque** : même chose sur l'écran du téléphone, avec données brutes.
+
+## 3. MoonlightGVR
+- **Pendant le stream** : barre « ⌨ Clavier · ⚙ Réglages · ✕ Quitter ».
+  - ⚙ Réglages : taille de l'écran, distance, incurvé, dérive de la manette, fond (noir, gris,
+    blanc, couleur R/V/B, réalité augmentée 0,6× / 1× / 3×, sol quadrillé), recentrer, quitter.
+- **Paramètres Android de Moonlight** (hors casque), section Gear VR :
+  - Manette Gear VR : pointeur / pavé façon ordinateur portable.
+  - Écran incurvé · Manette dans la main gauche.
+  - Image à l'envers ⚠ (voir remarques).
+  - Réglage optique dans le casque → ouvre la mire du lanceur.
+  - Diagnostic manette et casque.
+
+## 4. PhotoGVR
+- **Barre** : mode (photo / vidéo / panorama), déclencheur, flash (non/auto/oui/torche),
+  🔭 objectif (0,6× / 1× / 3×), zoom − / +, ⚙ Paramètres, 🖼 Dernière, ✕ Quitter.
+- **⚙ Paramètres** : format photo (4:3 / 16:9), résolution photo, qualité vidéo (720p/1080p/4K),
+  minuteur (aucun / 3 / 5 / 10 s), grille, stabilisation vidéo, fond (noir, gris, blanc, sol). [local]
+
+## 5. WebGVR
+- **Barre** : ‹ › ⟳, adresse/recherche, ★ Favoris (ajouter, supprimer), ⌨ Clavier,
+  🖥 Ordi / 📱 Mobile, ⚙ Réglages, ✕ Quitter.
+- **⚙ Réglages** : le même panneau que MoonlightGVR (taille, distance, incurvé, dérive, fond…).
+- **Questions des sites** : Autoriser / Refuser (micro, caméra, stockage, position, notifications…).
+
+## 6. Lecteur « Vidéos et photos » (dans le lanceur)
+- Format de l'image : plat, 180°, 360°, mono / 3D côte à côte / dessus-dessous (choix par fichier).
+
+## 7. Réglages cachés (sans écran)
+- Champ de vision rendu (50° par demi-œil) [partagé]
+- Prédiction du mouvement de la tête (30 ms) [partagé]
+- Densité de l'écran forcée (0 = celle d'Android) [partagé]
+- Objectif du fond RA de chaque appli [local] (réglé par le défilement du fond)
+
+## Remarques pour la refonte
+1. **Taille / distance / incurvé** sont à 3 endroits (mire, panneau ⚙ des applis, préférences de
+   Moonlight) et sont *locaux* : régler dans la mire ne change pas MoonlightGVR ni WebGVR.
+2. **Dérive de la manette** est à 3 endroits (mire, page Manette, panneau ⚙ des applis).
+3. **Image à l'envers** se règle seulement dans les préférences de Moonlight, mais elle est lue
+   dans le lanceur (partagée) : le réglage de Moonlight est donc écrasé par celui du lanceur, qui
+   n'a pas d'écran pour la régler. Doublon avec « Rotation de la caméra (RA) ».
+4. **Fond** : chaque appli a le sien ; le lanceur a à la place « Fond du menu » + « AR Mode ».
+5. **Main gauche** et **mode de la manette** n'existent que dans Moonlight.

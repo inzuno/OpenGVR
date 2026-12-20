@@ -17,8 +17,6 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     private static final float IPD = 0.063f;
 
     private final PassthroughCamera camera;
-    private final android.view.WindowManager windowManager;
-    private int displayQuarter = -1;
     private final TexturedQuad quad = new TexturedQuad(true);
     private SurfaceTexture texture;
     private Size size;
@@ -33,7 +31,6 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     public PassthroughLayer(android.content.Context context) {
         camera = new PassthroughCamera(context);
-        windowManager = (android.view.WindowManager) context.getSystemService(android.content.Context.WINDOW_SERVICE);
     }
 
     /** À appeler sur le thread GL (création de la surface). */
@@ -47,37 +44,21 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         width = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov / 2));
         // Téléphone tenu dans l'autre sens : l'image de la caméra est retournée
         quad.setCrop(reverse ? new float[]{1, 1, -1, -1} : new float[]{0, 0, 1, 1});
-        readDisplayRotation();
         applyGeometry();
         if (wanted) {
             camera.start(texture, size);
         }
     }
 
-    /**
-     * Rotation de l'image : celle du capteur (paysage = 90° de moins que le portrait), plus un
-     * réglage manuel en quarts de tour si l'image apparaît quand même tournée.
-     */
+    /** Rotation de l'image : correction constante + réglage manuel en quarts de tour. */
     private void applyGeometry() {
-        // La caméra livre une image redressée pour un téléphone tenu en portrait
-        // (rotation d'écran 0) : on compense la rotation de l'écran, lue UNE fois à
-        // l'ouverture de la caméra puis figée (elle ne doit pas suivre les mouvements de tête).
-        // Le paysage étant forcé (LandscapeLock), c'est normalement toujours 90°.
-        // Calé sur les essais du Galaxy S9 : rotation 90° -> 3 quarts de tour, 270° -> 1.
-        int q = displayQuarter < 0 ? 1 : displayQuarter;
-        int turns = (4 - q + extraTurns) & 3;
+        // La caméra livre une image redressée pour un téléphone tenu en portrait. OpenGVR est
+        // toujours en paysage (imposé), donc la correction est une constante : 3 quarts de tour
+        // (calé sur le Galaxy S9) ; l'option « Image à l'envers » retourne l'image par setCrop().
+        // Aucune lecture de l'orientation du téléphone.
+        int turns = (3 + extraTurns) & 3;
         quad.setQuarterTurns(turns);
         quad.setGeometry(width, width / camera.aspect, DISTANCE, 0f, false);
-    }
-
-    /** Rotation de l'écran : seules 90° et 270° (paysage) sont prises en compte. */
-    private void readDisplayRotation() {
-        int q = windowManager.getDefaultDisplay().getRotation();
-        int fixed = (q == android.view.Surface.ROTATION_270) ? 3 : 1;
-        if (fixed != displayQuarter) {
-            displayQuarter = fixed;
-            geometryDirty = true;
-        }
     }
 
     /** Fait tourner l'image d'un quart de tour (réglage manuel, n'importe quel thread). */
@@ -97,8 +78,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
             return;
         }
         if (enabled) {
-            readDisplayRotation();
-            camera.start(texture, size);
+                camera.start(texture, size);
         } else {
             camera.stop();
         }

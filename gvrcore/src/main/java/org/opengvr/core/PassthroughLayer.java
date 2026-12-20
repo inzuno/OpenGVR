@@ -17,6 +17,9 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     private static final float IPD = 0.063f;
 
     private final PassthroughCamera camera;
+    private final android.view.WindowManager windowManager;
+    private int displayQuarter = -1;
+    private int frameCount;
     private final TexturedQuad quad = new TexturedQuad(true);
     private SurfaceTexture texture;
     private Size size;
@@ -31,6 +34,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     public PassthroughLayer(android.content.Context context) {
         camera = new PassthroughCamera(context);
+        windowManager = (android.view.WindowManager) context.getSystemService(android.content.Context.WINDOW_SERVICE);
     }
 
     /** À appeler sur le thread GL (création de la surface). */
@@ -55,10 +59,12 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
      * réglage manuel en quarts de tour si l'image apparaît quand même tournée.
      */
     private void applyGeometry() {
-        // La caméra livre une image redressée pour un téléphone tenu en portrait : en
-        // paysage, il faut la tourner d'un quart de tour (le cadre, lui, reste en paysage).
-        // Vérifié sur Galaxy S9 : sans correction, l'image apparaît tournée de 90° en sens horaire.
-        int turns = (3 + extraTurns) & 3;
+        // La caméra livre une image redressée pour un téléphone tenu en portrait
+        // (rotation d'écran 0) : on compense la rotation réelle de l'écran, qui peut changer
+        // en cours de route (portrait au lancement, puis paysage ou paysage inversé).
+        // Calé sur les essais du Galaxy S9 : rotation 90° -> 3 quarts de tour, 270° -> 1.
+        int q = displayQuarter < 0 ? 1 : displayQuarter;
+        int turns = (4 - q + extraTurns) & 3;
         quad.setQuarterTurns(turns);
         quad.setGeometry(width, width / camera.aspect, DISTANCE, 0f, false);
     }
@@ -97,6 +103,14 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     /** Thread GL, une fois par image. */
     public void update() {
+        // Rotation de l'écran vérifiée régulièrement (environ 2 fois par seconde)
+        if (frameCount++ % 30 == 0) {
+            int q = windowManager.getDefaultDisplay().getRotation();
+            if (q != displayQuarter) {
+                displayQuarter = q;
+                geometryDirty = true;
+            }
+        }
         if (geometryDirty && texture != null) {
             geometryDirty = false;
             applyGeometry();

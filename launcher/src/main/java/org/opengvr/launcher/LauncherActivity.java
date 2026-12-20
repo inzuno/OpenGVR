@@ -99,6 +99,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     @Override
     protected void onResume() {
         super.onResume();
+        org.opengvr.core.LandscapeLock.acquire(this, VrSettings.load(this).reverseLandscape);
         vrView.onResume();
         controller.connect();
         applyArMode();
@@ -116,6 +117,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
 
     @Override
     protected void onDestroy() {
+        // On quitte OpenGVR : l'orientation d'origine du téléphone est rétablie
+        org.opengvr.core.LandscapeLock.release(this);
         scene.release();
         super.onDestroy();
     }

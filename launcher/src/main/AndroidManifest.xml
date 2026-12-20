@@ -11,6 +11,8 @@
 
     <!-- Réalité augmentée : caméra arrière (ouverture à l'avant du casque) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Forcer le paysage pour les applis 2D lancées depuis le casque -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>

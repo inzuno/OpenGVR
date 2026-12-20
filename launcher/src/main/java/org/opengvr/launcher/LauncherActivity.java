@@ -59,6 +59,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     private volatile String controllerStatus = "manette non connectée";
     /** Réalité augmentée : 0 = non, 1 = caméra + menu, 2 = caméra seule. */
     private int arMode;
+    private int cameraTurns;
     private static final String[] AR_LABELS = {"Désactivée", "Caméra + menu", "Caméra seule"};
 
     @Override
@@ -73,6 +74,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         controller.setListener(this);
         scene = new LauncherScene(this, settings, controller, this);
         arMode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_mode", 0);
+        cameraTurns = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_turns", 0);
+        scene.setCameraTurns(cameraTurns);
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -123,6 +126,24 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             arMode = 0;
         }
         scene.setPassthrough(arMode > 0, arMode != 2);
+    }
+
+    /** Retour : en « caméra seule », fait réapparaître le menu ; sinon page précédente. */
+    private void backOrShowMenu() {
+        if (arMode == 2) {
+            arMode = 1;
+            android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("ar_mode", arMode).apply();
+            applyArMode();
+            buildHome();
+        } else {
+            back();
+        }
+    }
+
+    private void rotateCamera(int delta) {
+        cameraTurns = (cameraTurns + delta + 4) % 4;
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("ar_turns", cameraTurns).apply();
+        scene.setCameraTurns(cameraTurns);
     }
 
     /** Passe au mode de réalité augmentée suivant. */
@@ -319,7 +340,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         if (page == null) {
             return;
         }
-        String footer = controllerStatus + " · Gâchette ou tape : choisir · Retour : revenir · Home : recentrer";
+        String footer = controllerStatus + " · Gâchette ou tape : choisir · Retour : revenir (long : quitter) · Home : recentrer (long : caméra)";
         panel.draw(page, stack.size() > 1, hover, footer);
         Bitmap copy = panel.getBitmap().copy(Bitmap.Config.ARGB_8888, false);
         scene.updateMenu(copy);
@@ -398,7 +419,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     select();
                     break;
                 case GearVrController.BTN_BACK:
-                    back();
+                    if (!longPress) {   // l'appui long quitte OpenGVR (voir onLongPress)
+                        backOrShowMenu();
+                    }
                     break;
                 case GearVrController.BTN_HOME:
                     if (!longPress) {   // l'appui long change le mode de réalité augmentée
@@ -415,6 +438,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     public void onLongPress(int button) {
         if (button == GearVrController.BTN_HOME) {
             ui.post(this::cycleArMode);
+        } else if (button == GearVrController.BTN_BACK) {
+            ui.post(this::finish);
         }
     }
 
@@ -429,6 +454,9 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 panel.scroll(page, +1);
             } else if (direction == ControllerEvents.SWIPE_RIGHT) {
                 panel.scroll(page, -1);
+            } else if (arMode > 0) {
+                // Réalité augmentée : glisser haut/bas fait tourner l'image de la caméra
+                rotateCamera(direction == ControllerEvents.SWIPE_UP ? 1 : -1);
             }
             redraw();
         });
@@ -438,7 +466,13 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
 
     @Override
     public void onHeadsetTap() {
-        ui.post(this::select);
+        ui.post(() -> {
+            if (arMode == 2) {
+                backOrShowMenu();
+            } else {
+                select();
+            }
+        });
     }
 
     @Override
@@ -473,8 +507,10 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             case KeyEvent.KEYCODE_BACK:
             case KeyEvent.KEYCODE_ESCAPE:
             case KeyEvent.KEYCODE_BUTTON_B:
-                if (stack.size() > 1) {
-                    back();
+                if (event.getEventTime() - event.getDownTime() > 700) {
+                    finish();   // appui long : quitter
+                } else if (arMode == 2 || stack.size() > 1) {
+                    backOrShowMenu();
                 } else {
                     finish();
                 }

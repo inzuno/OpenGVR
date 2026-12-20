@@ -23,6 +23,9 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     private volatile boolean frameAvailable;
     private volatile boolean wanted;
     private boolean reverse;
+    private float width;
+    private volatile int extraTurns;
+    private volatile boolean geometryDirty;
     private final float[] st = new float[16];
     private final float[] eyeView = new float[16];
 
@@ -38,13 +41,31 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         texture = new SurfaceTexture(quad.texture);
         texture.setOnFrameAvailableListener(this);
         size = camera.prepare();
-        float w = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov / 2));
-        quad.setGeometry(w, w / camera.aspect, DISTANCE, 0f, false);
+        width = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov / 2));
         // Téléphone tenu dans l'autre sens : l'image de la caméra est retournée
         quad.setCrop(reverse ? new float[]{1, 1, -1, -1} : new float[]{0, 0, 1, 1});
+        applyGeometry();
         if (wanted) {
             camera.start(texture, size);
         }
+    }
+
+    /**
+     * Rotation de l'image : celle du capteur (paysage = 90° de moins que le portrait), plus un
+     * réglage manuel en quarts de tour si l'image apparaît quand même tournée.
+     */
+    private void applyGeometry() {
+        int turns = ((camera.sensorOrientation - 90) / 90 + extraTurns + 8) & 3;
+        quad.setQuarterTurns(turns);
+        boolean portrait = (turns & 1) == 1;
+        float h = width / camera.aspect;
+        quad.setGeometry(portrait ? h : width, portrait ? width : h, DISTANCE, 0f, false);
+    }
+
+    /** Fait tourner l'image d'un quart de tour (réglage manuel, n'importe quel thread). */
+    public void setExtraTurns(int turns) {
+        extraTurns = turns & 3;
+        geometryDirty = true;
     }
 
     public boolean isAvailable() {
@@ -75,6 +96,10 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     /** Thread GL, une fois par image. */
     public void update() {
+        if (geometryDirty && texture != null) {
+            geometryDirty = false;
+            applyGeometry();
+        }
         if (frameAvailable && texture != null) {
             frameAvailable = false;
             texture.updateTexImage();

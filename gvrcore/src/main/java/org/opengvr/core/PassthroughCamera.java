@@ -37,6 +37,8 @@ public class PassthroughCamera {
     public volatile float horizontalFov = (float) Math.toRadians(66);
     public volatile float aspect = 16f / 9f;
     public volatile boolean running;
+    /** Orientation du capteur par rapport au téléphone tenu en portrait (degrés). */
+    public volatile int sensorOrientation = 90;
 
     public PassthroughCamera(Context context) {
         this.context = context.getApplicationContext();
@@ -65,6 +67,10 @@ public class PassthroughCamera {
                 best = map.getOutputSizes(SurfaceTexture.class)[0];
             }
             aspect = (float) best.getWidth() / best.getHeight();
+            Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            if (so != null) {
+                sensorOrientation = so;
+            }
 
             SizeF sensor = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
             float[] focals = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
@@ -72,7 +78,8 @@ public class PassthroughCamera {
                 // Le capteur est recadré en 16:9 sur sa largeur
                 horizontalFov = (float) (2 * Math.atan(sensor.getWidth() / (2 * focals[0])));
             }
-            Log.i(TAG, "Caméra " + id + " " + best + " champ " + Math.toDegrees(horizontalFov) + "°");
+            Log.i(TAG, "Caméra " + id + " " + best + " champ " + Math.toDegrees(horizontalFov) + "° capteur "
+                    + sensorOrientation + "°");
             return best;
         } catch (Exception e) {
             Log.w(TAG, "Caméra indisponible", e);

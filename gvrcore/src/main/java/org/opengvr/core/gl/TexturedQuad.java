@@ -56,6 +56,17 @@ public class TexturedQuad {
      * Ne montre qu'une partie de l'image (u0, v0, largeur, hauteur ; v = 0 en haut),
      * par exemple la moitié d'une vidéo 3D destinée à un œil.
      */
+    /** Rotation supplémentaire de l'image, en quarts de tour (0 à 3), autour de son centre. */
+    public void setQuarterTurns(int turns) {
+        Matrix.setIdentityM(rot, 0);
+        Matrix.translateM(rot, 0, 0.5f, 0.5f, 0);
+        Matrix.rotateM(rot, 0, 90f * (turns & 3), 0, 0, 1);
+        Matrix.translateM(rot, 0, -0.5f, -0.5f, 0);
+    }
+
+    private final float[] rot = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    private final float[] tmpTex = new float[16];
+
     public void setCrop(float[] rect) {
         crop[0] = rect[2];
         crop[5] = rect[3];
@@ -156,7 +167,8 @@ public class TexturedQuad {
         Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
         GLES20.glUseProgram(program);
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
-        Matrix.multiplyMM(finalTex, 0, texMatrix, 0, crop, 0);
+        Matrix.multiplyMM(tmpTex, 0, texMatrix, 0, crop, 0);
+        Matrix.multiplyMM(finalTex, 0, tmpTex, 0, rot, 0);
         GLES20.glUniformMatrix4fv(uTexM, 1, false, finalTex, 0);
         GLES20.glUniform1f(uAlpha, alpha);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);

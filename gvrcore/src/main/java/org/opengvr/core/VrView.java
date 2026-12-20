@@ -9,6 +9,7 @@ import android.view.WindowManager;
 public class VrView extends GLSurfaceView {
     private final HeadTracker tracker;
     private final StereoRenderer renderer;
+    private final boolean reverseLandscape;
 
     public VrView(Context context, VrScene scene, VrSettings settings) {
         super(context);
@@ -16,7 +17,8 @@ public class VrView extends GLSurfaceView {
         DisplayMetrics dm = new DisplayMetrics();
         WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         wm.getDefaultDisplay().getRealMetrics(dm);
-        tracker.setDisplayRotation(wm.getDefaultDisplay().getRotation());
+        reverseLandscape = settings.reverseLandscape;
+        tracker.setDisplayRotation(landscapeRotation(wm.getDefaultDisplay().getRotation()));
 
         setEGLContextClientVersion(2);
         setEGLConfigChooser(8, 8, 8, 8, 16, 0);
@@ -44,7 +46,24 @@ public class VrView extends GLSurfaceView {
     /** À appeler quand l'orientation de l'écran a pu changer. */
     public void refreshRotation() {
         WindowManager wm = (WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
-        tracker.setDisplayRotation(wm.getDefaultDisplay().getRotation());
+        tracker.setDisplayRotation(landscapeRotation(wm.getDefaultDisplay().getRotation()));
+    }
+
+    /**
+     * Le rendu VR est toujours en paysage. Si l'écran est encore en portrait (activité lancée
+     * depuis l'accueil, rotation pas encore appliquée), on prend le paysage attendu.
+     */
+    private int landscapeRotation(int rotation) {
+        if (rotation == android.view.Surface.ROTATION_90 || rotation == android.view.Surface.ROTATION_270) {
+            return rotation;
+        }
+        return reverseLandscape ? android.view.Surface.ROTATION_270 : android.view.Surface.ROTATION_90;
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        refreshRotation();
     }
 
     @Override

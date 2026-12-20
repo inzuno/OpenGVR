@@ -62,6 +62,11 @@ public class LauncherScene implements VrScene {
         passthrough.release();
     }
 
+    /** Rotation manuelle de l'image de la caméra, en quarts de tour. */
+    public void setCameraTurns(int turns) {
+        passthrough.setExtraTurns(turns);
+    }
+
     /** Demande l'envoi d'une nouvelle image du menu (n'importe quel thread). */
     public void updateMenu(Bitmap bitmap) {
         synchronized (bitmapLock) {

@@ -215,6 +215,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     null, COLOR_TOOL, this::cycleArMode));
             home.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, distorsion, écran", null, COLOR_TOOL,
                     () -> launch(new Intent(this, VrTestActivity.class))));
+            home.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
+                    () -> launch(new Intent(this, DebugActivity.class))));
             home.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette et casque (hors casque)", null, COLOR_TOOL,
                     () -> launch(new Intent(this, DiagnosticActivity.class))));
             ui.post(() -> {

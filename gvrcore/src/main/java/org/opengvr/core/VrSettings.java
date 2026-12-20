@@ -95,6 +95,9 @@ public class VrSettings {
                 s.predictionSeconds = c.getInt(5) / 1000f;
                 s.dpiOverride = c.getInt(6);
                 s.reverseLandscape = c.getInt(7) != 0;
+                if (c.getColumnCount() > 8) {
+                    s.controllerDrift = c.getInt(8) / 1000f;   // dérive mesurée par le Mode test d'OpenGVR
+                }
             }
         } catch (Exception e) {
             android.util.Log.w("VrSettings", "Réglages du lanceur OpenGVR inaccessibles", e);

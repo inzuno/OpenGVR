@@ -50,6 +50,12 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".DebugActivity"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|uiMode"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:exported="true" />
+        <activity
             android:name=".PlayerActivity"
             android:label="Voir dans le casque (OpenGVR)"
             android:screenOrientation="landscape"

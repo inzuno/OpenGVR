@@ -142,16 +142,28 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
     }
 
     private void requestPermissionsIfNeeded() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
-                    Manifest.permission.ACCESS_FINE_LOCATION}, 1);
+        java.util.List<String> wanted = new java.util.ArrayList<>(java.util.Arrays.asList(
+                Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION));
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // Manette Gear VR (Bluetooth) : « Appareils à proximité » depuis Android 12
+            wanted.add(Manifest.permission.BLUETOOTH_SCAN);
+            wanted.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String p : wanted) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(p);
+            }
+        }
+        if (!missing.isEmpty()) {
+            requestPermissions(missing.toArray(new String[0]), 1);
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         openCameraIfReady();
+        controller.connect();
     }
 
     @Override

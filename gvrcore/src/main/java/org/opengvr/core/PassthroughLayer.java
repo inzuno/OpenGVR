@@ -19,7 +19,6 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     private final PassthroughCamera camera;
     private final android.view.WindowManager windowManager;
     private int displayQuarter = -1;
-    private int frameCount;
     private final TexturedQuad quad = new TexturedQuad(true);
     private SurfaceTexture texture;
     private Size size;
@@ -48,6 +47,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         width = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov / 2));
         // Téléphone tenu dans l'autre sens : l'image de la caméra est retournée
         quad.setCrop(reverse ? new float[]{1, 1, -1, -1} : new float[]{0, 0, 1, 1});
+        readDisplayRotation();
         applyGeometry();
         if (wanted) {
             camera.start(texture, size);
@@ -60,13 +60,24 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
      */
     private void applyGeometry() {
         // La caméra livre une image redressée pour un téléphone tenu en portrait
-        // (rotation d'écran 0) : on compense la rotation réelle de l'écran, qui peut changer
-        // en cours de route (portrait au lancement, puis paysage ou paysage inversé).
+        // (rotation d'écran 0) : on compense la rotation de l'écran, lue UNE fois à
+        // l'ouverture de la caméra puis figée (elle ne doit pas suivre les mouvements de tête).
+        // Le paysage étant forcé (LandscapeLock), c'est normalement toujours 90°.
         // Calé sur les essais du Galaxy S9 : rotation 90° -> 3 quarts de tour, 270° -> 1.
         int q = displayQuarter < 0 ? 1 : displayQuarter;
         int turns = (4 - q + extraTurns) & 3;
         quad.setQuarterTurns(turns);
         quad.setGeometry(width, width / camera.aspect, DISTANCE, 0f, false);
+    }
+
+    /** Rotation de l'écran : seules 90° et 270° (paysage) sont prises en compte. */
+    private void readDisplayRotation() {
+        int q = windowManager.getDefaultDisplay().getRotation();
+        int fixed = (q == android.view.Surface.ROTATION_270) ? 3 : 1;
+        if (fixed != displayQuarter) {
+            displayQuarter = fixed;
+            geometryDirty = true;
+        }
     }
 
     /** Fait tourner l'image d'un quart de tour (réglage manuel, n'importe quel thread). */
@@ -86,6 +97,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
             return;
         }
         if (enabled) {
+            readDisplayRotation();
             camera.start(texture, size);
         } else {
             camera.stop();
@@ -103,14 +115,6 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     /** Thread GL, une fois par image. */
     public void update() {
-        // Rotation de l'écran vérifiée régulièrement (environ 2 fois par seconde)
-        if (frameCount++ % 30 == 0) {
-            int q = windowManager.getDefaultDisplay().getRotation();
-            if (q != displayQuarter) {
-                displayQuarter = q;
-                geometryDirty = true;
-            }
-        }
         if (geometryDirty && texture != null) {
             geometryDirty = false;
             applyGeometry();

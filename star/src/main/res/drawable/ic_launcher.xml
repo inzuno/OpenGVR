@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône : une constellation sur fond de nuit, au-dessus d'un horizon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#081028" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#1C2A4A" android:pathData="M0,80q54,-14 108,0v28h-108z" />
+    <path android:strokeColor="#8CB8FF" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M26,58L40,34L58,42L74,24L84,52L58,42" />
+    <path android:fillColor="#FFFFFF" android:pathData="M26,58m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0M40,34m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0M58,42m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0M74,24m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0M84,52m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0" />
+    <path android:fillColor="#FFD27A" android:pathData="M16,20m-2,0a2,2 0,1 0,4 0a2,2 0,1 0,-4 0M92,14m-1.5,0a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0M64,66m-1.5,0a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0" />
+</vector>

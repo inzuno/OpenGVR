@@ -24,7 +24,12 @@ Le dépôt contient aussi trois applications VR, chacune avec sa tuile dans Open
   solaires, brouillard acide, station à protéger, météorites, orages, débris de glace, drones camouflés,
   vents) et son vaisseau lourd ; armes à ramasser (mitraillette, pompe, double pistolet, bazooka), bouclier,
   tir chargé, radar et frappe de missiles au pad de la manette ; les ennemis hors champ sont signalés par
-  une lueur rouge sur le bord, un son placé dans l'espace et la voix robot de l'assistant.
+  une lueur rouge sur le bord, un son placé dans l'espace et la voix robot de l'assistant ;
+- **StarGVR** : astronomie. Le ciel en temps réel là où vous êtes (heure et position du téléphone, nord
+  donné par la boussole et réglable) : étoiles, constellations, Soleil, Lune et planètes calculés, en VR
+  totale (sol, horizon, points cardinaux) ou sur l'image de la caméra, avec ou sans superposition. Visez une
+  constellation, une étoile ou une planète pour voir son nom et sa fiche, puis partez en voyage jusqu'à elle
+  (planètes, étoiles, trou noir du centre de la galaxie, repris de BlasterGVR).
 
 À venir : vidéos depuis le NAS, traductions (anglais, italien, espagnol, allemand).
 
@@ -40,6 +45,7 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `photo/` : PhotoGVR.
 - `web/` : WebGVR.
 - `blaster/` : BlasterGVR.
+- `star/` : StarGVR.
 
 ## Préparer le téléphone
 

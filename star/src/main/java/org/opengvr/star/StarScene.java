@@ -1,0 +1,804 @@
+package org.opengvr.star;
+
+import android.content.Context;
+import android.opengl.GLES20;
+import android.opengl.Matrix;
+import android.os.SystemClock;
+
+import org.opengvr.core.AimSource;
+import org.opengvr.core.ControllerState;
+import org.opengvr.core.GearVrController;
+import org.opengvr.core.PassthroughLayer;
+import org.opengvr.core.VrScene;
+import org.opengvr.core.VrSettings;
+import org.opengvr.core.gl.Shapes;
+import org.opengvr.core.ui.UiPanel;
+
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Scène de StarGVR : accueil (réalité augmentée en fond), observation du ciel en temps réel
+ * (VR totale, ou caméra avec ou sans superposition) et voyage vers les astres (repris de
+ * BlasterGVR : planètes, étoiles, trou noir calculé).
+ */
+public class StarScene implements VrScene {
+    public static final int HOME = 0, OBSERVE = 1, VISIT_MENU = 2, TRAVEL = 3, VISIT = 4;
+    /** Observation : VR totale, caméra + superposition, caméra seule. */
+    public static final int VIEW_VR = 0, VIEW_AR_OVERLAY = 1, VIEW_AR = 2;
+    public static final String[] VIEW_NAMES = {"VR totale", "AR + superposition", "AR seule"};
+
+    public interface Listener {
+        void onStateChanged(int state);
+
+        void onArrival(Destinations.Dest d);
+    }
+
+    private final GearVrController controller;
+    private final Listener listener;
+    private Context context;
+    private final Random rnd = new Random();
+    private final Gfx gfx = new Gfx();
+    private final BlackHole blackHole = new BlackHole();
+    private final Shapes shapes = new Shapes();
+    private final AimSource aimSource = new AimSource();
+    private SkyInfo sky;
+    private final Ephemeris eph = new Ephemeris();
+
+    // Réglages (lus par l'activité)
+    public volatile boolean blackHoleEnhanced = true;
+    /** Lignes des constellations : 0 non, 1 toutes, 2 seulement la visée. */
+    public volatile int constellationMode = 1;
+    public volatile float constellationLight = 0.6f;
+    public volatile int viewMode = VIEW_VR;
+    public volatile boolean showGround = true;
+    /** Lieu de l'observateur (degrés). */
+    public volatile double latitude = 48.85, longitude = 2.35;
+    /** Déclinaison magnétique (degrés, est positif). */
+    public volatile float declination;
+    /** Cap réel du regard mesuré par la boussole (degrés, NaN si inconnu) et heure de la mesure. */
+    public volatile float compassAzimuth = Float.NaN;
+    public volatile long compassTimeMs;
+    /** Réglage fin du cap (degrés), ajouté à la boussole. */
+    public volatile float manualYaw;
+    /** Boussole utilisée (sinon le cap reste figé : réglage manuel seul). */
+    public volatile boolean compassOn = true;
+
+    // Visée (lue par l'activité)
+    public volatile int aimedBody = -1;
+    public volatile SkyInfo.Star aimedStar;
+    public volatile int aimedConstellation = -1;
+    public volatile String aimLabel = "";
+    /** Hauteur / azimut (degrés) du point visé. */
+    public volatile float aimAlt, aimAz;
+
+    private final List<UiPanel> headPanels = new CopyOnWriteArrayList<>();
+    private final List<UiPanel> worldPanels = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<UiPanel> pendingInit = new CopyOnWriteArrayList<>();
+    private volatile UiPanel pointerPanel;
+    private volatile int pointerButton = UiPanel.NONE;
+    private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
+    /** Points cardinaux (panneaux tournés autour du joueur). */
+    private final UiPanel[] cardinals = new UiPanel[8];
+    private static final float[] CARDINAL_AZ = {0, 45, 90, 135, 180, 225, 270, 315};
+
+    private volatile int state = HOME;
+    private long lastNs;
+    private boolean usingController;
+    private volatile boolean triggerHeld;
+    private final float[] aimO = new float[3], aimD = new float[3];
+    private final float[] head = new float[9];
+    private final float[] rotView = new float[16], eyeView = new float[16], panelView = new float[16];
+    private static final float IPD = 0.063f;
+    private static final float[] AIM = {0.4f, 0.8f, 1f, 0.35f};
+    private static final float[] DOT = {1f, 1f, 1f, 0.9f};
+    private static final float[] WHITE3 = {1, 1, 1};
+
+    // Voyage (repris de BlasterGVR)
+    public volatile int destination;
+    private float travelTime, travelTotal;
+    private final float[] streaks = new float[160 * 4];
+    private final java.nio.FloatBuffer streakBuf = org.opengvr.core.gl.GlUtil.floats(new float[160 * 6]);
+    private int destTex, destTexIndex = -1, cloudTex, ringTex, gcSky;
+    private int visibleConstellation = -1;
+    private final float[] grab = new float[16], grabT = new float[16], skyView = new float[16], tmpRot = new float[16];
+    private final float[] grabPrev = new float[3];
+    private boolean grabbing;
+    private volatile float grabAmount;
+
+    // Observation
+    private final float[] skyToLocal = new float[16], compass = new float[16], skyToWorld = new float[16];
+    private final float[][] bodyWorld = new float[Ephemeris.COUNT][3];
+    private final int[] bodyTex = new int[Ephemeris.COUNT];
+    private long lastEphMs;
+    private float headingOffset;
+    private boolean headingKnown;
+    private float sunAlt;
+    private static final java.nio.FloatBuffer horizon = makeHorizon();
+
+    private static java.nio.FloatBuffer makeHorizon() {
+        float[] v = new float[128 * 6];
+        for (int i = 0; i < 128; i++) {
+            double a0 = 2 * Math.PI * i / 128, a1 = 2 * Math.PI * (i + 1) / 128;
+            v[i * 6] = (float) Math.cos(a0) * 60;
+            v[i * 6 + 2] = (float) Math.sin(a0) * 60;
+            v[i * 6 + 3] = (float) Math.cos(a1) * 60;
+            v[i * 6 + 5] = (float) Math.sin(a1) * 60;
+        }
+        return org.opengvr.core.gl.GlUtil.floats(v);
+    }
+
+    // Réalité augmentée
+    private PassthroughLayer passthrough;
+    private VrSettings arSettings;
+
+    public StarScene(GearVrController controller, Listener listener) {
+        this.controller = controller;
+        this.listener = listener;
+        Matrix.setIdentityM(grab, 0);
+        Matrix.setIdentityM(compass, 0);
+    }
+
+    public void setContext(Context c) {
+        context = c.getApplicationContext();
+        sky = new SkyInfo(context);
+    }
+
+    public void setPassthrough(PassthroughLayer p, VrSettings settings) {
+        passthrough = p;
+        arSettings = settings;
+    }
+
+    public void releaseCamera() {
+        if (passthrough != null) {
+            passthrough.setEnabled(false);
+        }
+    }
+
+    public SkyInfo skyInfo() {
+        return sky;
+    }
+
+    public Ephemeris ephemeris() {
+        return eph;
+    }
+
+    public String constellationName(int i) {
+        return i >= 0 && i < gfx.constNames.length ? gfx.constNames[i] : "";
+    }
+
+    public void addPanel(UiPanel p, boolean headLocked) {
+        (headLocked ? headPanels : worldPanels).add(p);
+        pendingInit.add(p);
+    }
+
+    /** Crée les étiquettes des points cardinaux (à appeler avant l'initialisation GL). */
+    public void addCardinals(String[] names) {
+        for (int i = 0; i < 8; i++) {
+            LabelPanel l = new LabelPanel();
+            l.setText(names[i]);
+            l.setPlacement(i % 2 == 0 ? 1.6f : 1.1f, 12f, 0.9f);
+            l.setVisible(false);
+            cardinals[i] = l;
+            addPanel(l, false);
+        }
+    }
+
+    public UiPanel getPointerPanel() {
+        return pointerPanel;
+    }
+
+    public int getPointerButton() {
+        return pointerButton;
+    }
+
+    public int getState() {
+        return state;
+    }
+
+    public void post(Runnable r) {
+        inbox.add(r);
+    }
+
+    private void setState(int s) {
+        state = s;
+        listener.onStateChanged(s);
+    }
+
+    public void toHome() {
+        setState(HOME);
+    }
+
+    public void startObserve() {
+        lastEphMs = 0;
+        setState(OBSERVE);
+    }
+
+    public void startVisit() {
+        setState(VISIT_MENU);
+    }
+
+    /** Destination de voyage correspondant à un astre de l'observation (même nom), ou -1. */
+    public static int destinationOf(String name) {
+        for (int i = 0; i < Destinations.ALL.length; i++) {
+            if (Destinations.ALL[i].name.equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // --- Rendu ---
+
+    @Override
+    public void onGlInit() {
+        gfx.init();
+        blackHole.init();
+        shapes.init();
+        if (passthrough != null) {
+            passthrough.init(arSettings);
+        }
+        ringTex = gcSky = cloudTex = destTex = 0;
+        destTexIndex = -1;
+        for (int i = 0; i < Ephemeris.COUNT; i++) {
+            bodyTex[i] = context != null
+                    ? Gfx.loadTexture(context, "planetes/mini/" + Ephemeris.TEXTURES[i] + ".jpg") : 0;
+        }
+        if (context != null) {
+            gfx.loadSky(context);
+        }
+        for (UiPanel p : headPanels) {
+            pendingInit.addIfAbsent(p);
+        }
+        for (UiPanel p : worldPanels) {
+            pendingInit.addIfAbsent(p);
+        }
+        lastNs = 0;
+    }
+
+    @Override
+    public void onFrame(float[] headRotation) {
+        System.arraycopy(headRotation, 0, head, 0, 9);
+        long now = System.nanoTime();
+        float dt = lastNs == 0 ? 0 : Math.min(0.05f, (now - lastNs) / 1e9f);
+        lastNs = now;
+        Runnable r;
+        while ((r = inbox.poll()) != null) {
+            r.run();
+        }
+        for (UiPanel p : pendingInit) {
+            p.glInit();
+            pendingInit.remove(p);
+        }
+        for (UiPanel p : headPanels) {
+            p.glUpdate();
+        }
+        for (UiPanel p : worldPanels) {
+            p.glUpdate();
+        }
+        ControllerState cs = controller.getState();
+        usingController = aimSource.useController(cs);
+        if (usingController) {
+            aimO[0] = 0.2f;
+            aimO[1] = -0.45f;
+            aimO[2] = -0.15f;
+            cs.pointingDirection(aimD);
+        } else {
+            aimO[0] = aimO[1] = aimO[2] = 0;
+            aimD[0] = -head[2];
+            aimD[1] = -head[5];
+            aimD[2] = -head[8];
+        }
+        updatePanels();
+        updateGrab();
+        if (state == TRAVEL || state == VISIT || state == VISIT_MENU) {
+            updateVisit(dt);
+        }
+        if (state == OBSERVE) {
+            updateObserve(dt);
+        } else {
+            aimedBody = -1;
+            aimedStar = null;
+            aimedConstellation = -1;
+            if (state == VISIT && constellationMode == 2) {
+                float[] g = mulT(grab, -head[2], -head[5], -head[8]);
+                visibleConstellation = gfx.constellationAt(g[0], g[1], g[2]);
+            } else {
+                visibleConstellation = -1;
+            }
+            aimLabel = state == VISIT && visibleConstellation >= 0 ? gfx.constNames[visibleConstellation] : "";
+            for (UiPanel c : cardinals) {
+                if (c != null) {
+                    c.setVisible(false);
+                }
+            }
+        }
+        if (passthrough != null) {
+            boolean want = state == HOME || state == VISIT_MENU
+                    || (state == OBSERVE && viewMode != VIEW_VR);
+            if (want != passthrough.isEnabled()) {
+                passthrough.setEnabled(want);
+            }
+            passthrough.update();
+        }
+    }
+
+    /** Transposée de la partie 3x3 (repère monde → repère de la matrice) appliquée à un vecteur. */
+    private static float[] mulT(float[] m, float x, float y, float z) {
+        return new float[]{m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z,
+                m[8] * x + m[9] * y + m[10] * z};
+    }
+
+    private static float[] mul(float[] m, float[] v) {
+        return new float[]{m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2],
+                m[2] * v[0] + m[6] * v[1] + m[10] * v[2]};
+    }
+
+    // --- Observation ---
+
+    private void updateObserve(float dt) {
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - lastEphMs > 1000) {
+            lastEphMs = nowMs;
+            eph.compute(nowMs);
+            Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal);
+        }
+        // Cap : écart entre le nord de la boussole et le « devant » du suivi de tête, lissé
+        float fx = -head[2], fy = -head[5], fz = -head[8];
+        if (compassOn && !Float.isNaN(compassAzimuth) && SystemClock.uptimeMillis() - compassTimeMs < 2000
+                && Math.abs(fy) < 0.8f) {
+            float trackerAz = (float) Math.toDegrees(Math.atan2(fx, -fz));
+            float target = wrap(compassAzimuth + declination - trackerAz);
+            if (!headingKnown) {
+                headingOffset = target;
+                headingKnown = true;
+            } else {
+                headingOffset = wrap(headingOffset + wrap(target - headingOffset) * Math.min(1f, dt * 0.8f));
+            }
+        }
+        // Ciel → monde : repère local, puis rotation du cap autour de la verticale
+        Matrix.setRotateM(compass, 0, headingOffset + manualYaw, 0, 1, 0);
+        Matrix.multiplyMM(skyToWorld, 0, compass, 0, skyToLocal, 0);
+        for (int i = 0; i < Ephemeris.COUNT; i++) {
+            float[] w = mul(skyToWorld, eph.dir[i]);
+            System.arraycopy(w, 0, bodyWorld[i], 0, 3);
+        }
+        sunAlt = mul(skyToLocal, eph.dir[Ephemeris.SUN])[1];
+
+        // Visée : astre du système solaire, puis étoile nommée, puis constellation
+        float[] sd = mulT(skyToWorld, aimD[0], aimD[1], aimD[2]);
+        int body = -1;
+        float best = (float) Math.cos(Math.toRadians(3));
+        for (int i = 0; i < Ephemeris.COUNT; i++) {
+            float d = eph.dir[i][0] * sd[0] + eph.dir[i][1] * sd[1] + eph.dir[i][2] * sd[2];
+            if (d > best) {
+                best = d;
+                body = i;
+            }
+        }
+        aimedBody = body;
+        aimedStar = body < 0 && sky != null ? sky.starAt(sd[0], sd[1], sd[2], 1.5f) : null;
+        aimedConstellation = gfx.constellationAt(sd[0], sd[1], sd[2]);
+        visibleConstellation = aimedConstellation;
+        // Hauteur et azimut réels du point visé
+        float[] loc = mul(skyToLocal, sd);
+        aimAlt = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, loc[1]))));
+        aimAz = (float) ((Math.toDegrees(Math.atan2(loc[0], -loc[2])) + 360) % 360);
+        String label = "";
+        if (body >= 0) {
+            label = Ephemeris.NAMES[body];
+        } else if (aimedStar != null) {
+            label = aimedStar.name;
+        }
+        if (aimedConstellation >= 0 && viewMode != VIEW_AR || aimedConstellation >= 0 && label.isEmpty()) {
+            String c = gfx.constNames[aimedConstellation];
+            label = label.isEmpty() ? c : label + " · " + c;
+        }
+        aimLabel = label;
+
+        // Points cardinaux : tournés autour du joueur, au-dessus de l'horizon
+        float yaw0 = headingOffset + manualYaw;
+        for (int i = 0; i < 8; i++) {
+            if (cardinals[i] != null) {
+                cardinals[i].yawDeg = -(CARDINAL_AZ[i] - yaw0);
+                cardinals[i].setVisible(viewMode != VIEW_AR);
+            }
+        }
+    }
+
+    private static float wrap(float a) {
+        a %= 360f;
+        if (a > 180) {
+            a -= 360;
+        } else if (a < -180) {
+            a += 360;
+        }
+        return a;
+    }
+
+    /** Cap actuel du regard (degrés depuis le nord, sens horaire), pour l'affichage. */
+    public float headingDeg() {
+        return aimAz;
+    }
+
+    private void drawObserve(int eye, float[] view, float[] proj) {
+        boolean ar = viewMode != VIEW_VR;
+        float day = Math.max(0, Math.min(1, (sunAlt + 0.1f) / 0.25f));   // 0 nuit, 1 plein jour
+        if (ar) {
+            GLES20.glClearColor(0, 0, 0, 1);
+        } else {
+            GLES20.glClearColor(0.003f + 0.25f * day, 0.004f + 0.42f * day, 0.012f + 0.72f * day, 1f);
+        }
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        System.arraycopy(view, 0, rotView, 0, 16);
+        rotView[12] = rotView[13] = rotView[14] = 0;
+        Matrix.multiplyMM(skyView, 0, rotView, 0, skyToWorld, 0);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        if (ar && passthrough != null && passthrough.isEnabled()) {
+            passthrough.draw(eye, proj);
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        }
+        boolean overlay = viewMode != VIEW_AR;
+        if (!ar) {
+            gfx.drawMilkyWay(skyView, proj, 1.5f * (1 - day));
+            gfx.pointBrightness = Math.max(0.06f, 1 - day * 0.95f);
+            gfx.drawStars(skyView, proj);
+            gfx.pointBrightness = 1f;
+        } else if (overlay) {
+            // Superposition : étoiles atténuées sur l'image de la caméra
+            gfx.pointBrightness = 0.55f;
+            gfx.drawStars(skyView, proj);
+            gfx.pointBrightness = 1f;
+        }
+        if (overlay) {
+            if (constellationMode == 1) {
+                gfx.drawConstellations(skyView, proj, constellationLight * 0.7f, -1);
+            }
+            if (constellationMode != 0 && visibleConstellation >= 0) {
+                gfx.drawConstellations(skyView, proj, Math.min(1f, constellationLight * 1.6f), visibleConstellation);
+            }
+        } else if (visibleConstellation >= 0) {
+            // AR seule : on montre tout de même la constellation visée, discrètement
+            gfx.drawConstellations(skyView, proj, constellationLight * 0.8f, visibleConstellation);
+        }
+        if (overlay) {
+            drawBodies(rotView, proj, ar);
+        }
+        if (!ar && showGround) {
+            // Sol : demi-sphère basse qui cache ce qui est sous l'horizon
+            gfx.useTexture(bodyTex[0] != 0 ? bodyTex[0] : 1, 7);
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, 0, 70, 70, 70, 0, 0,
+                    new float[]{0.035f + 0.1f * day, 0.05f + 0.12f * day, 0.035f + 0.06f * day}, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+        }
+        if (overlay) {
+            // Horizon : ligne fine
+            gfx.drawLines(rotView, proj, horizon, 0, 256, 0.45f, 0.7f, 0.85f, 0.5f);
+        }
+        float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
+        if (usingController) {
+            shapes.drawLine(view, proj, aimO, end, AIM);
+        }
+        shapes.drawPoint(view, proj, end, 10f, DOT);
+        drawPanels(eye, view, proj);
+    }
+
+    /** Soleil, Lune et planètes à leur place réelle (taille apparente exagérée pour les voir). */
+    private void drawBodies(float[] view, float[] proj, boolean ar) {
+        float[] sun = bodyWorld[Ephemeris.SUN];
+        gfx.setLight(sun[0], sun[1], sun[2]);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+        gfx.clearBatch();
+        float dist = 50;
+        for (int i = Ephemeris.COUNT - 1; i >= 0; i--) {
+            float[] w = bodyWorld[i];
+            float x = w[0] * dist, y = w[1] * dist, z = w[2] * dist;
+            float r = i <= Ephemeris.MOON ? 0.75f : 0.32f;
+            if (i == Ephemeris.SUN) {
+                if (!ar) {
+                    gfx.useTexture(bodyTex[i], 4);
+                    gfx.drawMesh(view, proj, gfx.planet, x, y, z, r, r, r, 0, 0, new float[]{1.3f, 1.2f, 1f}, null,
+                            new float[]{0.2f, 0.15f, 0.05f}, 1f, 0);
+                }
+                gfx.glow(x, y, z, 1f, 0.85f, 0.5f, 0.9f, r * 4f);
+            } else {
+                gfx.useTexture(bodyTex[i], 1);
+                gfx.drawMesh(view, proj, gfx.planet, x, y, z, r, r, r, 0, 0, WHITE3, null,
+                        new float[]{0, 0, 0}, 1f, 0);
+                float m = eph.magnitude[i];
+                float a = Math.max(0.15f, Math.min(1f, (3.5f - m) / 5f));
+                gfx.glow(x, y, z, 1f, 0.95f, 0.85f, a * 0.5f, r * 2.2f);
+            }
+        }
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        gfx.drawBatch(view, proj);
+    }
+
+    @Override
+    public void drawEye(int eye, float[] view, float[] projection) {
+        if (state == TRAVEL || state == VISIT) {
+            drawVisit(eye, view, projection);
+            return;
+        }
+        if (state == OBSERVE) {
+            drawObserve(eye, view, projection);
+            return;
+        }
+        // Accueil, choix de destination : la pièce réelle dans une fenêtre, le ciel tout autour
+        GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        System.arraycopy(view, 0, rotView, 0, 16);
+        rotView[12] = rotView[13] = rotView[14] = 0;
+        drawCelestial(rotView, projection);
+        if (passthrough != null && passthrough.isEnabled()) {
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+            passthrough.draw(eye, projection);
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        }
+        float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
+        if (usingController) {
+            shapes.drawLine(view, projection, aimO, end, AIM);
+        }
+        shapes.drawPoint(view, projection, end, 10f, DOT);
+        drawPanels(eye, view, projection);
+    }
+
+    // --- Voyage (repris de BlasterGVR) ---
+
+    public void travelTo(int index) {
+        destination = Math.max(0, Math.min(index, Destinations.ALL.length - 1));
+        Destinations.Dest d = Destinations.ALL[destination];
+        travelTotal = travelTime = d.travel * 0.5f;
+        android.opengl.Matrix.setIdentityM(grab, 0);
+        for (int i = 0; i < 160; i++) {
+            resetStreak(i, true);
+        }
+        setState(TRAVEL);
+    }
+
+    private void resetStreak(int i, boolean anywhere) {
+        double a = rnd.nextDouble() * 2 * Math.PI;
+        float r = 1.5f + rnd.nextFloat() * 9f;
+        streaks[i * 4] = (float) Math.cos(a) * r;
+        streaks[i * 4 + 1] = (float) Math.sin(a) * r;
+        streaks[i * 4 + 2] = anywhere ? -rnd.nextFloat() * 90 : -90;
+        streaks[i * 4 + 3] = 0.6f + rnd.nextFloat() * 0.8f;
+    }
+
+    private void updateVisit(float dt) {
+        if (state != TRAVEL) {
+            return;
+        }
+        travelTime -= dt;
+        float p = 1 - travelTime / travelTotal;
+        // Vitesse : accélère, file, puis freine à l'approche
+        float speed = p < 0.2f ? p / 0.2f : p > 0.75f ? Math.max(0.05f, (1 - p) / 0.25f) : 1f;
+        for (int i = 0; i < 160; i++) {
+            streaks[i * 4 + 2] += streaks[i * 4 + 3] * speed * 110 * dt;
+            if (streaks[i * 4 + 2] > 4) {
+                resetStreak(i, false);
+            }
+        }
+        if (travelTime <= 0) {
+            setState(VISIT);
+            listener.onArrival(Destinations.ALL[destination]);
+        }
+    }
+
+    public void setTrigger(boolean held) {
+        if (held && !triggerHeld) {
+            grabAmount = 0;
+        }
+        triggerHeld = held;
+    }
+
+    public float grabAmount() {
+        return grabAmount;
+    }
+
+    private void updateGrab() {
+        if (state != VISIT || !triggerHeld || !usingController) {
+            grabbing = false;
+            return;
+        }
+        if (grabbing) {
+            float dot = grabPrev[0] * aimD[0] + grabPrev[1] * aimD[1] + grabPrev[2] * aimD[2];
+            float ax = grabPrev[1] * aimD[2] - grabPrev[2] * aimD[1];
+            float ay = grabPrev[2] * aimD[0] - grabPrev[0] * aimD[2];
+            float az = grabPrev[0] * aimD[1] - grabPrev[1] * aimD[0];
+            float len = (float) Math.sqrt(ax * ax + ay * ay + az * az);
+            float deg = (float) Math.toDegrees(Math.atan2(len, dot));
+            if (len > 1e-6f && deg > 0.01f) {
+                // Le point visé reste « accroché » : on tourne autour du centre de l'astre, deux fois plus vite
+                android.opengl.Matrix.setRotateM(tmpRot, 0, deg * 2.2f, ax / len, ay / len, az / len);
+                android.opengl.Matrix.multiplyMM(grabT, 0, tmpRot, 0, grab, 0);
+                System.arraycopy(grabT, 0, grab, 0, 16);
+                grabAmount += deg;
+            }
+        }
+        System.arraycopy(aimD, 0, grabPrev, 0, 3);
+        grabbing = true;
+    }
+
+    private void ensureDestTexture() {
+        if (context == null || destTexIndex == destination) {
+            return;
+        }
+        Gfx.deleteTexture(destTex);
+        Destinations.Dest d = Destinations.ALL[destination];
+        destTex = d.texture != null ? Gfx.loadTexture(context, "planetes/" + d.texture + ".jpg") : 0;
+        Gfx.deleteTexture(cloudTex);
+        cloudTex = "terre".equals(d.texture) ? Gfx.loadTexture(context, "planetes/terre_nuages.jpg") : 0;
+        Gfx.deleteTexture(gcSky);
+        gcSky = d.kind == Destinations.BLACK_HOLE ? Gfx.loadTexture(context, "ciel/centre_galactique.jpg") : 0;
+        if ((d.rings || d.kind == Destinations.BLACK_HOLE) && ringTex == 0) {
+            ringTex = Gfx.loadTexture(context, "planetes/saturne_anneaux.png");
+        }
+        destTexIndex = destination;
+    }
+
+    private void drawVisit(int eye, float[] view, float[] proj) {
+        GLES20.glClearColor(0.003f, 0.004f, 0.012f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        System.arraycopy(view, 0, rotView, 0, 16);
+        rotView[12] = rotView[13] = rotView[14] = 0;
+        ensureDestTexture();
+        Destinations.Dest d = Destinations.ALL[destination];
+        android.opengl.Matrix.multiplyMM(skyView, 0, rotView, 0, grab, 0);
+        if (d.kind == Destinations.BLACK_HOLE && gcSky != 0
+                && (state != TRAVEL || travelTime / travelTotal < 0.3f)) {
+            // Au centre de la galaxie, le ciel n'a plus rien à voir avec le nôtre
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+            gfx.drawSkyTexture(skyView, proj, gcSky, 0.75f);
+        } else {
+            drawCelestial(skyView, proj);
+        }
+        float now = SystemClock.uptimeMillis() / 1000f;
+        float grow = 1f;
+        if (state == TRAVEL) {
+            float p = 1 - travelTime / travelTotal;
+            grow = p < 0.7f ? 0.01f : 0.01f + 0.99f * (float) Math.pow((p - 0.7f) / 0.3f, 2);
+            // Traînées d'étoiles (hyperespace)
+            streakBuf.position(0);
+            float speed = p < 0.2f ? p / 0.2f : p > 0.75f ? Math.max(0.05f, (1 - p) / 0.25f) : 1f;
+            for (int i = 0; i < 160; i++) {
+                float x = streaks[i * 4], y = streaks[i * 4 + 1], z = streaks[i * 4 + 2];
+                float len = 0.5f + streaks[i * 4 + 3] * speed * 9f;
+                streakBuf.put(x).put(y).put(z).put(x).put(y).put(z - len);
+            }
+            gfx.drawLines(rotView, proj, streakBuf, 0, 320, 0.6f, 0.75f, 1f, 0.35f + 0.5f * speed);
+        }
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+        float r = d.radius * grow, z = -14f;
+        float spin = now * 6;
+        gfx.clearBatch();
+        gfx.setPreRotation(grab);
+        if (d.kind == Destinations.PLANET) {
+            gfx.useTexture(destTex, 1);
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin, 12, d.color, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+            if (cloudTex != 0) {
+                // Terre : couche de nuages (un peu plus rapide que le sol) et halo bleu de l'atmosphère
+                gfx.useTexture(cloudTex, 5);
+                gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r * 1.012f, r * 1.012f, r * 1.012f, spin * 1.15f, 12,
+                        WHITE3, null, new float[]{0, 0, 0}, 0.95f, 0);
+            }
+            if (d.rings && ringTex != 0) {
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r, r, r, 20, 20,
+                        WHITE3, null, new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
+            }
+        } else if (d.kind == Destinations.STAR) {
+            gfx.useTexture(destTex, 4);
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin * 0.5f, 0,
+                    new float[]{d.color[0] * 1.25f, d.color[1] * 1.25f, d.color[2] * 1.25f}, null,
+                    new float[]{d.color[0] * 0.15f, d.color[1] * 0.15f, d.color[2] * 0.15f}, 1f, 0);
+            gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.7f, r * 1.5f);
+            gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.35f, r * 2.8f);
+        } else if (blackHoleEnhanced) {
+            // Trou noir calculé (une fois par image, pour les deux yeux) : ombre ≈ 2,6 rayons de Schwarzschild
+            if (eye == 0) {
+                blackHole.render(r * 0.2f, -z, 8, now, gcSky != 0 ? gcSky : gfx.milkyWay, grab);
+            }
+            blackHole.draw(rotView, proj, 0, 0, z);
+        } else {
+            // Trou noir : sphère noire (elle cache l'arrière du disque), anneau de lumière et disque
+            // d'accrétion strié et transparent, assez proche de l'horizon pour passer devant la sphère
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, 0, 0, new float[]{0, 0, 0}, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+            // Disque d'abord en profondeur seule : sa moitié avant masque l'anneau de lumière et le bas
+            // de la sphère ; puis l'anneau, puis le disque en couleur (même profondeur : LEQUAL)
+            float dr = r * 1.05f, tilt = 12;
+            GLES20.glColorMask(false, false, false, false);
+            gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, dr, dr, dr, 0, tilt, WHITE3, null, WHITE3, 1f, 0);
+            GLES20.glColorMask(true, true, true, true);
+            gfx.drawMesh(rotView, proj, gfx.thinRing, 0, 0, z, r * 1.08f, r * 1.08f, r * 1.08f, 0, 90,
+                    new float[]{1f, 0.8f, 0.5f}, null, new float[]{0.9f, 0.6f, 0.3f}, 0.6f, 0);
+            if (ringTex != 0) {
+                GLES20.glDepthFunc(GLES20.GL_LEQUAL);
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, dr, dr, dr, 0, tilt,
+                        new float[]{1.6f, 0.75f, 0.25f}, null, new float[]{0.35f, 0.12f, 0.02f}, 1f, 0);
+                GLES20.glDepthFunc(GLES20.GL_LESS);
+            }
+            gfx.glow(0, 0, z, 1f, 0.6f, 0.3f, 0.35f, r * 3.2f);
+        }
+        gfx.setPreRotation(null);
+        if (cloudTex != 0 && d.kind == Destinations.PLANET) {
+            // Halo bleu de l'atmosphère : anneau dégradé face au joueur, caché par la planète au centre
+            float hs = r * 0.97f / 1.24f;
+            gfx.useTexture(cloudTex, 6);   // (texture inutilisée par ce mode)
+            gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, hs, hs, hs, 0, 90,
+                    new float[]{0.45f, 0.7f, 1f}, null, new float[]{0, 0, 0}, 0.8f, 0);
+        }
+        gfx.drawBatch(rotView, proj);
+
+        float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
+        if (usingController) {
+            shapes.drawLine(view, proj, aimO, end, AIM);
+        }
+        shapes.drawPoint(view, proj, end, 10f, DOT);
+        drawPanels(eye, view, proj);
+    }
+
+    private void updatePanels() {
+        UiPanel hitP = null;
+        int hitB = UiPanel.NONE;
+        float[] h = new float[3];
+        for (int i = worldPanels.size() - 1; i >= 0; i--) {
+            UiPanel p = worldPanels.get(i);
+            // Panneau tourné : le rayon est ramené dans son repère
+            float[] o = aimO, d = aimD;
+            if (p.yawDeg != 0) {
+                o = rotY(aimO, -p.yawDeg);
+                d = rotY(aimD, -p.yawDeg);
+            }
+            Integer b = p.hit(o, d, h);
+            if (b != null && hitP == null) {
+                hitP = p;
+                hitB = b;
+            }
+        }
+        pointerPanel = hitP;
+        pointerButton = hitB;
+    }
+
+    private static float[] rotY(float[] v, float deg) {
+        double a = Math.toRadians(deg);
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        return new float[]{c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]};
+    }
+
+    private void drawPanels(int eye, float[] view, float[] proj) {
+        for (UiPanel p : worldPanels) {
+            if (p.yawDeg != 0) {
+                Matrix.setRotateM(panelView, 0, p.yawDeg, 0, 1, 0);
+                Matrix.multiplyMM(panelView, 0, view, 0, panelView, 0);
+                p.draw(panelView, proj);
+            } else {
+                p.draw(view, proj);
+            }
+        }
+        Matrix.setIdentityM(eyeView, 0);
+        Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+        for (UiPanel p : headPanels) {
+            p.draw(eyeView, proj);
+        }
+    }
+
+    private void drawCelestial(float[] rotView, float[] proj) {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        gfx.drawMilkyWay(rotView, proj, 1.5f);
+        gfx.drawStars(rotView, proj);
+        if (constellationMode == 1) {
+            gfx.drawConstellations(rotView, proj, constellationLight, -1);
+        } else if (constellationMode == 2 && visibleConstellation >= 0) {
+            gfx.drawConstellations(rotView, proj, constellationLight, visibleConstellation);
+        }
+    }
+}

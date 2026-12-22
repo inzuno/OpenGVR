@@ -467,6 +467,13 @@ public class Gfx {
         milkyWay = loadTexture(c, "ciel/voie_lactee.jpg");
     }
 
+    /** Ciel complet (carte en coordonnées galactiques, comme la Voie lactée) à l'infini. */
+    public void drawSkyTexture(float[] rotationOnlyView, float[] proj, int texture, float brightness) {
+        useTexture(texture, 3);
+        drawMesh(rotationOnlyView, proj, planet, 0, 0, 0, 95, 95, 95, 0, 0,
+                new float[]{brightness, brightness, brightness}, null, new float[]{0, 0, 0}, 1f, 0);
+    }
+
     /** Voie lactée en fond (sphère vue de l'intérieur, à l'infini). */
     public void drawMilkyWay(float[] rotationOnlyView, float[] proj, float brightness) {
         if (milkyWay == 0) {

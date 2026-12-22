@@ -2,3 +2,10 @@ Carte des étoiles (5 044 étoiles jusqu'à la magnitude 6) et des constellation
 d'Olaf Frohn (https://github.com/ofrohn/d3-celestial), licence BSD 3 clauses, d'après le
 catalogue Hipparcos (ESA). Converties par tools/make_sky.py.
 Voie lactée : Solar System Scope, licence CC BY 4.0 (voir planetes/CREDITS.txt).
+
+Ciel du centre galactique (centre_galactique.jpg) : reconstitution générée par
+tools/make_galactic_center.py (personne n'a jamais vu ce ciel) : lueur du bulbe, disque vu par la
+tranche, nuages de poussière et étoiles de l'amas nucléaire.
+
+Trou noir « amélioré » (BlackHole.java) : lancer de rayons inspiré de blackhole-simulation
+(https://github.com/steeltroops-ai/blackhole-simulation, licence MIT, © 2026 Mayank).

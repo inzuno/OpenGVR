@@ -227,6 +227,9 @@ public class Game implements VrScene {
     private final Listener listener;
     private final Random rnd = new Random();
     private final Gfx gfx = new Gfx();
+    private final BlackHole blackHole = new BlackHole();
+    /** Trou noir : true = lancer de rayons (lumière courbée), false = version simple. */
+    public volatile boolean blackHoleEnhanced = true;
     private final Shapes shapes = new Shapes();
 
     // Panneaux : fixés à la tête (bandeau) ou dans l'espace (menus)
@@ -314,6 +317,8 @@ public class Game implements VrScene {
             "uranus", "neptune"};
     private android.content.Context context;
     private int planetTex, ringTex, texLevel = -1;
+    /** Ciel vu du centre galactique (chargé seulement pour cette destination). */
+    private int gcSky;
 
     /** Contexte pour lire les textures des planètes (avant l'initialisation GL). */
     public void setContext(android.content.Context c) {
@@ -533,11 +538,12 @@ public class Game implements VrScene {
     @Override
     public void onGlInit() {
         gfx.init();
+        blackHole.init();
         shapes.init();
         if (passthrough != null) {
             passthrough.init(arSettings);
         }
-        planetTex = ringTex = 0;   // nouveau contexte GL : textures à recharger
+        planetTex = ringTex = gcSky = 0;   // nouveau contexte GL : textures à recharger
         texLevel = -1;
         destTex = 0;
         destTexIndex = -1;
@@ -2206,6 +2212,8 @@ public class Game implements VrScene {
         Gfx.deleteTexture(destTex);
         Destinations.Dest d = Destinations.ALL[destination];
         destTex = d.texture != null ? Gfx.loadTexture(context, "planetes/" + d.texture + ".jpg") : 0;
+        Gfx.deleteTexture(gcSky);
+        gcSky = d.kind == Destinations.BLACK_HOLE ? Gfx.loadTexture(context, "ciel/centre_galactique.jpg") : 0;
         if ((d.rings || d.kind == Destinations.BLACK_HOLE) && ringTex == 0) {
             ringTex = Gfx.loadTexture(context, "planetes/saturne_anneaux.png");
         }
@@ -2218,9 +2226,16 @@ public class Game implements VrScene {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         System.arraycopy(view, 0, rotView, 0, 16);
         rotView[12] = rotView[13] = rotView[14] = 0;
-        drawCelestial(proj);
         ensureDestTexture();
         Destinations.Dest d = Destinations.ALL[destination];
+        if (d.kind == Destinations.BLACK_HOLE && gcSky != 0
+                && (state != TRAVEL || travelTime / travelTotal < 0.3f)) {
+            // Au centre de la galaxie, le ciel n'a plus rien à voir avec le nôtre
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+            gfx.drawSkyTexture(rotView, proj, gcSky, 0.75f);
+        } else {
+            drawCelestial(proj);
+        }
         float now = SystemClock.uptimeMillis() / 1000f;
         float grow = 1f;
         if (state == TRAVEL) {
@@ -2257,6 +2272,12 @@ public class Game implements VrScene {
                     new float[]{d.color[0] * 0.15f, d.color[1] * 0.15f, d.color[2] * 0.15f}, 1f, 0);
             gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.7f, r * 1.5f);
             gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.35f, r * 2.8f);
+        } else if (blackHoleEnhanced) {
+            // Trou noir calculé (une fois par image, pour les deux yeux) : ombre ≈ 2,6 rayons de Schwarzschild
+            if (eye == 0) {
+                blackHole.render(r * 0.75f / 2.6f, -z, 9, now, gcSky != 0 ? gcSky : gfx.milkyWay);
+            }
+            blackHole.draw(rotView, proj, 0, 0, z);
         } else {
             // Trou noir : sphère noire (elle cache l'arrière du disque), anneau de lumière et disque
             // d'accrétion strié et transparent, assez proche de l'horizon pour passer devant la sphère

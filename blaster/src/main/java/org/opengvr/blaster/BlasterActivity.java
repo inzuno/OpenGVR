@@ -47,9 +47,9 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private final MessagePanel menu = new MessagePanel();
     // Réglages : volumes, difficulté, bord rouge, constellations
     private static final int O_GUIDE = 0, O_EFFECTS = 1, O_ANNOUNCE = 2, O_DIFF = 3, O_EDGE = 4, O_CONST = 5,
-            O_CONST_LIGHT = 6;
+            O_CONST_LIGHT = 6, O_BLACK_HOLE = 7;
     private final OptionsPanel options = new OptionsPanel(this, "Voix de guidage", "Effets (tirs, explosions)",
-            "Annonces", "Difficulté", "Bord rouge (alerte)", "Constellations", "Luminosité des lignes");
+            "Annonces", "Difficulté", "Bord rouge (alerte)", "Constellations", "Luminosité des lignes", "Trou noir");
     private final DestPanel dests = new DestPanel();
     private final MessagePanel info = new MessagePanel();
     private final LabelPanel label = new LabelPanel();
@@ -327,6 +327,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         options.setValue(O_EDGE, edge + " %", edge / 100f);
         options.setValue(O_CONST, CONST_NAMES[cm], -1);
         options.setValue(O_CONST_LIGHT, cl + " %", cl / 100f);
+        game.blackHoleEnhanced = pref("blaster_black_hole", 1) == 1;
+        options.setValue(O_BLACK_HOLE, game.blackHoleEnhanced ? "Amélioré" : "Simple", -1);
     }
 
     private void openOptions() {
@@ -355,6 +357,9 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                 break;
             case O_CONST:
                 prefs.edit().putInt("blaster_constellations", (pref("blaster_constellations", 0) + dir + 3) % 3).apply();
+                break;
+            case O_BLACK_HOLE:
+                prefs.edit().putInt("blaster_black_hole", 1 - pref("blaster_black_hole", 1)).apply();
                 break;
             default:
                 step("blaster_const_light", 60, dir, 10, 10, 100);

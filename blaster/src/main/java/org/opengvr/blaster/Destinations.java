@@ -168,7 +168,7 @@ public final class Destinations {
                     "Supergéante bleue, le pied d'Orion.",
                     "Environ 100 000 fois plus lumineuse que le Soleil.",
                     "Une des étoiles les plus lumineuses de notre région de la galaxie."),
-            new Dest("Centre de la Voie lactée", BLACK_HOLE, null, 3f, c(0xFFB060), false, 14f,
+            new Dest("Centre de la Voie lactée", BLACK_HOLE, null, 4.2f, c(0xFFB060), false, 14f,
                     "à 26 000 années-lumière",
                     "Sagittarius A*, un trou noir supermassif :",
                     "4 millions de fois la masse du Soleil.",

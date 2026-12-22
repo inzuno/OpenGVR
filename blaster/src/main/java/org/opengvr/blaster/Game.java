@@ -70,7 +70,7 @@ public class Game implements VrScene {
     public void travelTo(int index) {
         destination = Math.max(0, Math.min(index, Destinations.ALL.length - 1));
         Destinations.Dest d = Destinations.ALL[destination];
-        travelTotal = travelTime = d.travel;
+        travelTotal = travelTime = d.travel * 0.5f;
         for (int i = 0; i < 160; i++) {
             resetStreak(i, true);
         }
@@ -2258,17 +2258,25 @@ public class Game implements VrScene {
             gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.7f, r * 1.5f);
             gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.35f, r * 2.8f);
         } else {
-            // Trou noir : sphère noire d'abord (elle cache l'arrière du disque), puis disque
-            // d'accrétion strié et transparent, anneau de lumière et halo
+            // Trou noir : sphère noire (elle cache l'arrière du disque), anneau de lumière et disque
+            // d'accrétion strié et transparent, assez proche de l'horizon pour passer devant la sphère
             gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, 0, 0, new float[]{0, 0, 0}, null,
                     new float[]{0, 0, 0}, 1f, 0);
-            if (ringTex != 0) {
-                gfx.useTexture(ringTex, 2);
-                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r * 1.5f, r * 1.5f, r * 1.5f, spin * 6, 14,
-                        new float[]{1.6f, 0.75f, 0.25f}, null, new float[]{0.35f, 0.12f, 0.02f}, 1f, 0);
-            }
+            // Disque d'abord en profondeur seule : sa moitié avant masque l'anneau de lumière et le bas
+            // de la sphère ; puis l'anneau, puis le disque en couleur (même profondeur : LEQUAL)
+            float dr = r * 1.05f, tilt = 12;
+            GLES20.glColorMask(false, false, false, false);
+            gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, dr, dr, dr, 0, tilt, WHITE3, null, WHITE3, 1f, 0);
+            GLES20.glColorMask(true, true, true, true);
             gfx.drawMesh(rotView, proj, gfx.thinRing, 0, 0, z, r * 1.08f, r * 1.08f, r * 1.08f, 0, 90,
                     new float[]{1f, 0.8f, 0.5f}, null, new float[]{0.9f, 0.6f, 0.3f}, 0.6f, 0);
+            if (ringTex != 0) {
+                GLES20.glDepthFunc(GLES20.GL_LEQUAL);
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, dr, dr, dr, 0, tilt,
+                        new float[]{1.6f, 0.75f, 0.25f}, null, new float[]{0.35f, 0.12f, 0.02f}, 1f, 0);
+                GLES20.glDepthFunc(GLES20.GL_LESS);
+            }
             gfx.glow(0, 0, z, 1f, 0.6f, 0.3f, 0.35f, r * 3.2f);
         }
         gfx.drawBatch(rotView, proj);

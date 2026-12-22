@@ -2085,6 +2085,9 @@ public class Game implements VrScene {
         ensurePlanetTexture();
         float px = 18, py = 14, pz = -60, r = 16;
         float fade = level == 1 ? 0.35f : 1f;
+        // Profondeur active pour la planète : sinon ses faces arrière passent devant (facettes)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
         gfx.useTexture(planetTex, 1);
         gfx.drawMesh(rotView, proj, gfx.planet, px, py, pz, r, r, r, planetSpin, 12, p.color, p.color2,
                 new float[]{0, 0, 0}, fade, p.bands);
@@ -2098,6 +2101,7 @@ public class Game implements VrScene {
                         new float[]{0.85f, 0.75f, 0.55f}, null, new float[]{0.15f, 0.12f, 0.08f}, 0.7f, 0);
             }
         }
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         gfx.clearBatch();
         float sunSize = level == 0 ? 22f : 9f / (1 + level * 0.25f);
         float sx = SUN[0] * 85, sy = SUN[1] * 85, sz = SUN[2] * 85;

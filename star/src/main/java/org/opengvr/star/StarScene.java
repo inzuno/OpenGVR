@@ -425,10 +425,18 @@ public class StarScene implements VrScene {
      * @return le nouveau réglage fin du nord (degrés)
      */
     public float calibrateOnPole() {
-        float[] pole = mul(skyToWorld, new float[]{0, latitude >= 0 ? 1 : -1, 0});
+        return calibrateOn(mul(skyToWorld, new float[]{0, latitude >= 0 ? 1 : -1, 0}));
+    }
+
+    /** Calibration approximative : le joueur vise le nord (repère au sol, boussole d'un autre appareil...). */
+    public float calibrateOnNorth() {
+        return calibrateOn(mul(compass, new float[]{0, 0, -1}));
+    }
+
+    private float calibrateOn(float[] target) {
         float aimAz = (float) Math.toDegrees(Math.atan2(aimD[0], -aimD[2]));
-        float poleAz = (float) Math.toDegrees(Math.atan2(pole[0], -pole[2]));
-        manualYaw = wrap(manualYaw - wrap(aimAz - poleAz));
+        float targetAz = (float) Math.toDegrees(Math.atan2(target[0], -target[2]));
+        manualYaw = wrap(manualYaw - wrap(aimAz - targetAz));
         lastEphMs = 0;
         return manualYaw;
     }

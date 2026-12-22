@@ -80,6 +80,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     private boolean infoObserve;
     /** Calibration en cours : la prochaine gâchette indique où est le pôle céleste réel. */
     private boolean calibrating;
+    /** Calibration sur le nord approximatif (sinon sur le pôle céleste). */
+    private boolean calibrateNorth;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -331,8 +333,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                         "Vue : " + StarScene.VIEW_NAMES[scene.viewMode] + ".",
                         "Gâchette : fiche de l'astre visé · glisser vers le haut : changer de vue,",
                         "à gauche / à droite : régler le nord (si les étoiles ne tombent pas juste)."},
-                "▶ Reprendre", "👁 Changer de vue", "🧭 Calibrer sur l'étoile Polaire", "⚙ Réglages",
-                "⌂ Menu principal");
+                "▶ Reprendre", "👁 Changer de vue", "🧭 Calibrer sur l'étoile Polaire",
+                "🧭 Calibrer en visant le nord (approximatif)", "⚙ Réglages", "⌂ Menu principal");
     }
 
     private void startObserve() {
@@ -341,10 +343,17 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         showHint("Glissez vers le haut pour changer de vue · Retour : menu");
     }
 
-    private void startCalibration() {
+    private void startCalibration(boolean north) {
         hideMenus();
         calibrating = true;
+        calibrateNorth = north;
         ui.removeCallbacks(hideHint);
+        if (north) {
+            // Sans étoile visible : on vise le nord à l'horizon (repère connu, boussole d'un autre appareil...)
+            hint.setText("Visez le nord, à l'horizon, puis gâchette · Retour : annuler");
+            hint.setVisible(true);
+            return;
+        }
         hint.setText(scene.latitude >= 0
                 ? "Visez l'étoile Polaire réelle (vue AR) puis gâchette · Retour : annuler"
                 : "Visez le pôle Sud céleste réel puis gâchette · Retour : annuler");
@@ -359,7 +368,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     private void finishCalibration() {
         calibrating = false;
         scene.post(() -> {
-            float yaw = scene.calibrateOnPole();
+            float yaw = calibrateNorth ? scene.calibrateOnNorth() : scene.calibrateOnPole();
             ui.post(() -> {
                 prefs.edit().putInt("star_north", Math.round(yaw)).apply();
                 applyOptions();
@@ -525,8 +534,10 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 hideMenus();
                 cycleView();
             } else if (b == 2) {
-                startCalibration();
+                startCalibration(false);
             } else if (b == 3) {
+                startCalibration(true);
+            } else if (b == 4) {
                 openOptions();
             } else {
                 scene.post(scene::toHome);

@@ -67,14 +67,29 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
     }
 
     /** Rotation de l'image : correction constante + réglage manuel en quarts de tour. */
+    /** Rotation de l'écran imposée (StarAR : téléphone tenu dans tous les sens), -1 = paysage du casque. */
+    private volatile int displayTurns = -1;
+
+    /**
+     * Téléphone hors casque, écran qui tourne : rotation de l'écran (Surface.ROTATION_*). L'image
+     * de la caméra est redressée pour le portrait ; chaque quart de tour de l'écran en ajoute un.
+     */
+    public void setDisplayRotation(int rotation) {
+        displayTurns = rotation & 3;
+        geometryDirty = true;
+    }
+
     private void applyGeometry() {
         // La caméra livre une image redressée pour un téléphone tenu en portrait. OpenGVR est
         // toujours en paysage (imposé), donc la correction est une constante : BASE_TURNS ;
         // l'option « Image à l'envers » retourne l'image par setCrop().
         // Aucune lecture de l'orientation du téléphone.
-        int turns = (BASE_TURNS + extraTurns) & 3;
+        int base = displayTurns >= 0 ? displayTurns : BASE_TURNS;
+        int turns = (base + extraTurns) & 3;
         quad.setQuarterTurns(turns);
-        quad.setGeometry(width, width / camera.aspect, DISTANCE, 0f, false);
+        boolean portrait = displayTurns >= 0 && displayTurns % 2 == 0;
+        float w = width, h = width / camera.aspect;
+        quad.setGeometry(portrait ? h : w, portrait ? w : h, DISTANCE, 0f, false);
     }
 
     /** Fait tourner l'image d'un quart de tour (réglage manuel, n'importe quel thread). */

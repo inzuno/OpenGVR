@@ -131,6 +131,100 @@ public class StarScene implements VrScene {
     private float sunAlt;
     private static final java.nio.FloatBuffer horizon = makeHorizon();
 
+    /** Voyage : direction du Soleil dans le ciel de la destination (à droite, un peu en hauteur). */
+    private static final float[] SUN_SKY = norm3(0.78f, 0.22f, 0.12f);
+    /** Voyage, depuis une lune : direction de sa planète (à gauche, en hauteur). */
+    private static final float[] PARENT_SKY = norm3(-0.62f, 0.38f, -0.35f);
+
+    private static float[] norm3(float x, float y, float z) {
+        float l = (float) Math.sqrt(x * x + y * y + z * z);
+        return new float[]{x / l, y / l, z / l};
+    }
+
+    /** Distance au Soleil (UA) de chaque astre du système solaire, par nom de texture. */
+    private static double sunDistanceAu(String tex) {
+        switch (tex == null ? "" : tex) {
+            case "mercure": return 0.387;
+            case "venus": return 0.723;
+            case "terre": case "lune": return 1.0;
+            case "mars": return 1.524;
+            case "jupiter": case "io": case "europe": case "ganymede": case "callisto": return 5.20;
+            case "saturne": case "titan": case "encelade": return 9.58;
+            case "uranus": return 19.2;
+            case "neptune": case "triton": return 30.1;
+            case "pluton": case "charon": return 39.5;
+            default: return -1;
+        }
+    }
+
+    /** Planète mère d'une lune : {texture, rayon (km), distance (km), anneaux (1/0)}, ou null. */
+    private static Object[] parentOf(String tex) {
+        switch (tex == null ? "" : tex) {
+            case "lune": return new Object[]{"terre", 6371.0, 384400.0, 0};
+            case "io": return new Object[]{"jupiter", 69911.0, 421700.0, 0};
+            case "europe": return new Object[]{"jupiter", 69911.0, 671000.0, 0};
+            case "ganymede": return new Object[]{"jupiter", 69911.0, 1070400.0, 0};
+            case "callisto": return new Object[]{"jupiter", 69911.0, 1882700.0, 0};
+            case "titan": return new Object[]{"saturne", 58232.0, 1221900.0, 1};
+            case "encelade": return new Object[]{"saturne", 58232.0, 238000.0, 1};
+            case "triton": return new Object[]{"neptune", 24622.0, 354800.0, 0};
+            case "charon": return new Object[]{"pluton", 1188.0, 19600.0, 0};
+            default: return null;
+        }
+    }
+
+    private int parentTex;
+    private String parentTexName;
+
+    /**
+     * Ciel de la destination, à l'échelle : le Soleil (taille apparente réelle vue de l'astre) et,
+     * depuis une lune, sa planète, éclairée par ce même Soleil.
+     */
+    private void drawVisitSky(Destinations.Dest d, float[] sunW, float[] proj, float grow) {
+        double au = sunDistanceAu(d.texture);
+        if (au < 0 || grow < 0.5f) {
+            return;
+        }
+        float dist = 85;
+        double sunAng = Math.asin(696000.0 / (au * 1.496e8));
+        float sr = (float) Math.max(0.12, dist * Math.tan(sunAng));
+        float sx = sunW[0] * dist, sy = sunW[1] * dist, sz = sunW[2] * dist;
+        gfx.setPreRotation(null);
+        if (bodyTex[Ephemeris.SUN] != 0) {
+            gfx.useTexture(bodyTex[Ephemeris.SUN], 4);
+            gfx.drawMesh(rotView, proj, gfx.planet, sx, sy, sz, sr, sr, sr, 0, 0, new float[]{1.4f, 1.3f, 1.1f}, null,
+                    new float[]{0.3f, 0.25f, 0.1f}, 1f, 0);
+        }
+        gfx.glow(sx, sy, sz, 1f, 0.85f, 0.55f, 1f, Math.max(sr * 3.5f, 1.6f));
+        Object[] parent = parentOf(d.texture);
+        if (parent != null && context != null) {
+            String tex = (String) parent[0];
+            if (!tex.equals(parentTexName)) {
+                Gfx.deleteTexture(parentTex);
+                parentTex = Gfx.loadTexture(context, "planetes/mini/" + tex + ".jpg");
+                parentTexName = tex;
+            }
+            double ang = Math.asin(Math.min(0.95, (Double) parent[1] / (Double) parent[2]));
+            float pd = 80, pr = (float) (pd * Math.tan(ang));
+            float[] pw = mul(grab, PARENT_SKY);
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+            gfx.setPreRotation(grab);
+            gfx.useTexture(parentTex, 1);
+            gfx.drawMesh(rotView, proj, gfx.planet, pw[0] * pd, pw[1] * pd, pw[2] * pd, pr, pr, pr, 0, 8, WHITE3, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+            if ((Integer) parent[3] == 1 && ringTex != 0) {
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, pw[0] * pd, pw[1] * pd, pw[2] * pd, pr, pr, pr, 20, 20,
+                        WHITE3, null, new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
+            }
+            gfx.setPreRotation(null);
+        }
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        gfx.drawBatch(rotView, proj);
+        gfx.clearBatch();
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+    }
+
     private static java.nio.FloatBuffer makeHorizon() {
         float[] v = new float[128 * 6];
         for (int i = 0; i < 128; i++) {
@@ -302,6 +396,8 @@ public class StarScene implements VrScene {
             passthrough.init(arSettings);
         }
         ringTex = gcSky = cloudTex = destTex = 0;
+        parentTex = 0;
+        parentTexName = null;
         destTexIndex = -1;
         for (int i = 0; i < Ephemeris.COUNT; i++) {
             bodyTex[i] = context != null
@@ -792,7 +888,8 @@ public class StarScene implements VrScene {
         cloudTex = "terre".equals(d.texture) ? Gfx.loadTexture(context, "planetes/terre_nuages.jpg") : 0;
         Gfx.deleteTexture(gcSky);
         gcSky = d.kind == Destinations.BLACK_HOLE ? Gfx.loadTexture(context, "ciel/centre_galactique.jpg") : 0;
-        if ((d.rings || d.kind == Destinations.BLACK_HOLE) && ringTex == 0) {
+        if ((d.rings || d.kind == Destinations.BLACK_HOLE || "titan".equals(d.texture) || "encelade".equals(d.texture))
+                && ringTex == 0) {
             ringTex = Gfx.loadTexture(context, "planetes/saturne_anneaux.png");
         }
         destTexIndex = destination;
@@ -833,7 +930,12 @@ public class StarScene implements VrScene {
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
         float r = d.radius * grow, z = -14f;
         float spin = now * 6;
+        // Lumière : vient du Soleil, qui tourne avec le ciel quand on fait tourner la scène
+        float[] sunW = mul(grab, SUN_SKY);
+        gfx.setLight(sunW[0], sunW[1], sunW[2]);
         gfx.clearBatch();
+        drawVisitSky(d, sunW, proj, grow);
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
         gfx.setPreRotation(grab);
         if (d.kind == Destinations.PLANET) {
             gfx.useTexture(destTex, 1);

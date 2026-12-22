@@ -28,7 +28,7 @@
         <service android:name="org.opengvr.core.VrListener" tools:node="remove" />
         <activity
             android:name=".StarArActivity"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|uiMode"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:exported="true">

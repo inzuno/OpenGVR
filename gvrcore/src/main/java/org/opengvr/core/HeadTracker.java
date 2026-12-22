@@ -141,6 +141,9 @@ public class HeadTracker implements SensorEventListener {
         } else if (displayRotation == Surface.ROTATION_0) {
             cx = new float[]{1, 0, 0};
             cy = new float[]{0, 1, 0};
+        } else if (displayRotation == Surface.ROTATION_180) {
+            cx = new float[]{-1, 0, 0};
+            cy = new float[]{0, -1, 0};
         } else {
             cx = new float[]{0, -1, 0};
             cy = new float[]{1, 0, 0};

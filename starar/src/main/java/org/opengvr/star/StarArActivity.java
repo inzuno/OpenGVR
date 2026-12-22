@@ -102,26 +102,36 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         applyOptions();
         buildUi();
         scene.post(scene::startObserve);
+        if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
+            int d = getIntent().getIntExtra("visit", 0);
+            ui.postDelayed(() -> travel(d), 1500);
+        }
     }
 
     // --- Interface ---
 
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    /** Bouton en parallélogramme « /____/ » (voir SlantDrawable). */
     private Button button(String text, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(150, 15, 25, 50));
-        bg.setCornerRadius(40);
-        bg.setStroke(2, Color.argb(160, 120, 170, 255));
-        b.setBackground(bg);
-        b.setPadding(30, 10, 30, 10);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setBackground(new SlantDrawable(Color.argb(160, 14, 24, 52), Color.rgb(120, 175, 255), dp(1.6f)));
+        int h = dp(40);
+        int pad = Math.round(SlantDrawable.slant(h)) + dp(6);
+        b.setPadding(pad, 0, pad, 0);
+        b.setMinHeight(h);
+        b.setMinimumHeight(h);
+        b.setStateListAnimator(null);
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(10, 10, 10, 10);
+                LinearLayout.LayoutParams.WRAP_CONTENT, h);
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4));
         b.setLayoutParams(lp);
         return b;
     }
@@ -135,24 +145,25 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         return t;
     }
 
+    private FrameLayout root;
+    private View toolbar;
+    /** Fiche (moitié droite en paysage, moitié basse en portrait). */
+    private LinearLayout sheet;
+    private TextView sheetTitle, sheetText;
+    private LinearLayout sheetButtons;
+    /** Décalage de l'image (repère écran -1..1) : l'astre visité se place dans la moitié libre. */
+    private volatile float shiftX, shiftY, shiftTargetX, shiftTargetY;
+
+    private boolean portrait() {
+        return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+    }
+
     private void buildUi() {
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         glView = new GLSurfaceView(this);
         glView.setEGLContextClientVersion(2);
         glView.setRenderer(renderer);
         root.addView(glView);
-
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_HORIZONTAL);
-        viewButton = button("", v -> cycleView());
-        bar.addView(viewButton);
-        bar.addView(button("🎤 Rechercher", v -> startVoiceSearch()));
-        bar.addView(button("🌟 Visite guidée", v -> showTour()));
-        bar.addView(button("🚀 Voyage", v -> showDestinations()));
-        bar.addView(button("⚙", v -> showOptions()));
-        root.addView(bar, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
         TextView cross = text(30);
         cross.setText("＋");
@@ -163,13 +174,129 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         label = text(20);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        lp.bottomMargin = 90;
+        lp.bottomMargin = dp(34);
         root.addView(label, lp);
         hint = text(15);
-        root.addView(hint, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        hp.bottomMargin = dp(8);
+        root.addView(hint, hp);
+
+        // Fiche descriptive
+        sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(18), dp(14), dp(18), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(225, 10, 16, 36));
+        bg.setStroke(dp(1), Color.argb(200, 120, 175, 255));
+        bg.setCornerRadius(dp(14));
+        sheet.setBackground(bg);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        sheetTitle = new TextView(this);
+        sheetTitle.setTextColor(Color.rgb(150, 195, 255));
+        sheetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        sheetTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        head.addView(sheetTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Button close = button("✕", v -> hideSheet());
+        head.addView(close);
+        sheet.addView(head);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        sheetText = new TextView(this);
+        sheetText.setTextColor(Color.rgb(225, 230, 240));
+        sheetText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        sheetText.setLineSpacing(0, 1.15f);
+        inner.addView(sheetText);
+        sheetButtons = new LinearLayout(this);
+        sheetButtons.setOrientation(LinearLayout.VERTICAL);
+        sheetButtons.setPadding(0, dp(10), 0, 0);
+        inner.addView(sheetButtons);
+        sv.addView(inner);
+        sheet.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        sheet.setVisibility(View.GONE);
+        root.addView(sheet);
+
         setContentView(root);
+        layoutForOrientation();
+    }
+
+    /** Barre d'outils : colonne à gauche en paysage, rangée en haut en portrait ; fiche sur une moitié. */
+    private void layoutForOrientation() {
+        boolean port = portrait();
+        if (toolbar != null) {
+            root.removeView(toolbar);
+        }
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(port ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        bar.setGravity(port ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        viewButton = button("", v -> cycleView());
+        bar.addView(viewButton);
+        bar.addView(button("🎤 Rechercher", v -> startVoiceSearch()));
+        bar.addView(button("🌟 Visite guidée", v -> showTour()));
+        bar.addView(button("🚀 Voyage", v -> showDestinations()));
+        bar.addView(button("⚙ Réglages", v -> showOptions()));
+        if (!port) {
+            // En colonne : tous les boutons à la même largeur
+            for (int i = 0; i < bar.getChildCount(); i++) {
+                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) bar.getChildAt(i).getLayoutParams();
+                p.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            }
+        }
+        View tb;
+        FrameLayout.LayoutParams lp;
+        if (port) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.addView(bar);
+            tb = hs;
+            lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+        } else {
+            android.widget.ScrollView vs = new android.widget.ScrollView(this);
+            vs.setVerticalScrollBarEnabled(false);
+            vs.addView(bar);
+            tb = vs;
+            lp = new FrameLayout.LayoutParams(dp(190), FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.START | Gravity.CENTER_VERTICAL);
+        }
+        root.addView(tb, lp);
+        toolbar = tb;
+        // Fiche : moitié droite (paysage) ou moitié basse (portrait)
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        FrameLayout.LayoutParams sp = port
+                ? new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dm.heightPixels / 2, Gravity.BOTTOM)
+                : new FrameLayout.LayoutParams(dm.widthPixels / 2, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END);
+        sp.setMargins(dp(6), dp(6), dp(6), dp(6));
+        sheet.setLayoutParams(sp);
         updateViewButton();
+        updateShift();
+    }
+
+    /** Voyage, fiche ouverte : l'astre glisse au centre de la moitié libre ; fiche fermée : il revient au centre. */
+    private void updateShift() {
+        boolean open = sheet != null && sheet.getVisibility() == View.VISIBLE
+                && (scene.getState() == StarScene.VISIT || scene.getState() == StarScene.TRAVEL);
+        boolean port = portrait();
+        shiftTargetX = open && !port ? -0.5f : 0;
+        shiftTargetY = open && port ? 0.5f : 0;
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        int rot = getWindowManager().getDefaultDisplay().getRotation();
+        tracker.setDisplayRotation(rot);
+        passthrough.setDisplayRotation(rot);
+        layoutForOrientation();
+    }
+
+    private void hideSheet() {
+        sheet.setVisibility(View.GONE);
+        updateShift();
     }
 
     private void updateViewButton() {
@@ -231,9 +358,20 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             if (scene.getState() == StarScene.OBSERVE && scene.viewMode != StarScene.VIEW_VR && passthrough.isAvailable()) {
                 // Réalité augmentée : même champ que la caméra, l'image remplit l'écran
                 double hf = passthrough.horizontalFov();
-                fy = (float) Math.toDegrees(2 * Math.atan(Math.tan(hf / 2) / aspect));
+                fy = aspect < 1 ? (float) Math.toDegrees(hf)
+                        : (float) Math.toDegrees(2 * Math.atan(Math.tan(hf / 2) / aspect));
             }
             Matrix.perspectiveM(proj, 0, fy, aspect, 0.1f, 100f);
+            // Décalage progressif (l'astre visité glisse vers la moitié libre de l'écran)
+            shiftX += (shiftTargetX - shiftX) * 0.15f;
+            shiftY += (shiftTargetY - shiftY) * 0.15f;
+            if (Math.abs(shiftX) > 1e-3f || Math.abs(shiftY) > 1e-3f) {
+                float[] t = new float[16], p2 = new float[16];
+                Matrix.setIdentityM(t, 0);
+                Matrix.translateM(t, 0, shiftX, shiftY, 0);
+                Matrix.multiplyMM(p2, 0, t, 0, proj, 0);
+                System.arraycopy(p2, 0, proj, 0, 16);
+            }
             Matrix.multiplyMM(invVp, 0, proj, 0, view, 0);
             Matrix.invertM(invVp, 0, invVp, 0);
             scene.drawEye(0, view, proj);
@@ -372,7 +510,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     @Override
     protected void onResume() {
         super.onResume();
-        tracker.setDisplayRotation(getWindowManager().getDefaultDisplay().getRotation());
+        int rot = getWindowManager().getDefaultDisplay().getRotation();
+        tracker.setDisplayRotation(rot);
+        passthrough.setDisplayRotation(rot);
         tracker.start();
         Sensor rv = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rv != null) {
@@ -395,6 +535,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     @Override
     public void onBackPressed() {
+        if (sheet.getVisibility() == View.VISIBLE) {
+            hideSheet();
+            return;
+        }
         int s = scene.getState();
         if (s == StarScene.VISIT || s == StarScene.TRAVEL || s == StarScene.VISIT_MENU) {
             scene.post(scene::startObserve);
@@ -520,29 +664,22 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     private void showSheet(String title, String message, List<String> buttons, List<Runnable> actions) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(50, 20, 50, 10);
-        TextView msg = new TextView(this);
-        msg.setText(message);
-        msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        box.addView(msg);
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        sv.addView(box);
-        AlertDialog dlg = new AlertDialog.Builder(this).setTitle(title).setView(sv)
-                .setNegativeButton("Fermer", null).create();
+        sheetTitle.setText(title);
+        sheetText.setText(message);
+        sheetButtons.removeAllViews();
         for (int i = 0; i < buttons.size(); i++) {
             Runnable r = actions.get(i);
-            Button bt = new Button(this);
-            bt.setAllCaps(false);
-            bt.setText(buttons.get(i));
-            bt.setOnClickListener(v -> {
-                dlg.dismiss();
+            Button bt = button(buttons.get(i), v -> {
+                hideSheet();
                 r.run();
             });
-            box.addView(bt);
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) bt.getLayoutParams();
+            p.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            bt.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            sheetButtons.addView(bt);
         }
-        dlg.show();
+        sheet.setVisibility(View.VISIBLE);
+        updateShift();
     }
 
     // --- Visite guidée ---
@@ -690,6 +827,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     @Override
     public void onStateChanged(int state) {
+        ui.post(this::updateShift);
     }
 
     @Override

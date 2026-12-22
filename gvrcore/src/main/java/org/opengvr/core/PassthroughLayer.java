@@ -79,7 +79,16 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         geometryDirty = true;
     }
 
+    /** Correction du champ de la caméra (1 = valeur annoncée par le téléphone), pour caler un ciel simulé dessus. */
+    private volatile float fovScale = 1f;
+
+    public void setFovScale(float k) {
+        fovScale = Math.max(0.5f, Math.min(1.5f, k));
+        geometryDirty = true;
+    }
+
     private void applyGeometry() {
+        width = (float) (2 * DISTANCE * Math.tan(camera.horizontalFov * fovScale / 2));
         // La caméra livre une image redressée pour un téléphone tenu en portrait. OpenGVR est
         // toujours en paysage (imposé), donc la correction est une constante : BASE_TURNS ;
         // l'option « Image à l'envers » retourne l'image par setCrop().
@@ -110,7 +119,7 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
 
     /** Champ horizontal de la caméra (radians), pour caler une vue plein écran dessus. */
     public float horizontalFov() {
-        return (float) camera.horizontalFov;
+        return (float) camera.horizontalFov * fovScale;
     }
 
     /** Largeur / hauteur de l'image de la caméra. */

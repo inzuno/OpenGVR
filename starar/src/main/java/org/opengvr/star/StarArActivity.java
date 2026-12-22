@@ -67,6 +67,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private Button viewButton;
     /** Champ de vision vertical de l'écran (degrés), modifiable en pinçant. */
     private volatile float fovY = 55;
+    /** Zoom au pincement (1 = normal) : agrandit à la fois l'image de la caméra et le ciel simulé. */
+    private volatile float zoom = 1f;
+    /** Alignement du ciel simulé sur l'image réelle : hauteur et inclinaison (degrés). */
+    private volatile float alignPitch, alignRoll;
     private volatile float aspect = 2f;
     private final float[] head = new float[9], view = new float[16], proj = new float[16], invVp = new float[16];
     /** Visite : cap au moment de l'arrivée, pour mettre l'astre devant le téléphone. */
@@ -334,6 +338,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         @Override
         public void onSurfaceCreated(GL10 gl, EGLConfig config) {
             scene.onGlInit();
+            // Les réglages de l'appli priment sur ceux du casque (lus par la caméra à l'initialisation)
+            passthrough.setLens(pref("starar_lens", org.opengvr.core.CameraLenses.MAIN));
+            passthrough.setFovScale(prefs.getFloat("starar_fov", 1f));
         }
 
         @Override
@@ -348,6 +355,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             if (scene.getState() == StarScene.TRAVEL || scene.getState() == StarScene.VISIT) {
                 // Voyage : l'astre est posé devant la direction du téléphone à l'arrivée
                 rotateYaw(head, -visitYaw);
+            }
+            if (alignPitch != 0 || alignRoll != 0) {
+                applyAlignment(head, alignPitch, alignRoll);
             }
             scene.onFrame(head);
             // Vue = transposée de la rotation tête → monde
@@ -367,6 +377,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 fy = aspect < 1 ? (float) Math.toDegrees(hf)
                         : (float) Math.toDegrees(2 * Math.atan(Math.tan(hf / 2) / aspect));
             }
+            // Zoom : même grossissement pour la caméra (dessinée avec cette projection) et le ciel
+            fy = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fy) / 2) / zoom));
             Matrix.perspectiveM(proj, 0, fy, aspect, 0.1f, 100f);
             // Décalage progressif (l'astre visité glisse vers la moitié libre de l'écran)
             shiftX += (shiftTargetX - shiftX) * 0.15f;
@@ -383,6 +395,28 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             scene.drawEye(0, view, proj);
         }
     };
+
+    /**
+     * Décale le ciel simulé par rapport à l'image de la caméra (qui reste fixée à l'écran) :
+     * rotation dans le repère du téléphone, hauteur (axe x) puis inclinaison (axe z).
+     */
+    private static void applyAlignment(float[] h, float pitchDeg, float rollDeg) {
+        float[] r = new float[16];
+        Matrix.setRotateM(r, 0, pitchDeg, 1, 0, 0);
+        Matrix.rotateM(r, 0, rollDeg, 0, 0, 1);
+        float[] out = new float[9];
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                float v = 0;
+                for (int k = 0; k < 3; k++) {
+                    // h' = h · Rᵀ (matrices en lignes ; r en colonnes : R[j][k] = r[k*4+j])
+                    v += h[i * 3 + k] * r[k * 4 + j];
+                }
+                out[i * 3 + j] = v;
+            }
+        }
+        System.arraycopy(out, 0, h, 0, 9);
+    }
 
     private static void rotateYaw(float[] m, float deg) {
         double a = Math.toRadians(deg);
@@ -418,7 +452,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             scaler = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override
                 public boolean onScale(ScaleGestureDetector d) {
-                    fovY = Math.max(15, Math.min(100, fovY / d.getScaleFactor()));
+                    zoom = Math.max(1f, Math.min(10f, zoom * d.getScaleFactor()));
+                    showHint("Zoom ×" + SkyGuide.fmt(zoom, 1));
                     return true;
                 }
             });
@@ -432,7 +467,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (scene.getState() == StarScene.VISIT && ev.getPointerCount() == 1) {
-                    float k = fovY / glView.getHeight();
+                    float k = fovY / zoom / glView.getHeight();
                     float dx = (ev.getX() - lastX) * k, dy = (ev.getY() - lastY) * k;
                     scene.post(() -> scene.rotateScene(dx * 1.5f, dy * 1.5f));
                 }
@@ -565,7 +600,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         scene.constellationLight = pref("star_const_light", 60) / 100f;
         scene.showGround = pref("star_ground", 1) == 1;
         scene.compassOn = true;
-        scene.manualYaw = pref("star_north", 0);
+        scene.manualYaw = prefs.getFloat("star_north_f", pref("star_north", 0));
+        alignPitch = prefs.getFloat("starar_pitch", 0);
+        alignRoll = prefs.getFloat("starar_roll", 0);
+        passthrough.setFovScale(prefs.getFloat("starar_fov", 1f));
+        passthrough.setLens(pref("starar_lens", org.opengvr.core.CameraLenses.MAIN));
         scene.blackHoleEnhanced = pref("star_black_hole", 1) == 1;
     }
 
@@ -576,30 +615,45 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     private void showOptions() {
+        List<org.opengvr.core.CameraLenses.Lens> lenses = org.opengvr.core.CameraLenses.available(this);
+        int lensKind = pref("starar_lens", org.opengvr.core.CameraLenses.MAIN);
+        org.opengvr.core.CameraLenses.Lens lens = org.opengvr.core.CameraLenses.find(lenses, lensKind);
         String[] items = {
+                "Objectif de la caméra : " + (lens != null ? lens.name() + " (" + lens.label() + ")" : org.opengvr.core.CameraLenses.NAMES[lensKind]),
+                "Aligner les étoiles sur l'image réelle…",
                 "Constellations : " + new String[]{"non", "toutes", "seulement la visée"}[scene.constellationMode],
                 "Luminosité des lignes : " + Math.round(scene.constellationLight * 100) + " %",
                 "Sol (vue ciel seul) : " + (scene.showGround ? "oui" : "non"),
-                "Nord : réglage fin " + Math.round(scene.manualYaw) + "° (+2°)",
-                "Nord : réglage fin (−2°)",
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
                 "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
         new AlertDialog.Builder(this).setTitle("Réglages").setItems(items, (d, w) -> {
             switch (w) {
                 case 0:
-                    prefs.edit().putInt("star_constellations", (pref("star_constellations", 1) + 1) % 3).apply();
+                    // Objectif suivant parmi ceux du téléphone (grand-angle, principal, téléobjectif)
+                    if (!lenses.isEmpty()) {
+                        int idx = 0;
+                        for (int i = 0; i < lenses.size(); i++) {
+                            if (lenses.get(i).kind == lensKind) {
+                                idx = i;
+                            }
+                        }
+                        prefs.edit().putInt("starar_lens", lenses.get((idx + 1) % lenses.size()).kind).apply();
+                    }
                     break;
                 case 1:
+                    applyOptions();
+                    showAlignment();
+                    return;
+                case 2:
+                    prefs.edit().putInt("star_constellations", (pref("star_constellations", 1) + 1) % 3).apply();
+                    break;
+                case 3:
                     int l = pref("star_const_light", 60) + 20;
                     prefs.edit().putInt("star_const_light", l > 100 ? 20 : l).apply();
                     break;
-                case 2:
-                    prefs.edit().putInt("star_ground", 1 - pref("star_ground", 1)).apply();
-                    break;
-                case 3:
                 case 4:
-                    prefs.edit().putInt("star_north", pref("star_north", 0) + (w == 3 ? 2 : -2)).apply();
+                    prefs.edit().putInt("star_ground", 1 - pref("star_ground", 1)).apply();
                     break;
                 case 5:
                 case 6:
@@ -607,7 +661,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                     scene.post(() -> {
                         float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
                         ui.post(() -> {
-                            prefs.edit().putInt("star_north", Math.round(yaw)).apply();
+                            prefs.edit().putFloat("star_north_f", yaw).apply();
                             showHint("Nord calibré (réglage fin : " + Math.round(yaw) + "°)");
                         });
                     });
@@ -617,10 +671,81 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                     break;
             }
             applyOptions();
-            if (w < 5) {
+            if (w < 5 || w == 7) {
                 ui.post(this::showOptions);
             }
         }).setNegativeButton("Fermer", null).show();
+    }
+
+    /**
+     * Alignement fin du ciel simulé sur l'image de la caméra, avec des curseurs : direction (nord),
+     * hauteur, inclinaison et champ de la caméra. Les changements s'appliquent en direct.
+     */
+    private void showAlignment() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView help = new TextView(this);
+        help.setText("Visez une étoile brillante ou la Lune, puis déplacez les curseurs jusqu'à ce que le ciel simulé tombe sur l'image réelle.");
+        help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(help);
+        addSlider(box, "Direction (nord)", "°", -30, 30, prefs.getFloat("star_north_f", pref("star_north", 0)), 0.1f,
+                v -> { prefs.edit().putFloat("star_north_f", v).apply(); scene.manualYaw = v; });
+        addSlider(box, "Hauteur", "°", -10, 10, prefs.getFloat("starar_pitch", 0), 0.1f,
+                v -> { prefs.edit().putFloat("starar_pitch", v).apply(); alignPitch = v; });
+        addSlider(box, "Inclinaison", "°", -10, 10, prefs.getFloat("starar_roll", 0), 0.1f,
+                v -> { prefs.edit().putFloat("starar_roll", v).apply(); alignRoll = v; });
+        addSlider(box, "Champ de la caméra", " %", 80, 120, prefs.getFloat("starar_fov", 1f) * 100, 0.5f,
+                v -> { prefs.edit().putFloat("starar_fov", v / 100f).apply(); passthrough.setFovScale(v / 100f); });
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Aligner les étoiles").setView(box)
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Remettre à zéro", (d, w) -> {
+                    prefs.edit().putFloat("star_north_f", 0).putFloat("starar_pitch", 0).putFloat("starar_roll", 0)
+                            .putFloat("starar_fov", 1f).apply();
+                    applyOptions();
+                }).create();
+        // Fenêtre transparente en bas : on voit le ciel pendant le réglage
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setGravity(Gravity.BOTTOM);
+            dlg.getWindow().setDimAmount(0f);
+        }
+    }
+
+    private interface FloatSetter {
+        void set(float v);
+    }
+
+    private void addSlider(LinearLayout box, String name, String unit, float min, float max, float value, float step,
+                           FloatSetter setter) {
+        TextView t = new TextView(this);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setPadding(0, dp(10), 0, 0);
+        android.widget.SeekBar sb = new android.widget.SeekBar(this);
+        int steps = Math.round((max - min) / step);
+        sb.setMax(steps);
+        sb.setProgress(Math.round((Math.max(min, Math.min(max, value)) - min) / step));
+        t.setText(name + " : " + SkyGuide.fmt(value, 1) + unit);
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                float v = min + p * step;
+                t.setText(name + " : " + SkyGuide.fmt(v, 1) + unit);
+                if (fromUser) {
+                    setter.set(v);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar s) {
+            }
+        });
+        box.addView(t);
+        box.addView(sb);
     }
 
     // --- Fiches ---

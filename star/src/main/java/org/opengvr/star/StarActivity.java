@@ -65,9 +65,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     private final MessagePanel menu = new MessagePanel(1400, 1500, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
-            O_NORTH = 5, O_BLACK_HOLE = 6;
+            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
-            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir");
+            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique");
     private final DestPanel dests = new DestPanel();
     private final MessagePanel info = new MessagePanel(1400, 1500, 52);
     private final LabelPanel label = new LabelPanel();
@@ -263,6 +263,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         scene.constellationMode = cm;
         scene.constellationLight = cl / 100f;
         scene.showGround = ground;
+        scene.showEcliptic = pref("star_ecliptic", 1) == 1;
+        options.setValue(O_ECLIPTIC, scene.showEcliptic ? "Oui" : "Non", -1);
         scene.compassOn = compass;
         scene.manualYaw = north;
         scene.blackHoleEnhanced = pref("star_black_hole", 1) == 1;
@@ -295,6 +297,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 break;
             case O_NORTH:
                 prefs.edit().putInt("star_north", Math.max(-180, Math.min(180, pref("star_north", 0) + dir * 2))).apply();
+                break;
+            case O_ECLIPTIC:
+                prefs.edit().putInt("star_ecliptic", 1 - pref("star_ecliptic", 1)).apply();
                 break;
             default:
                 prefs.edit().putInt("star_black_hole", 1 - pref("star_black_hole", 1)).apply();

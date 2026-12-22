@@ -45,6 +45,7 @@ public class Gfx {
             "uniform vec3 uEmit;\n" +
             "uniform vec3 uLight;\n" +
             "uniform float uAlpha;\n" +
+            "uniform float uAmbient;\n" +
             "uniform float uBands;\n" +
             "varying vec3 vN;\n" +
             "varying vec3 vP;\n" +
@@ -106,7 +107,7 @@ public class Gfx {
             "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
             "    base = texture2D(uTex, vec2(u, v)).rgb * uColor;\n" +
             "  }\n" +
-            "  gl_FragColor = vec4(base * (0.22 + 0.78 * d) + uEmit, alpha);\n" +
+            "  gl_FragColor = vec4(base * (uAmbient + (1.0 - uAmbient) * d) + uEmit, alpha);\n" +
             "}\n";
 
     // --- Points (étoiles, tirs, explosions) ---
@@ -179,6 +180,9 @@ public class Gfx {
         }
     }
 
+    /** Lumière ambiante des objets éclairés (0,22 par défaut ; presque nulle pour voir les phases). */
+    public float ambient = 0.22f;
+    private int mAmbient;
     private int mesh, mPos, mNor, mMvp, mModel, mColor, mColor2, mEmit, mLight, mAlpha, mBands, mTex, mTexMode;
     private int nextTex, nextTexMode;
     private int pts, pPos, pCol, pSize, pMvp, pScale, pBright;
@@ -234,6 +238,7 @@ public class Gfx {
         mEmit = GLES20.glGetUniformLocation(mesh, "uEmit");
         mLight = GLES20.glGetUniformLocation(mesh, "uLight");
         mAlpha = GLES20.glGetUniformLocation(mesh, "uAlpha");
+        mAmbient = GLES20.glGetUniformLocation(mesh, "uAmbient");
         mBands = GLES20.glGetUniformLocation(mesh, "uBands");
         mTex = GLES20.glGetUniformLocation(mesh, "uTex");
         mTexMode = GLES20.glGetUniformLocation(mesh, "uTexMode");
@@ -635,6 +640,7 @@ public class Gfx {
         GLES20.glUniform3f(mEmit, emit[0], emit[1], emit[2]);
         GLES20.glUniform3f(mLight, light[0], light[1], light[2]);
         GLES20.glUniform1f(mAlpha, alpha);
+        GLES20.glUniform1f(mAmbient, ambient);
         GLES20.glUniform1f(mBands, nextTexMode == 1 ? 0 : bands);
         GLES20.glUniform1f(mTexMode, nextTexMode);
         boolean ringTex = nextTexMode == 2 || nextTexMode == 5 || nextTexMode == 6;

@@ -54,6 +54,8 @@ public class StarScene implements VrScene {
     public volatile float constellationLight = 0.6f;
     public volatile int viewMode = VIEW_VR;
     public volatile boolean showGround = true;
+    /** Ligne de l'écliptique (chemin apparent du Soleil, de la Lune et des planètes). */
+    public volatile boolean showEcliptic = true;
     /** Lieu de l'observateur (degrés). */
     public volatile double latitude = 48.85, longitude = 2.35;
     /** Déclinaison magnétique (degrés, est positif). */
@@ -130,6 +132,24 @@ public class StarScene implements VrScene {
     private boolean headingKnown;
     private float sunAlt;
     private static final java.nio.FloatBuffer horizon = makeHorizon();
+    private static final java.nio.FloatBuffer ecliptic = makeEcliptic();
+
+    /** Écliptique dans le repère ciel (J2000) : cercle incliné de 23,44° sur l'équateur. */
+    private static java.nio.FloatBuffer makeEcliptic() {
+        double eps = Math.toRadians(23.4393);
+        float[] v = new float[180 * 6];
+        for (int i = 0; i < 180; i++) {
+            for (int k = 0; k < 2; k++) {
+                double l = 2 * Math.PI * (i + k) / 180;
+                double x = Math.cos(l), ye = Math.sin(l) * Math.cos(eps), ze = Math.sin(l) * Math.sin(eps);
+                // Équatorial (X, Y, Z = pôle) → repère ciel du jeu (X, Z, -Y), sur une sphère de 88 m
+                v[i * 6 + k * 3] = (float) (x * 88);
+                v[i * 6 + k * 3 + 1] = (float) (ze * 88);
+                v[i * 6 + k * 3 + 2] = (float) (-ye * 88);
+            }
+        }
+        return org.opengvr.core.gl.GlUtil.floats(v);
+    }
 
     /** Voyage : direction du Soleil dans le ciel de la destination (à droite, un peu en hauteur). */
     private static final float[] SUN_SKY = norm3(0.78f, 0.22f, 0.12f);
@@ -666,6 +686,9 @@ public class StarScene implements VrScene {
             // AR seule : on montre tout de même la constellation visée, discrètement
             gfx.drawConstellations(skyView, proj, constellationLight * 0.8f, visibleConstellation);
         }
+        if (overlay && showEcliptic) {
+            gfx.drawLines(skyView, proj, ecliptic, 0, 360, 1f, 0.78f, 0.35f, ar ? 0.55f : 0.4f);
+        }
         if (overlay) {
             // Objets du ciel profond : petites taches laiteuses
             gfx.clearBatch();
@@ -758,12 +781,18 @@ public class StarScene implements VrScene {
                 }
                 gfx.glow(x, y, z, 1f, 0.85f, 0.5f, 0.9f, r * 4f);
             } else {
+                // Phase réelle : la face éclairée est tournée vers le Soleil, le côté nuit reste presque noir
+                // (un soupçon de lumière cendrée pour la Lune)
+                gfx.ambient = i == Ephemeris.MOON ? 0.05f : 0.03f;
                 gfx.useTexture(bodyTex[i], 1);
                 gfx.drawMesh(view, proj, gfx.planet, x, y, z, r, r, r, 0, 0, WHITE3, null,
                         new float[]{0, 0, 0}, 1f, 0);
-                float m = eph.magnitude[i];
-                float a = Math.max(0.15f, Math.min(1f, (3.5f - m) / 5f));
-                gfx.glow(x, y, z, 1f, 0.95f, 0.85f, a * 0.5f, r * 2.2f);
+                gfx.ambient = 0.22f;
+                if (i != Ephemeris.MOON) {
+                    float m = eph.magnitude[i];
+                    float a = Math.max(0.15f, Math.min(1f, (3.5f - m) / 5f));
+                    gfx.glow(x, y, z, 1f, 0.95f, 0.85f, a * 0.5f, r * 2.2f);
+                }
             }
         }
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);

@@ -606,6 +606,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         scene.constellationMode = pref("star_constellations", 1);
         scene.constellationLight = pref("star_const_light", 60) / 100f;
         scene.showGround = pref("star_ground", 1) == 1;
+        scene.showEcliptic = pref("star_ecliptic", 1) == 1;
         scene.compassOn = true;
         scene.manualYaw = prefs.getFloat("star_north_f", pref("star_north", 0));
         alignPitch = prefs.getFloat("starar_pitch", 0);
@@ -653,6 +654,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Constellations : " + consNames[scene.constellationMode].toLowerCase(java.util.Locale.FRANCE),
                 "Luminosité des lignes : " + Math.round(scene.constellationLight * 100) + " %",
                 "Sol (vue ciel seul) : " + (scene.showGround ? "oui" : "non"),
+                "Écliptique (chemin du Soleil et des planètes) : " + (scene.showEcliptic ? "oui" : "non"),
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
                 "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
@@ -694,8 +696,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                             k -> prefs.edit().putInt("star_ground", k == 0 ? 1 : 0).apply());
                     break;
                 case 5:
-                case 6: {
-                    boolean north = w == 6;
+                    choose("Écliptique", new String[]{"Afficher", "Masquer"}, scene.showEcliptic ? 0 : 1,
+                            k -> prefs.edit().putInt("star_ecliptic", k == 0 ? 1 : 0).apply());
+                    break;
+                case 6:
+                case 7: {
+                    boolean north = w == 7;
                     scene.post(() -> {
                         float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
                         ui.post(() -> {

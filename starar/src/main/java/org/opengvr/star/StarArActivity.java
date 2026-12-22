@@ -160,6 +160,15 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         sheetText.setTextColor(col(Color.rgb(225, 230, 240)));
         sheetClose.setBackground(slant());
         sheetClose.setTextColor(col(Color.WHITE));
+        if (settingsPanel != null) {
+            // Recréé aux nouvelles couleurs à la prochaine ouverture
+            boolean was = settingsVisible();
+            root.removeView(settingsPanel);
+            settingsPanel = null;
+            if (was) {
+                ui.post(this::showOptions);
+            }
+        }
         layoutForOrientation();
     }
 
@@ -641,6 +650,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     @Override
     public void onBackPressed() {
+        if (settingsVisible()) {
+            hideSettings();
+            return;
+        }
         if (sheet.getVisibility() == View.VISIBLE) {
             hideSheet();
             return;
@@ -695,16 +708,135 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         void chosen(int which);
     }
 
-    /** Liste de choix d'un réglage (la valeur actuelle est cochée), revient ensuite aux réglages. */
+    // --- Panneau des réglages (aux couleurs du mode, lignes en parallélogramme) ---
+
+    private FrameLayout settingsPanel;
+    private LinearLayout settingsRows;
+    private TextView settingsTitleView, settingsVersion;
+
+    private void ensureSettingsPanel() {
+        if (settingsPanel != null) {
+            return;
+        }
+        settingsPanel = new FrameLayout(this);
+        settingsPanel.setClickable(true);   // les touchers ne traversent pas vers le ciel
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(14), dp(16), dp(12));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        settingsTitleView = new TextView(this);
+        settingsTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        settingsTitleView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        head.addView(settingsTitleView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        settingsVersion = new TextView(this);
+        settingsVersion.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        settingsVersion.setGravity(Gravity.END);
+        settingsVersion.setPadding(0, 0, dp(10), 0);
+        head.addView(settingsVersion);
+        head.addView(button("✕", v -> hideSettings()));
+        box.addView(head);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        settingsRows = new LinearLayout(this);
+        settingsRows.setOrientation(LinearLayout.VERTICAL);
+        settingsRows.setPadding(0, dp(6), 0, dp(6));
+        sv.addView(settingsRows);
+        box.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        settingsPanel.addView(box, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
+        lp.setMargins(dp(10), dp(10), dp(10), dp(10));
+        root.addView(settingsPanel, lp);
+        settingsPanel.setVisibility(View.GONE);
+    }
+
+    /** Ouvre une page du panneau : titre et fond aux couleurs du mode, lignes vidées. */
+    private void openSettingsPage(String title) {
+        ensureSettingsPanel();
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(night ? Color.argb(240, 0, 0, 0) : Color.argb(235, 8, 13, 30));
+        bg.setStroke(dp(1), col(Color.argb(200, 120, 175, 255)));
+        bg.setCornerRadius(dp(16));
+        settingsPanel.setBackground(bg);
+        settingsTitleView.setText(title);
+        settingsTitleView.setTextColor(col(Color.rgb(150, 195, 255)));
+        // Version signée : le numéro suffit ; version de test : commit et date pour savoir ce qui tourne
+        settingsVersion.setText(BuildConfig.DEBUG ? "StarAR " + BuildConfig.VERSION_NAME + " test\n"
+                + BuildConfig.BUILD_ID + " · " + BuildConfig.BUILD_DATE : "StarAR " + BuildConfig.VERSION_NAME);
+        settingsVersion.setTextColor(col(Color.argb(150, 255, 255, 255)));
+        settingsRows.removeAllViews();
+        settingsPanel.setVisibility(View.VISIBLE);
+        settingsPanel.bringToFront();
+    }
+
+    private void hideSettings() {
+        if (settingsPanel != null) {
+            settingsPanel.setVisibility(View.GONE);
+        }
+    }
+
+    private boolean settingsVisible() {
+        return settingsPanel != null && settingsPanel.getVisibility() == View.VISIBLE;
+    }
+
+    private void section(String name) {
+        TextView h = new TextView(this);
+        h.setText(name);
+        h.setAllCaps(true);
+        h.setLetterSpacing(0.1f);
+        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        h.setTextColor(col(Color.rgb(140, 190, 255)));
+        h.setPadding(dp(12), dp(14), 0, dp(4));
+        settingsRows.addView(h);
+    }
+
+    /** Ligne de réglage en parallélogramme : nom à gauche, valeur actuelle à droite. */
+    private void row(String name, String value, Runnable onClick) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackground(slant());
+        int h = dp(48);
+        int pad = Math.round(SlantDrawable.slant(h)) + dp(8);
+        r.setPadding(pad, 0, pad, 0);
+        r.setMinimumHeight(h);
+        r.setClickable(true);
+        r.setOnClickListener(v -> onClick.run());
+        TextView n = new TextView(this);
+        n.setText(name);
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        n.setTextColor(col(Color.WHITE));
+        r.addView(n, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        if (value != null) {
+            TextView v = new TextView(this);
+            v.setText(value);
+            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            v.setTextColor(col(Color.rgb(150, 195, 255)));
+            v.setGravity(Gravity.END);
+            v.setPadding(dp(8), 0, 0, 0);
+            r.addView(v);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        settingsRows.addView(r, lp);
+    }
+
+    /** Page de choix d'un réglage (le choix actuel est marqué), puis retour aux réglages. */
     private void choose(String title, String[] options, int current, Choice c) {
-        dialog().setTitle(title)
-                .setSingleChoiceItems(options, current, (d, w) -> {
-                    d.dismiss();
-                    c.chosen(w);
-                    applyOptions();
-                    ui.post(this::showOptions);
-                })
-                .setNegativeButton("Retour", (d, w) -> ui.post(this::showOptions)).show();
+        openSettingsPage(title);
+        for (int i = 0; i < options.length; i++) {
+            int k = i;
+            row((i == current ? "●  " : "○  ") + options[i], null, () -> {
+                c.chosen(k);
+                applyOptions();
+                showOptions();
+            });
+        }
+        section("");
+        row("◀ Retour aux réglages", null, this::showOptions);
     }
 
     private void showOptions() {
@@ -712,119 +844,78 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         int lc = lensChoice();
         org.opengvr.core.CameraLenses.Lens lens = lc >= 0 ? org.opengvr.core.CameraLenses.find(lenses, lc) : null;
         String[] consNames = {"Non", "Toutes", "Seulement la visée"};
-        String[] items = {
-                "Objectif de la caméra : " + (lc < 0 ? "automatique (selon le zoom)" : lens != null ? lens.name() : "principal"),
-                "Aligner les étoiles sur l'image réelle…",
-                "Constellations : " + consNames[scene.constellationMode].toLowerCase(java.util.Locale.FRANCE),
-                "Luminosité des lignes : " + Math.round(scene.constellationLight * 100) + " %",
-                "Sol (vue ciel seul) : " + (scene.showGround ? "oui" : "non"),
-                "Écliptique (chemin du Soleil et des planètes) : " + (scene.showEcliptic ? "oui" : "non"),
-                "Étoiles filantes (radiants) : " + new String[]{"masquées", "pluies actives", "toutes"}[scene.showerMode],
-                "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
-                "Calibrer : je vise le nord (approximatif)",
-                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple"),
-                "Mode nuit (rouge, garde les yeux habitués au noir) : " + (night ? "oui" : "non"),
-                "Luminosité en mode nuit : " + pref("star_night_bright", 15) + " %"};
-        dialog().setCustomTitle(settingsTitle()).setItems(items, (d, w) -> {
-            switch (w) {
-                case 0: {
-                    String[] opts = new String[lenses.size() + 1];
-                    opts[0] = "Automatique (selon le zoom)";
-                    int cur = 0;
-                    for (int i = 0; i < lenses.size(); i++) {
-                        opts[i + 1] = lenses.get(i).name();
-                        if (lenses.get(i).kind == lc) {
-                            cur = i + 1;
-                        }
-                    }
-                    choose("Objectif de la caméra", opts, cur, k -> {
-                        prefs.edit().putInt("starar_lens_choice", k == 0 ? -1 : lenses.get(k - 1).kind).apply();
-                        currentLens = -2;
-                        zoom = Math.max(zoom, minZoom());
-                    });
-                    break;
+        openSettingsPage("Réglages");
+
+        section("Caméra");
+        row("Objectif", lc < 0 ? "automatique" : lens != null ? lens.name() : "principal", () -> {
+            String[] opts = new String[lenses.size() + 1];
+            opts[0] = "Automatique (selon le zoom)";
+            int cur = 0;
+            for (int i = 0; i < lenses.size(); i++) {
+                opts[i + 1] = lenses.get(i).name();
+                if (lenses.get(i).kind == lc) {
+                    cur = i + 1;
                 }
-                case 1:
-                    showAlignment();
-                    break;
-                case 2:
-                    choose("Lignes des constellations", consNames, scene.constellationMode,
-                            k -> prefs.edit().putInt("star_constellations", k).apply());
-                    break;
-                case 3: {
-                    String[] opts = {"20 %", "40 %", "60 %", "80 %", "100 %"};
-                    int cur = Math.max(0, Math.min(4, Math.round(scene.constellationLight * 5) - 1));
-                    choose("Luminosité des lignes", opts, cur,
-                            k -> prefs.edit().putInt("star_const_light", (k + 1) * 20).apply());
-                    break;
-                }
-                case 4:
-                    choose("Sol dans la vue « ciel seul »", new String[]{"Oui", "Non"}, scene.showGround ? 0 : 1,
-                            k -> prefs.edit().putInt("star_ground", k == 0 ? 1 : 0).apply());
-                    break;
-                case 5:
-                    choose("Écliptique", new String[]{"Afficher", "Masquer"}, scene.showEcliptic ? 0 : 1,
-                            k -> prefs.edit().putInt("star_ecliptic", k == 0 ? 1 : 0).apply());
-                    break;
-                case 6:
-                    choose("Radiants des pluies d'étoiles filantes",
-                            new String[]{"Masquer", "Seulement les pluies actives", "Toutes les pluies de l'année"},
-                            scene.showerMode, k -> prefs.edit().putInt("star_showers", k).apply());
-                    break;
-                case 7:
-                case 8: {
-                    boolean north = w == 8;
-                    scene.post(() -> {
-                        float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
-                        ui.post(() -> {
-                            prefs.edit().putFloat("star_north_f", yaw).apply();
-                            showHint("Nord calibré (réglage fin : " + Math.round(yaw) + "°)");
-                        });
-                    });
-                    break;
-                }
-                case 11:
-                    showNightBrightness();
-                    break;
-                case 10:
-                    choose("Mode nuit", new String[]{"Non", "Oui : tout en rouge, écran au minimum"}, night ? 1 : 0,
-                            k -> prefs.edit().putInt("star_night", k).apply());
-                    break;
-                default:
-                    choose("Trou noir", new String[]{"Simple", "Amélioré (lumière courbée)"},
-                            scene.blackHoleEnhanced ? 1 : 0,
-                            k -> prefs.edit().putInt("star_black_hole", k).apply());
-                    break;
             }
-        }).setNegativeButton("Fermer", null).show();
+            choose("Objectif de la caméra", opts, cur, k -> {
+                prefs.edit().putInt("starar_lens_choice", k == 0 ? -1 : lenses.get(k - 1).kind).apply();
+                currentLens = -2;
+                zoom = Math.max(zoom, minZoom());
+            });
+        });
+        row("Aligner les étoiles sur l'image réelle", "›", () -> {
+            hideSettings();
+            showAlignment();
+        });
+
+        section("Affichage");
+        row("Constellations", consNames[scene.constellationMode].toLowerCase(java.util.Locale.FRANCE), () ->
+                choose("Lignes des constellations", consNames, scene.constellationMode,
+                        k -> prefs.edit().putInt("star_constellations", k).apply()));
+        row("Luminosité des lignes", Math.round(scene.constellationLight * 100) + " %", () -> {
+            String[] opts = {"20 %", "40 %", "60 %", "80 %", "100 %"};
+            int cur = Math.max(0, Math.min(4, Math.round(scene.constellationLight * 5) - 1));
+            choose("Luminosité des lignes", opts, cur,
+                    k -> prefs.edit().putInt("star_const_light", (k + 1) * 20).apply());
+        });
+        row("Sol (vue « ciel seul »)", scene.showGround ? "oui" : "non", () ->
+                choose("Sol dans la vue « ciel seul »", new String[]{"Oui", "Non"}, scene.showGround ? 0 : 1,
+                        k -> prefs.edit().putInt("star_ground", k == 0 ? 1 : 0).apply()));
+        row("Écliptique", scene.showEcliptic ? "oui" : "non", () ->
+                choose("Écliptique (chemin du Soleil et des planètes)", new String[]{"Afficher", "Masquer"},
+                        scene.showEcliptic ? 0 : 1, k -> prefs.edit().putInt("star_ecliptic", k == 0 ? 1 : 0).apply()));
+        row("Étoiles filantes (radiants)", new String[]{"masquées", "actives", "toutes"}[scene.showerMode], () ->
+                choose("Radiants des pluies d'étoiles filantes",
+                        new String[]{"Masquer", "Seulement les pluies actives", "Toutes les pluies de l'année"},
+                        scene.showerMode, k -> prefs.edit().putInt("star_showers", k).apply()));
+        row("Trou noir", scene.blackHoleEnhanced ? "amélioré" : "simple", () ->
+                choose("Trou noir", new String[]{"Simple", "Amélioré (lumière courbée)"}, scene.blackHoleEnhanced ? 1 : 0,
+                        k -> prefs.edit().putInt("star_black_hole", k).apply()));
+
+        section("Nuit");
+        row("Mode nuit (rouge)", night ? "oui" : "non", () ->
+                choose("Mode nuit : garde les yeux habitués au noir",
+                        new String[]{"Non", "Oui : tout en rouge, écran assombri"}, night ? 1 : 0,
+                        k -> prefs.edit().putInt("star_night", k).apply()));
+        row("Luminosité en mode nuit", pref("star_night_bright", 15) + " %", () -> {
+            hideSettings();
+            showNightBrightness();
+        });
+
+        section("Calibrer le nord");
+        row("Je vise l'étoile Polaire (centre de l'écran)", null, () -> calibrate(false));
+        row("Je vise le nord (approximatif)", null, () -> calibrate(true));
     }
 
-    /** En-tête des réglages : « Réglages » à gauche, version (numéro, type, compilation) en petit à droite. */
-    private View settingsTitle() {
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(24), dp(20), dp(24), dp(8));
-        TextView t = new TextView(this);
-        t.setText("Réglages");
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        if (night) {
-            t.setTextColor(col(Color.WHITE));
-        }
-        head.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView v = new TextView(this);
-        // Version signée : le numéro suffit ; version de test : commit et date pour savoir ce qui tourne
-        v.setText(BuildConfig.DEBUG ? "StarAR " + BuildConfig.VERSION_NAME + " test\n" + BuildConfig.BUILD_ID + " · "
-                + BuildConfig.BUILD_DATE : "StarAR " + BuildConfig.VERSION_NAME);
-        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        v.setGravity(Gravity.END);
-        v.setAlpha(0.6f);
-        if (night) {
-            v.setTextColor(col(Color.WHITE));
-        }
-        head.addView(v);
-        return head;
+    private void calibrate(boolean north) {
+        hideSettings();
+        scene.post(() -> {
+            float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
+            ui.post(() -> {
+                prefs.edit().putFloat("star_north_f", yaw).apply();
+                showHint("Nord calibré (réglage fin : " + Math.round(yaw) + "°)");
+            });
+        });
     }
 
     // --- Objectif automatique ---
@@ -892,6 +983,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         TextView help = new TextView(this);
         help.setText("Visez une étoile brillante ou la Lune, puis déplacez les curseurs jusqu'à ce que le ciel simulé tombe sur l'image réelle.");
         help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        help.setTextColor(col(Color.rgb(205, 212, 228)));
         box.addView(help);
         addSlider(box, "Direction (nord)", "°", -30, 30, prefs.getFloat("star_north_f", pref("star_north", 0)), 0.1f,
                 v -> { prefs.edit().putFloat("star_north_f", v).apply(); scene.manualYaw = v; });
@@ -921,7 +1013,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), 0);
-        addSlider(box, "Luminosité de l'écran", " %", 1, 60, pref("star_night_bright", 15), 1, v -> {
+        addSlider(box, "Luminosité de l'écran", " %", 1, 100, pref("star_night_bright", 15), 1, v -> {
             prefs.edit().putInt("star_night_bright", Math.round(v)).apply();
             if (night) {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();

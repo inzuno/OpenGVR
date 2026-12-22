@@ -659,8 +659,13 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Étoiles filantes (radiants) : " + new String[]{"masquées", "pluies actives", "toutes"}[scene.showerMode],
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
-                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
+                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple"),
+                versionLabel()};
         new AlertDialog.Builder(this).setTitle("Réglages").setItems(items, (d, w) -> {
+            if (w == items.length - 1) {
+                ui.post(this::showOptions);   // ligne d'information : rien à changer
+                return;
+            }
             switch (w) {
                 case 0: {
                     String[] opts = new String[lenses.size() + 1];
@@ -725,6 +730,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                     break;
             }
         }).setNegativeButton("Fermer", null).show();
+    }
+
+    /** Version affichée en bas des réglages : numéro, type (signée ou de test), commit et date de compilation. */
+    private String versionLabel() {
+        return "ℹ StarAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " (version de test)" : "")
+                + " · compilation " + BuildConfig.BUILD_ID + " du " + BuildConfig.BUILD_DATE;
     }
 
     // --- Objectif automatique ---

@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// Identifiant de compilation : commit git et date (affichés dans les réglages)
+def gitHash = { ->
+    try {
+        return ['git', 'rev-parse', '--short', 'HEAD'].execute([], rootDir).text.trim()
+    } catch (Exception ignored) {
+        return '?'
+    }
+}()
+def buildDate = new Date().format('dd/MM/yyyy HH:mm')
+
 // StarAR : StarGVR sur l'écran du téléphone, sans casque. Les classes et les données du ciel sont
 // celles du module star (même espace de noms Java : org.opengvr.star) ; seule l'activité change.
 android {
@@ -10,8 +20,10 @@ android {
         applicationId "org.opengvr.starar"
         minSdk 21
         targetSdk 36
-        versionCode 1
-        versionName "0.1"
+        versionCode 2
+        versionName "0.2"
+        buildConfigField "String", "BUILD_ID", "\"${gitHash}\""
+        buildConfigField "String", "BUILD_DATE", "\"${buildDate}\""
     }
 
     sourceSets {

@@ -57,9 +57,23 @@ public class Gfx {
             "  }\n" +
             "  float alpha = uAlpha;\n" +
             "  float d = max(dot(normalize(vN), uLight), 0.0);\n" +
+            "  if (uTexMode > 5.5) {\n" +   // 6 : halo d'atmosphère (anneau face au joueur, dégradé)
+            "    float u = (length(vP.xz) - 1.24) / (2.27 - 1.24);\n" +
+            "    float k = exp(-u * 7.0);\n" +
+            "    gl_FragColor = vec4(uColor, k * uAlpha);\n" +
+            "    return;\n" +
+            "  }\n" +
+            "  if (uTexMode > 4.5) {\n" +   // 5 : nuages (blancs, opacité = luminance de la carte)
+            "    vec3 n = normalize(vP);\n" +
+            "    float u = atan(-n.z, n.x) / 6.2831853 + 0.5;\n" +
+            "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
+            "    float c = texture2D(uTex, vec2(u, v)).r;\n" +
+            "    gl_FragColor = vec4(uColor * (0.12 + 0.88 * d), c * uAlpha);\n" +
+            "    return;\n" +
+            "  }\n" +
             "  if (uTexMode > 3.5) {\n" +
             "    vec3 n = normalize(vP);\n" +
-            "    float u = atan(n.z, n.x) / 6.2831853 + 0.5;\n" +
+            "    float u = atan(-n.z, n.x) / 6.2831853 + 0.5;\n" +
             "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
             "    gl_FragColor = vec4(texture2D(uTex, vec2(u, v)).rgb * uColor + uEmit, 1.0);\n" +
             "    return;\n" +
@@ -83,7 +97,7 @@ public class Gfx {
             "    d = abs(dot(normalize(vN), uLight));\n" +
             "  } else if (uTexMode > 0.5) {\n" +
             "    vec3 n = normalize(vP);\n" +
-            "    float u = atan(n.z, n.x) / 6.2831853 + 0.5;\n" +
+            "    float u = atan(-n.z, n.x) / 6.2831853 + 0.5;\n" +
             "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
             "    base = texture2D(uTex, vec2(u, v)).rgb * uColor;\n" +
             "  }\n" +
@@ -176,7 +190,13 @@ public class Gfx {
     private int starCount;
     private final FloatBuffer quad = GlUtil.floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private final float[] mvp = new float[16];
-    private final float[] tmp = new float[16];
+    private final float[] tmp = new float[16], tmp2 = new float[16];
+    /** Rotation appliquée à chaque objet autour de son centre (scène « prise » à la gâchette), ou null. */
+    private float[] preRot;
+
+    public void setPreRotation(float[] m) {
+        preRot = m;
+    }
     /** Pixels par mètre à 1 m : taille des points selon la distance. */
     public float pointScale = 900f;
     private final float[] light = {0.45f, 0.55f, 0.7f};
@@ -571,6 +591,10 @@ public class Gfx {
         float[] model = tmp;
         Matrix.setIdentityM(model, 0);
         Matrix.translateM(model, 0, x, y, z);
+        if (preRot != null) {
+            Matrix.multiplyMM(tmp2, 0, model, 0, preRot, 0);
+            System.arraycopy(tmp2, 0, model, 0, 16);
+        }
         Matrix.rotateM(model, 0, rotY, 0, 1, 0);
         Matrix.rotateM(model, 0, rotX, 1, 0, 0);
         Matrix.scaleM(model, 0, sx, sy, sz);
@@ -580,6 +604,9 @@ public class Gfx {
         GLES20.glUniformMatrix4fv(mMvp, 1, false, mvp, 0);
         // Normales : rotation seule (l'échelle déforme peu l'éclairage)
         Matrix.setIdentityM(model, 0);
+        if (preRot != null) {
+            System.arraycopy(preRot, 0, model, 0, 16);
+        }
         Matrix.rotateM(model, 0, rotY, 0, 1, 0);
         Matrix.rotateM(model, 0, rotX, 1, 0, 0);
         GLES20.glUniformMatrix4fv(mModel, 1, false, model, 0);
@@ -591,8 +618,8 @@ public class Gfx {
         GLES20.glUniform1f(mAlpha, alpha);
         GLES20.glUniform1f(mBands, nextTexMode == 1 ? 0 : bands);
         GLES20.glUniform1f(mTexMode, nextTexMode);
-        boolean ringTex = nextTexMode == 2;
-        if (nextTexMode != 0) {
+        boolean ringTex = nextTexMode == 2 || nextTexMode == 5 || nextTexMode == 6;
+        if (nextTexMode != 0 && nextTex != 0) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nextTex);
             GLES20.glUniform1i(mTex, 0);

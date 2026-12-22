@@ -491,10 +491,6 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         if ((p == menu && menu.isVisible()) || (p == options && options.isVisible())
                 || (p == dests && dests.isVisible()) || (p == info && info.isVisible())) {
             triggerOnMenu = true;
-        } else if (game.getState() == Game.VISIT && !info.isVisible()) {
-            // Fiche fermée pour admirer la vue : la gâchette la rouvre
-            triggerOnMenu = false;
-            showInfo();
         } else {
             triggerOnMenu = false;
             game.setTrigger(true);
@@ -503,6 +499,10 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
 
     private void pressUp() {
         game.setTrigger(false);
+        // Visite, fiche fermée : un simple clic (sans faire tourner la scène) la rouvre
+        if (!triggerOnMenu && game.getState() == Game.VISIT && !info.isVisible() && game.grabAmount() < 3) {
+            showInfo();
+        }
         if (triggerOnMenu) {
             triggerOnMenu = false;
             UiPanel p = game.getPointerPanel();

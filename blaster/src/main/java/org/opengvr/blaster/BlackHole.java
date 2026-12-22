@@ -38,6 +38,7 @@ public class BlackHole {
             "uniform float uTime;\n" +
             "uniform float uSky;\n" +
             "uniform sampler2D uTex;\n" +
+            "uniform mat3 uSkyRot;\n" +   // rotation de la scène (gâchette), inverse : vers le repère des étoiles
             "varying vec2 vUv;\n" +
             "const float RIN = 3.0;\n" +
             "const float ROUT = 13.0;\n" +
@@ -128,7 +129,7 @@ public class BlackHole {
             "  } else {\n" +
             "    vec3 nv = normalize(v);\n" +
             "    float w = smoothstep(0.0003, 0.012, 1.0 - dot(nv, v0)) * uSky;\n" +
-            "    col += (1.0 - A) * sky(nv) * 0.75 * w;\n" +
+            "    col += (1.0 - A) * sky(uSkyRot * nv) * 0.75 * w;\n" +
             "    A += (1.0 - A) * w;\n" +
             "  }\n" +
             "  gl_FragColor = vec4(min(col, vec3(1.0)), A);\n" +
@@ -150,7 +151,8 @@ public class BlackHole {
     /** Disque : bord extérieur, sphère englobante (rayons de Schwarzschild). */
     private static final float R_BOUND = 13.2f;
 
-    private int trace, tPos, tCam, tS, tRb, tN, tE1, tE2, tTime, tSky, tTex;
+    private int trace, tPos, tCam, tS, tRb, tN, tE1, tE2, tTime, tSky, tTex, tSkyRot;
+    private final float[] skyRot = new float[9];
     private int show, sPos, sMvp, sTex;
     private int fbo, tex;
     private final FloatBuffer quad = GlUtil.floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
@@ -171,6 +173,7 @@ public class BlackHole {
         tTime = GLES20.glGetUniformLocation(trace, "uTime");
         tSky = GLES20.glGetUniformLocation(trace, "uSky");
         tTex = GLES20.glGetUniformLocation(trace, "uTex");
+        tSkyRot = GLES20.glGetUniformLocation(trace, "uSkyRot");
         show = GlUtil.program(SHOW_VS, SHOW_FS);
         sPos = GLES20.glGetAttribLocation(show, "aPos");
         sMvp = GLES20.glGetUniformLocation(show, "uMvp");
@@ -196,7 +199,7 @@ public class BlackHole {
      * Calcule l'image (une fois par image affichée). rs : rayon de Schwarzschild (m),
      * dist : distance du joueur (m), tilt : inclinaison du disque (degrés, 0 = par la tranche).
      */
-    public void render(float rs, float dist, float tiltDeg, float time, int skyTex) {
+    public void render(float rs, float dist, float tiltDeg, float time, int skyTex, float[] g) {
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, savedFbo, 0);
         GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, savedViewport, 0);
         boolean depth = GLES20.glIsEnabled(GLES20.GL_DEPTH_TEST);
@@ -214,10 +217,16 @@ public class BlackHole {
         GLES20.glUniform3f(tCam, 0, 0, d);
         GLES20.glUniform1f(tS, s);
         GLES20.glUniform1f(tRb, rb);
-        // Disque : plan horizontal incliné vers le joueur (rotation autour de x)
-        GLES20.glUniform3f(tN, 0, (float) Math.cos(t), (float) Math.sin(t));
-        GLES20.glUniform3f(tE1, 1, 0, 0);
-        GLES20.glUniform3f(tE2, 0, (float) -Math.sin(t), (float) Math.cos(t));
+        // Disque : plan horizontal incliné vers le joueur (rotation autour de x), puis rotation de la scène
+        float c = (float) Math.cos(t), sn = (float) Math.sin(t);
+        uniformRotated(tN, g, 0, c, sn);
+        uniformRotated(tE1, g, 1, 0, 0);
+        uniformRotated(tE2, g, 0, -sn, c);
+        // Transposée de la partie 3x3 (matrices en colonnes)
+        skyRot[0] = g[0]; skyRot[1] = g[4]; skyRot[2] = g[8];
+        skyRot[3] = g[1]; skyRot[4] = g[5]; skyRot[5] = g[9];
+        skyRot[6] = g[2]; skyRot[7] = g[6]; skyRot[8] = g[10];
+        GLES20.glUniformMatrix3fv(tSkyRot, 1, false, skyRot, 0);
         GLES20.glUniform1f(tTime, time);
         GLES20.glUniform1f(tSky, skyTex != 0 ? 1f : 0f);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
@@ -255,6 +264,11 @@ public class BlackHole {
         if (depth) {
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         }
+    }
+
+    private static void uniformRotated(int loc, float[] g, float x, float y, float z) {
+        GLES20.glUniform3f(loc, g[0] * x + g[4] * y + g[8] * z, g[1] * x + g[5] * y + g[9] * z,
+                g[2] * x + g[6] * y + g[10] * z);
     }
 
     private void drawQuad(int attr) {

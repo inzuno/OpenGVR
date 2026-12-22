@@ -45,7 +45,15 @@ public class Game implements VrScene {
     // --- Mode visite ---
     public volatile int destination;
     private float travelTime, travelTotal;
-    private int destTex, destTexIndex = -1;
+    private int destTex, destTexIndex = -1, cloudTex;
+    /** Visite : rotation de la scène (astre et ciel autour de lui), « prise » à la gâchette. */
+    private final float[] grab = new float[16], grabT = new float[16], skyView = new float[16], tmpRot = new float[16];
+    private final float[] grabPrev = new float[3];
+    private boolean grabbing;
+    private volatile float grabAmount;
+    {
+        android.opengl.Matrix.setIdentityM(grab, 0);
+    }
     private final float[] streaks = new float[160 * 4];
     private final java.nio.FloatBuffer streakBuf = org.opengvr.core.gl.GlUtil.floats(new float[160 * 6]);
 
@@ -71,6 +79,7 @@ public class Game implements VrScene {
         destination = Math.max(0, Math.min(index, Destinations.ALL.length - 1));
         Destinations.Dest d = Destinations.ALL[destination];
         travelTotal = travelTime = d.travel * 0.5f;
+        android.opengl.Matrix.setIdentityM(grab, 0);
         for (int i = 0; i < 160; i++) {
             resetStreak(i, true);
         }
@@ -397,7 +406,40 @@ public class Game implements VrScene {
     }
 
     public void setTrigger(boolean held) {
+        if (held && !triggerHeld) {
+            grabAmount = 0;
+        }
         triggerHeld = held;
+    }
+
+    /** Angle total (degrés) dont la scène a tourné pendant le dernier appui sur la gâchette. */
+    public float grabAmount() {
+        return grabAmount;
+    }
+
+    /** Visite : gâchette tenue, la scène suit la manette (on fait tourner l'astre et le ciel). */
+    private void updateGrab() {
+        if (state != VISIT || !triggerHeld || !usingController) {
+            grabbing = false;
+            return;
+        }
+        if (grabbing) {
+            float dot = grabPrev[0] * aimD[0] + grabPrev[1] * aimD[1] + grabPrev[2] * aimD[2];
+            float ax = grabPrev[1] * aimD[2] - grabPrev[2] * aimD[1];
+            float ay = grabPrev[2] * aimD[0] - grabPrev[0] * aimD[2];
+            float az = grabPrev[0] * aimD[1] - grabPrev[1] * aimD[0];
+            float len = (float) Math.sqrt(ax * ax + ay * ay + az * az);
+            float deg = (float) Math.toDegrees(Math.atan2(len, dot));
+            if (len > 1e-6f && deg > 0.01f) {
+                // Le point visé reste « accroché » : on tourne autour du centre de l'astre, deux fois plus vite
+                android.opengl.Matrix.setRotateM(tmpRot, 0, deg * 2.2f, ax / len, ay / len, az / len);
+                android.opengl.Matrix.multiplyMM(grabT, 0, tmpRot, 0, grab, 0);
+                System.arraycopy(grabT, 0, grab, 0, 16);
+                grabAmount += deg;
+            }
+        }
+        System.arraycopy(aimD, 0, grabPrev, 0, 3);
+        grabbing = true;
     }
 
     // --- Étapes ---
@@ -545,7 +587,7 @@ public class Game implements VrScene {
         if (passthrough != null) {
             passthrough.init(arSettings);
         }
-        planetTex = ringTex = gcSky = 0;   // nouveau contexte GL : textures à recharger
+        planetTex = ringTex = gcSky = cloudTex = 0;   // nouveau contexte GL : textures à recharger
         texLevel = -1;
         destTex = 0;
         destTexIndex = -1;
@@ -597,6 +639,7 @@ public class Game implements VrScene {
             aimD[2] = -head[8];
         }
         updatePanels();
+        updateGrab();
 
         if (state == TRAVEL || state == VISIT || state == VISIT_MENU) {
             updateVisit(dt);
@@ -620,7 +663,15 @@ public class Game implements VrScene {
         }
         computeThreats(dt);
         if (constellationMode == 2) {
-            visibleConstellation = gfx.constellationAt(-head[2], -head[5], -head[8]);
+            float hx = -head[2], hy = -head[5], hz = -head[8];
+            if (state == VISIT) {
+                // Ciel tourné par la gâchette : direction ramenée dans le repère des étoiles (transposée)
+                float gx = grab[0] * hx + grab[1] * hy + grab[2] * hz;
+                float gy = grab[4] * hx + grab[5] * hy + grab[6] * hz;
+                float gz = grab[8] * hx + grab[9] * hy + grab[10] * hz;
+                hx = gx; hy = gy; hz = gz;
+            }
+            visibleConstellation = gfx.constellationAt(hx, hy, hz);
             constellationName = visibleConstellation >= 0 ? gfx.constNames[visibleConstellation] : null;
         } else {
             visibleConstellation = -1;
@@ -2214,6 +2265,8 @@ public class Game implements VrScene {
         Gfx.deleteTexture(destTex);
         Destinations.Dest d = Destinations.ALL[destination];
         destTex = d.texture != null ? Gfx.loadTexture(context, "planetes/" + d.texture + ".jpg") : 0;
+        Gfx.deleteTexture(cloudTex);
+        cloudTex = "terre".equals(d.texture) ? Gfx.loadTexture(context, "planetes/terre_nuages.jpg") : 0;
         Gfx.deleteTexture(gcSky);
         gcSky = d.kind == Destinations.BLACK_HOLE ? Gfx.loadTexture(context, "ciel/centre_galactique.jpg") : 0;
         if ((d.rings || d.kind == Destinations.BLACK_HOLE) && ringTex == 0) {
@@ -2230,13 +2283,14 @@ public class Game implements VrScene {
         rotView[12] = rotView[13] = rotView[14] = 0;
         ensureDestTexture();
         Destinations.Dest d = Destinations.ALL[destination];
+        android.opengl.Matrix.multiplyMM(skyView, 0, rotView, 0, grab, 0);
         if (d.kind == Destinations.BLACK_HOLE && gcSky != 0
                 && (state != TRAVEL || travelTime / travelTotal < 0.3f)) {
             // Au centre de la galaxie, le ciel n'a plus rien à voir avec le nôtre
             GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-            gfx.drawSkyTexture(rotView, proj, gcSky, 0.75f);
+            gfx.drawSkyTexture(skyView, proj, gcSky, 0.75f);
         } else {
-            drawCelestial(proj);
+            drawCelestial(skyView, proj);
         }
         float now = SystemClock.uptimeMillis() / 1000f;
         float grow = 1f;
@@ -2258,10 +2312,17 @@ public class Game implements VrScene {
         float r = d.radius * grow, z = -14f;
         float spin = now * 6;
         gfx.clearBatch();
+        gfx.setPreRotation(grab);
         if (d.kind == Destinations.PLANET) {
             gfx.useTexture(destTex, 1);
             gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin, 12, d.color, null,
                     new float[]{0, 0, 0}, 1f, 0);
+            if (cloudTex != 0) {
+                // Terre : couche de nuages (un peu plus rapide que le sol) et halo bleu de l'atmosphère
+                gfx.useTexture(cloudTex, 5);
+                gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r * 1.012f, r * 1.012f, r * 1.012f, spin * 1.15f, 12,
+                        WHITE3, null, new float[]{0, 0, 0}, 0.95f, 0);
+            }
             if (d.rings && ringTex != 0) {
                 gfx.useTexture(ringTex, 2);
                 gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r, r, r, 20, 20,
@@ -2277,7 +2338,7 @@ public class Game implements VrScene {
         } else if (blackHoleEnhanced) {
             // Trou noir calculé (une fois par image, pour les deux yeux) : ombre ≈ 2,6 rayons de Schwarzschild
             if (eye == 0) {
-                blackHole.render(r * 0.2f, -z, 8, now, gcSky != 0 ? gcSky : gfx.milkyWay);
+                blackHole.render(r * 0.2f, -z, 8, now, gcSky != 0 ? gcSky : gfx.milkyWay, grab);
             }
             blackHole.draw(rotView, proj, 0, 0, z);
         } else {
@@ -2302,6 +2363,14 @@ public class Game implements VrScene {
             }
             gfx.glow(0, 0, z, 1f, 0.6f, 0.3f, 0.35f, r * 3.2f);
         }
+        gfx.setPreRotation(null);
+        if (cloudTex != 0 && d.kind == Destinations.PLANET) {
+            // Halo bleu de l'atmosphère : anneau dégradé face au joueur, caché par la planète au centre
+            float hs = r * 0.97f / 1.24f;
+            gfx.useTexture(cloudTex, 6);   // (texture inutilisée par ce mode)
+            gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, hs, hs, hs, 0, 90,
+                    new float[]{0.45f, 0.7f, 1f}, null, new float[]{0, 0, 0}, 0.8f, 0);
+        }
         gfx.drawBatch(rotView, proj);
 
         float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
@@ -2316,6 +2385,10 @@ public class Game implements VrScene {
 
     /** Fond céleste : Voie lactée, vraies étoiles, lignes des constellations selon l'option. */
     private void drawCelestial(float[] proj) {
+        drawCelestial(rotView, proj);
+    }
+
+    private void drawCelestial(float[] rotView, float[] proj) {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         gfx.drawMilkyWay(rotView, proj, 1.5f);
         gfx.drawStars(rotView, proj);

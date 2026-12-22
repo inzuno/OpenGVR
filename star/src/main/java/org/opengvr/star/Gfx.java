@@ -46,6 +46,7 @@ public class Gfx {
             "uniform vec3 uLight;\n" +
             "uniform float uAlpha;\n" +
             "uniform float uAmbient;\n" +
+            "uniform float uTerm;\n" +
             "uniform float uBands;\n" +
             "varying vec3 vN;\n" +
             "varying vec3 vP;\n" +
@@ -58,6 +59,11 @@ public class Gfx {
             "  }\n" +
             "  float alpha = uAlpha;\n" +
             "  float d = max(dot(normalize(vN), uLight), 0.0);\n" +
+            // Terminateur net (Lune) : face éclairée presque uniforme, bascule franche vers l'ombre
+            "  if (uTerm > 0.0) {\n" +
+            "    float c = dot(normalize(vN), uLight);\n" +
+            "    d = smoothstep(-uTerm * 0.25, uTerm, c) * (0.82 + 0.18 * max(c, 0.0));\n" +
+            "  }\n" +
             "  if (uTexMode > 6.5) {\n" +   // 7 : sol (moitié basse de la sphère, plus sombre vers le bas)
             "    if (vP.y > 0.0) discard;\n" +
             "    gl_FragColor = vec4(uColor * (0.55 + 0.45 * (1.0 + vP.y)), 1.0);\n" +
@@ -182,7 +188,9 @@ public class Gfx {
 
     /** Lumière ambiante des objets éclairés (0,22 par défaut ; presque nulle pour voir les phases). */
     public float ambient = 0.22f;
-    private int mAmbient;
+    private int mAmbient, mTerm;
+    /** Largeur du terminateur (0 = éclairage mat ordinaire ; petite valeur = limite jour/nuit nette). */
+    public float terminator;
     private int mesh, mPos, mNor, mMvp, mModel, mColor, mColor2, mEmit, mLight, mAlpha, mBands, mTex, mTexMode;
     private int nextTex, nextTexMode;
     private int pts, pPos, pCol, pSize, pMvp, pScale, pBright;
@@ -239,6 +247,7 @@ public class Gfx {
         mLight = GLES20.glGetUniformLocation(mesh, "uLight");
         mAlpha = GLES20.glGetUniformLocation(mesh, "uAlpha");
         mAmbient = GLES20.glGetUniformLocation(mesh, "uAmbient");
+        mTerm = GLES20.glGetUniformLocation(mesh, "uTerm");
         mBands = GLES20.glGetUniformLocation(mesh, "uBands");
         mTex = GLES20.glGetUniformLocation(mesh, "uTex");
         mTexMode = GLES20.glGetUniformLocation(mesh, "uTexMode");
@@ -641,6 +650,7 @@ public class Gfx {
         GLES20.glUniform3f(mLight, light[0], light[1], light[2]);
         GLES20.glUniform1f(mAlpha, alpha);
         GLES20.glUniform1f(mAmbient, ambient);
+        GLES20.glUniform1f(mTerm, terminator);
         GLES20.glUniform1f(mBands, nextTexMode == 1 ? 0 : bands);
         GLES20.glUniform1f(mTexMode, nextTexMode);
         boolean ringTex = nextTexMode == 2 || nextTexMode == 5 || nextTexMode == 6;

@@ -814,11 +814,13 @@ public class StarScene implements VrScene {
                     // La Lune nous montre toujours la même face : centre de la face visible (longitude 0)
                     // tourné vers nous, nord lunaire vers le nord céleste, mers de l'est (Crisium) côté ouest du ciel
                     gfx.setPreRotation(moonOrientation(w));
+                    gfx.terminator = 0.07f;
                 }
                 gfx.useTexture(bodyTex[i], 1);
                 gfx.drawMesh(view, proj, gfx.planet, x, y, z, r, r, r, 0, 0, WHITE3, null,
                         new float[]{0, 0, 0}, 1f, 0);
                 gfx.setPreRotation(null);
+                gfx.terminator = 0;
                 gfx.ambient = 0.22f;
                 if (i != Ephemeris.MOON) {
                     float m = eph.magnitude[i];

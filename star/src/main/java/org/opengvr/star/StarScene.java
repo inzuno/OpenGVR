@@ -177,9 +177,10 @@ public class StarScene implements VrScene {
     /** Crée les étiquettes des points cardinaux (à appeler avant l'initialisation GL). */
     public void addCardinals(String[] names) {
         for (int i = 0; i < 8; i++) {
-            LabelPanel l = new LabelPanel();
-            l.setText(names[i]);
-            l.setPlacement(i % 2 == 0 ? 1.6f : 1.1f, 12f, 0.9f);
+            boolean major = i % 2 == 0;
+            CardinalPanel l = new CardinalPanel(names[i], major);
+            // À 12 m, posés juste au-dessus de l'horizon (environ 5° de haut pour N, E, S, W)
+            l.setPlacement(major ? 1.6f : 1.1f, 12f, major ? 0.75f : 0.55f);
             l.setVisible(false);
             cardinals[i] = l;
             addPanel(l, false);
@@ -416,6 +417,20 @@ public class StarScene implements VrScene {
             a += 360;
         }
         return a;
+    }
+
+    /**
+     * Calibration : le joueur vise le pôle céleste réel (l'étoile Polaire au nord, à moins d'un
+     * degré du pôle) ; on tourne le ciel pour que le pôle calculé tombe sur la visée.
+     * @return le nouveau réglage fin du nord (degrés)
+     */
+    public float calibrateOnPole() {
+        float[] pole = mul(skyToWorld, new float[]{0, latitude >= 0 ? 1 : -1, 0});
+        float aimAz = (float) Math.toDegrees(Math.atan2(aimD[0], -aimD[2]));
+        float poleAz = (float) Math.toDegrees(Math.atan2(pole[0], -pole[2]));
+        manualYaw = wrap(manualYaw - wrap(aimAz - poleAz));
+        lastEphMs = 0;
+        return manualYaw;
     }
 
     /** Cap actuel du regard (degrés depuis le nord, sens horaire), pour l'affichage. */

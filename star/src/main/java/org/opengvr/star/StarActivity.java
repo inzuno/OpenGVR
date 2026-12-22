@@ -48,7 +48,9 @@ import java.util.Locale;
 public class StarActivity extends Activity implements StarScene.Listener, GearVrController.Listener,
         ControllerEvents.Handler, HeadsetPad.Listener, OptionsPanel.Listener, SensorEventListener {
     private static final int ACCENT = Color.rgb(140, 190, 255);
+    /** Directions dans les textes (français) et lettres posées sur l'horizon. */
     private static final String[] CARDINALS = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
+    private static final String[] HORIZON_LETTERS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     private static final String[] CONST_NAMES = {"Non", "Oui, toutes", "Oui, visée"};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -61,7 +63,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     private SensorManager sensors;
     private final float[] rotMatrix = new float[9];
 
-    private final MessagePanel menu = new MessagePanel();
+    private final MessagePanel menu = new MessagePanel(1400, 1150, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
             O_NORTH = 5, O_BLACK_HOLE = 6;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
@@ -76,6 +78,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     /** Fiche ouverte en observation : astre que l'on peut rejoindre en voyage (index de destination), ou -1. */
     private int infoTravel = -1;
     private boolean infoObserve;
+    /** Calibration en cours : la prochaine gâchette indique où est le pôle céleste réel. */
+    private boolean calibrating;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,7 +108,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         loadLocation();
         applyOptions();
 
-        menu.setPlacement(1.6f, 2.2f, 0.05f);
+        menu.setPlacement(1.5f, 2.2f, 0.05f);
         scene.addPanel(menu, false);
         options.setPlacement(1.5f, 2.1f, 0.05f);
         options.setVisible(false);
@@ -123,7 +127,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         hint.setPlacement(1.3f, 2.0f, -0.55f);
         hint.setVisible(false);
         scene.addPanel(hint, true);
-        scene.addCardinals(CARDINALS);
+        scene.addCardinals(HORIZON_LETTERS);
 
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);
@@ -327,13 +331,41 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                         "Vue : " + StarScene.VIEW_NAMES[scene.viewMode] + ".",
                         "Gâchette : fiche de l'astre visé · glisser vers le haut : changer de vue,",
                         "à gauche / à droite : régler le nord (si les étoiles ne tombent pas juste)."},
-                "▶ Reprendre", "👁 Changer de vue", "⚙ Réglages", "⌂ Menu principal");
+                "▶ Reprendre", "👁 Changer de vue", "🧭 Calibrer sur l'étoile Polaire", "⚙ Réglages",
+                "⌂ Menu principal");
     }
 
     private void startObserve() {
         hideMenus();
         scene.post(scene::startObserve);
         showHint("Glissez vers le haut pour changer de vue · Retour : menu");
+    }
+
+    private void startCalibration() {
+        hideMenus();
+        calibrating = true;
+        ui.removeCallbacks(hideHint);
+        hint.setText(scene.latitude >= 0
+                ? "Visez l'étoile Polaire réelle (vue AR) puis gâchette · Retour : annuler"
+                : "Visez le pôle Sud céleste réel puis gâchette · Retour : annuler");
+        hint.setVisible(true);
+        if (scene.viewMode == StarScene.VIEW_VR) {
+            // Il faut voir le vrai ciel : passage à la caméra avec superposition
+            prefs.edit().putInt("star_view", StarScene.VIEW_AR_OVERLAY).apply();
+            applyOptions();
+        }
+    }
+
+    private void finishCalibration() {
+        calibrating = false;
+        scene.post(() -> {
+            float yaw = scene.calibrateOnPole();
+            ui.post(() -> {
+                prefs.edit().putInt("star_north", Math.round(yaw)).apply();
+                applyOptions();
+                showHint("Nord calibré (réglage fin : " + (yaw > 0 ? "+" : "") + Math.round(yaw) + "°)");
+            });
+        });
     }
 
     private void showHint(String text) {
@@ -493,6 +525,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 hideMenus();
                 cycleView();
             } else if (b == 2) {
+                startCalibration();
+            } else if (b == 3) {
                 openOptions();
             } else {
                 scene.post(scene::toHome);
@@ -517,7 +551,10 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             return;
         }
         int s = scene.getState();
-        if (options.isVisible()) {
+        if (calibrating) {
+            calibrating = false;
+            showHint("Calibration annulée");
+        } else if (options.isVisible()) {
             onOptionsClose();
         } else if (info.isVisible()) {
             info.setVisible(false);
@@ -554,6 +591,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         if (!triggerOnMenu) {
             if (s == StarScene.VISIT && !info.isVisible() && scene.grabAmount() < 3) {
                 showVisitInfo();
+            } else if (s == StarScene.OBSERVE && calibrating) {
+                finishCalibration();
             } else if (s == StarScene.OBSERVE && !menu.isVisible() && !options.isVisible()) {
                 showObserveInfo();
             }

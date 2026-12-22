@@ -60,6 +60,9 @@ public class HeadsetPad {
         this.listener = listener;
     }
 
+    /** Heure (uptimeMillis) du dernier geste sur le pavé ou les boutons du casque (voir AimSource). */
+    public static volatile long lastInputMs;
+
     public static boolean isHeadset(InputDevice d) {
         if (d == null || d.getName() == null) {
             return false;
@@ -74,6 +77,7 @@ public class HeadsetPad {
             return false;
         }
         long now = SystemClock.uptimeMillis();
+        lastInputMs = now;
         int action = ev.getActionMasked();
 
         // Mode simplifié (sans mode VR Android) : seulement toucher / relâcher en relatif
@@ -154,6 +158,7 @@ public class HeadsetPad {
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
             return false;
         }
+        lastInputMs = SystemClock.uptimeMillis();
         if (e.getAction() == KeyEvent.ACTION_UP) {
             boolean longPress = e.getEventTime() - e.getDownTime() > 700;
             if (code == KeyEvent.KEYCODE_BACK) {

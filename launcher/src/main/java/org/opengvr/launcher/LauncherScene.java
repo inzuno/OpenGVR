@@ -38,6 +38,8 @@ public class LauncherScene implements VrScene {
     private final float[] hit = new float[3];
     private final float[] uv = new float[2];
     private boolean onMenu, usingController;
+    /** Visée manette ou regard (les commandes du casque restent utilisables). */
+    private final org.opengvr.core.AimSource aimSource = new org.opengvr.core.AimSource();
 
     private static final float MENU_WIDTH = 3.6f, MENU_HEIGHT = 1.8f, MENU_DIST = 2.6f;
     private static final float[] LASER = {0.3f, 0.7f, 1f, 0.6f};
@@ -117,7 +119,7 @@ public class LauncherScene implements VrScene {
         }
 
         ControllerState cs = controller != null ? controller.getState() : null;
-        usingController = cs != null && cs.connected;
+        usingController = aimSource.useController(cs);
         if (usingController) {
             origin[0] = settings.leftHanded ? -0.2f : 0.2f;
             origin[1] = -0.45f;

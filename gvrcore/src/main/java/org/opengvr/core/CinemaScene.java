@@ -66,6 +66,8 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
     private boolean pointerOnScreen;
     private boolean panelHit;
     private boolean usingController;
+    /** Visée manette ou regard (les commandes du casque restent utilisables). */
+    private final AimSource aimSource = new AimSource();
 
     private static final float[] LASER = {0.3f, 0.7f, 1f, 0.6f};
     private static final float[] CURSOR = {1f, 1f, 1f, 0.9f};
@@ -269,7 +271,7 @@ public class CinemaScene implements VrScene, SurfaceTexture.OnFrameAvailableList
         updatePanelsYaw(headRotation);
 
         ControllerState cs = controller != null ? controller.getState() : null;
-        usingController = cs != null && cs.connected;
+        usingController = aimSource.useController(cs);
         if (usingController) {
             rayOrigin[0] = s.leftHanded ? -0.2f : 0.2f;
             rayOrigin[1] = -0.45f;

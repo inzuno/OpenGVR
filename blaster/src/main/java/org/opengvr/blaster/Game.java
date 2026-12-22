@@ -307,6 +307,8 @@ public class Game implements VrScene {
     // Visée (monde)
     private final float[] aimO = new float[3], aimD = new float[3];
     private boolean usingController;
+    /** Visée manette ou regard (les commandes du casque restent utilisables). */
+    private final org.opengvr.core.AimSource aimSource = new org.opengvr.core.AimSource();
     private final float[] head = new float[9];
     private final float[] edge = new float[12];
     private final float[] flashColor = new float[3];
@@ -582,7 +584,7 @@ public class Game implements VrScene {
 
         // Visée : manette si connectée, sinon le regard
         ControllerState cs = controller.getState();
-        usingController = cs != null && cs.connected;
+        usingController = aimSource.useController(cs);
         if (usingController) {
             aimO[0] = 0.2f;
             aimO[1] = -0.45f;

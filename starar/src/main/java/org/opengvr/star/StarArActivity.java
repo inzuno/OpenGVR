@@ -220,6 +220,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         root.addView(sheet);
 
         setContentView(root);
+        // Plein écran : barres du système masquées (elles reviennent d'un glissement depuis le bord)
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         layoutForOrientation();
     }
 
@@ -354,7 +358,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             }
             view[3] = view[7] = view[11] = view[12] = view[13] = view[14] = 0;
             view[15] = 1;
-            float fy = fovY;
+            // Champ de vision réglé sur le plus petit côté de l'écran (portrait comme paysage)
+            float fy = aspect >= 1 ? fovY
+                    : (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fovY) / 2) / aspect));
             if (scene.getState() == StarScene.OBSERVE && scene.viewMode != StarScene.VIEW_VR && passthrough.isAvailable()) {
                 // Réalité augmentée : même champ que la caméra, l'image remplit l'écran
                 double hf = passthrough.horizontalFov();

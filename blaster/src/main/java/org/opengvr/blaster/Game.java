@@ -67,7 +67,7 @@ public class Game implements VrScene {
     }
 
     static String vBoss(Planets.Planet p) {
-        return "Alerte. Boss " + p.boss + " détecté.";
+        return "Alerte. Vaisseau lourd en approche. Classe " + p.boss + ".";
     }
 
     static String vWeapon(int w) {
@@ -667,9 +667,11 @@ public class Game implements VrScene {
         enemies.add(drone());
     }
 
+    /** Position de départ n'importe où autour du joueur : devant, derrière, au-dessus, en dessous. */
     private void place(Enemy e, float dist) {
         double az = rnd.nextDouble() * 2 * Math.PI;
-        double el = Math.toRadians(-12 + rnd.nextDouble() * 40);
+        // Élévation répartie sur la sphère (pas seulement autour de l'horizon), sauf pile au zénith/nadir
+        double el = Math.asin(Math.max(-0.92, Math.min(0.94, rnd.nextDouble() * 2 - 1)));
         e.x = (float) (Math.cos(el) * Math.sin(az) * dist);
         e.y = (float) (Math.sin(el) * dist);
         e.z = (float) (-Math.cos(el) * Math.cos(az) * dist);
@@ -731,10 +733,10 @@ public class Game implements VrScene {
         Enemy e = new Enemy();
         e.kind = METEOR;
         float d = 26 + delay * 4;
-        float el = (rnd.nextFloat() - 0.3f) * 0.5f;
-        e.x = (float) Math.sin(az) * d;
-        e.y = el * d;
-        e.z = (float) -Math.cos(az) * d;
+        float el = (float) Math.asin(rnd.nextFloat() * 1.6f - 0.8f);
+        e.x = (float) (Math.sin(az) * Math.cos(el) * d);
+        e.y = (float) Math.sin(el) * d;
+        e.z = (float) (-Math.cos(az) * Math.cos(el) * d);
         // Vise près du joueur
         float tx = (rnd.nextFloat() - 0.5f) * 2.2f, ty = (rnd.nextFloat() - 0.5f) * 1.6f, tz = (rnd.nextFloat() - 0.5f) * 2.2f;
         float dx = tx - e.x, dy = ty - e.y, dz = tz - e.z, l = len(dx, dy, dz);
@@ -758,9 +760,10 @@ public class Game implements VrScene {
             fwd[2] = -1;
             l = 1;
         }
-        b.x = fwd[0] / l * 20;
-        b.y = 3;
-        b.z = fwd[2] / l * 20;
+        float el = (rnd.nextFloat() - 0.4f) * 1.1f;
+        b.x = fwd[0] / l * 20 * (float) Math.cos(el);
+        b.y = 20 * (float) Math.sin(el);
+        b.z = fwd[2] / l * 20 * (float) Math.cos(el);
         enemies.add(b);
         bossHpTotal = p.bossHp * (p.power == Planets.SPLIT ? 3 : 1);
         if (p.power == Planets.SATELLITES) {
@@ -888,7 +891,7 @@ public class Game implements VrScene {
                     }
                     rotateAround(e, e.orbitSpeed * dt);
                     e.y += (float) Math.sin(e.t * 1.3f + e.bob) * dt * 0.3f;
-                    e.y = Math.max(-1.5f, Math.min(6f, e.y));
+                    e.y = Math.max(-0.92f * e.targetDist, Math.min(0.94f * e.targetDist, e.y));
                     break;
                 }
             }
@@ -935,10 +938,7 @@ public class Game implements VrScene {
             case Planets.TELEPORT:
                 if (b.abilityTimer <= 0) {
                     explode(b.x, b.y, b.z, 0.7f, 0.7f, 1f, 20);
-                    double az = rnd.nextDouble() * 2 * Math.PI;
-                    b.x = (float) Math.sin(az) * 9;
-                    b.z = (float) -Math.cos(az) * 9;
-                    b.y = rnd.nextFloat() * 4;
+                    place(b, 9);
                     b.abilityTimer = 3.5f;
                 }
                 if (b.fireTimer <= 0) {

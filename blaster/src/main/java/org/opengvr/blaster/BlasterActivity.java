@@ -108,7 +108,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private final Runnable refresh = new Runnable() {
         @Override
         public void run() {
-            hud.set(game.hud, game.hudHull, game.hudWeapon, game.bossBar, Planets.ALL[game.level].boss, game.stationBar);
+            hud.set(game.hud, game.hudHull, game.hudWeapon, game.bossBar, "Classe " + Planets.ALL[game.level].boss,
+                    game.stationBar);
             ui.postDelayed(this, 120);
         }
     };
@@ -155,7 +156,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                 hud.setVisible(true);
                 recenter();
                 banner.show("Planète " + p.name, ACCENT, new String[]{"Niveau " + (game.level + 1) + " sur "
-                        + Planets.ALL.length + " · boss : " + p.boss, Planets.HAZARDS[game.level],
+                        + Planets.ALL.length + " · vaisseau lourd : classe " + p.boss, Planets.HAZARDS[game.level],
                         "Tirez sur les caisses pour changer d'arme."});
                 break;
             case Game.PLAY:
@@ -165,7 +166,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                 hud.setVisible(true);
                 break;
             case Game.BOSS_INTRO:
-                banner.show("⚠ " + p.boss, DANGER, new String[]{"Il " + p.ability + ".", p.tip});
+                banner.show("⚠ Vaisseau lourd", DANGER, new String[]{"Classe " + p.boss + " en approche.",
+                        "Il " + p.ability + ".", p.tip});
                 break;
             case Game.CLEAR: {
                 banner.setVisible(false);

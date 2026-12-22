@@ -142,7 +142,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private void applyNight() {
         scene.nightMode = night;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = night ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        lp.screenBrightness = night ? Math.max(0.01f, pref("star_night_bright", 15) / 100f)
+                : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         getWindow().setAttributes(lp);
         if (root == null) {
             return;
@@ -722,7 +723,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
                 "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple"),
-                "Mode nuit (rouge, garde les yeux habitués au noir) : " + (night ? "oui" : "non")};
+                "Mode nuit (rouge, garde les yeux habitués au noir) : " + (night ? "oui" : "non"),
+                "Luminosité en mode nuit : " + pref("star_night_bright", 15) + " %"};
         dialog().setCustomTitle(settingsTitle()).setItems(items, (d, w) -> {
             switch (w) {
                 case 0: {
@@ -781,6 +783,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                     });
                     break;
                 }
+                case 11:
+                    showNightBrightness();
+                    break;
                 case 10:
                     choose("Mode nuit", new String[]{"Non", "Oui : tout en rouge, écran au minimum"}, night ? 1 : 0,
                             k -> prefs.edit().putInt("star_night", k).apply());
@@ -911,6 +916,28 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }
     }
 
+    /** Curseur de la luminosité de l'écran en mode nuit, appliqué en direct. */
+    private void showNightBrightness() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        addSlider(box, "Luminosité de l'écran", " %", 1, 60, pref("star_night_bright", 15), 1, v -> {
+            prefs.edit().putInt("star_night_bright", Math.round(v)).apply();
+            if (night) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = Math.max(0.01f, v / 100f);
+                getWindow().setAttributes(lp);
+            }
+        });
+        AlertDialog dlg = dialog().setTitle("Luminosité en mode nuit").setView(box)
+                .setPositiveButton("OK", (d, w) -> ui.post(this::showOptions)).create();
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setGravity(Gravity.BOTTOM);
+            dlg.getWindow().setDimAmount(0f);
+        }
+    }
+
     private interface FloatSetter {
         void set(float v);
     }
@@ -921,6 +948,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t.setPadding(0, dp(10), 0, 0);
         android.widget.SeekBar sb = new android.widget.SeekBar(this);
+        if (night) {
+            t.setTextColor(col(Color.WHITE));
+            android.content.res.ColorStateList red = android.content.res.ColorStateList.valueOf(col(Color.WHITE));
+            sb.setProgressTintList(red);
+            sb.setThumbTintList(red);
+        }
         int steps = Math.round((max - min) / step);
         sb.setMax(steps);
         sb.setProgress(Math.round((Math.max(min, Math.min(max, value)) - min) / step));

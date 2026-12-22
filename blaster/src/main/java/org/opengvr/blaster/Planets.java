@@ -52,6 +52,18 @@ public final class Planets {
                     "se divise", "Chaque fois qu'il tombe, il se divise en deux.", 24, 60),
     };
 
+    /** Danger propre à chaque planète (dans l'ordre de ALL). */
+    public static final String[] HAZARDS = {
+            "Éruptions solaires : à l'alerte, détournez le regard du Soleil.",
+            "Brouillard acide : les ennemis lointains sont invisibles. Drones kamikazes.",
+            "Protégez la station spatiale : les drones l'attaquent aussi.",
+            "Pluies de météorites : détruisez-les avant l'impact.",
+            "Orages et drones blindés, très résistants.",
+            "Champ de débris de glace qui arrête les tirs. Essaims de mini-drones.",
+            "Drones camouflés, presque invisibles : fiez-vous au son et au bord rouge.",
+            "Vents violents qui dévient les tirs. Essaims et kamikazes.",
+    };
+
     private Planets() {
     }
 }

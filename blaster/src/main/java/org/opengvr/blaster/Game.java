@@ -11,6 +11,7 @@ import org.opengvr.core.gl.Shapes;
 import org.opengvr.core.ui.UiPanel;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
@@ -18,10 +19,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Le jeu et sa scène VR (thread GL) : voyage de planète en planète, vagues de drones puis un boss
- * alien. Le joueur est au centre, les ennemis l'entourent sur 360° ; la manette (ou le regard)
- * vise, la gâchette tire. Les menaces hors du champ de vision sont signalées par une lueur rouge
- * sur le bord, un bip placé dans l'espace et la voix de l'assistant.
+ * Le jeu et sa scène VR (thread GL) : voyage de planète en planète. Chaque planète a ses ennemis,
+ * son danger (éruptions, brouillard, station à protéger, météorites, orages, débris de glace,
+ * camouflage, vents) et son boss. Le joueur est au centre, les ennemis l'entourent sur 360° ; la
+ * manette (ou le regard) vise, la gâchette tire. Armes à ramasser dans des caisses (une seule à la
+ * fois), bonus (cadence, réparation, onde de choc), coque avec barre de vie.
  */
 public class Game implements VrScene {
     public static final int MENU = 0, INTRO = 1, PLAY = 2, BOSS_INTRO = 3, BOSS = 4, CLEAR = 5, OVER = 6, VICTORY = 7,
@@ -32,35 +34,100 @@ public class Game implements VrScene {
         void onGameState(int state);
     }
 
-    private static final int DRONE = 0, BOSS_KIND = 1, SATELLITE = 2;
-    private static final int BONUS_RAPID = 0, BONUS_LIFE = 1, BONUS_BOMB = 2;
+    // --- Armes ---
+    public static final int W_PISTOL = 0, W_SMG = 1, W_SHOTGUN = 2, W_DUAL = 3, W_BAZOOKA = 4;
+    public static final String[] WEAPONS = {"Pistolet laser", "Mitraillette", "Pompe", "Double pistolet", "Bazooka"};
+    private static final float[] COOLDOWN = {0.22f, 0.075f, 0.8f, 0.12f, 1.1f};
+    private static final int[] AMMO = {-1, 220, 30, 180, 14};
+    private static final float[][] WEAPON_COLOR = {{0.35f, 0.85f, 1f}, {1f, 0.85f, 0.3f}, {1f, 0.5f, 0.2f},
+            {0.5f, 1f, 0.6f}, {1f, 0.3f, 0.3f}};
+
+    // --- Ennemis ---
+    private static final int DRONE = 0, BOSS_KIND = 1, SATELLITE = 2, KAMIKAZE = 3, TANK = 4, SWARM = 5,
+            METEOR = 6, ICE = 7;
+    private static final int BONUS_RAPID = 0, BONUS_REPAIR = 1, BONUS_BOMB = 2;
+
+    // --- Phrases de l'assistant (voix robot préparée à l'avance) ---
+    static final String V_BEHIND = "Contact arrière.", V_LEFT = "Contact à gauche.", V_RIGHT = "Contact à droite.",
+            V_UP = "Contact au-dessus.", V_DOWN = "Contact en dessous.", V_HULL = "Coque critique.",
+            V_REPAIR = "Réparation effectuée.", V_RAPID = "Cadence augmentée.", V_BOMB = "Onde de choc.",
+            V_EMPTY = "Munitions épuisées. Retour au pistolet.", V_FLARE = "Éruption solaire imminente. Détournez le regard.",
+            V_METEOR = "Pluie de météorites.", V_STATION = "Station attaquée.", V_STATION_LOST = "Station détruite.",
+            V_DESTROYED = "Vaisseau détruit.", V_VICTORY = "Système solaire sécurisé. Mission accomplie.",
+            V_REINF = "Renforts ennemis.", V_CLOAK = "Cible camouflée.", V_SPLIT = "Division détectée.",
+            V_WIND = "Vents violents. Trajectoires déviées.", V_FOG = "Brouillard acide. Visibilité réduite.",
+            V_KAMI = "Kamikaze en approche.", V_BLIND = "Capteurs saturés.";
+
+    static String vSector(Planets.Planet p) {
+        return "Secteur " + p.name + ". Engagement.";
+    }
+
+    static String vClear(Planets.Planet p) {
+        return "Secteur " + p.name + " sécurisé.";
+    }
+
+    static String vBoss(Planets.Planet p) {
+        return "Alerte. Boss " + p.boss + " détecté.";
+    }
+
+    static String vWeapon(int w) {
+        return "Arme acquise : " + WEAPONS[w].toLowerCase() + ".";
+    }
+
+    /** Toutes les phrases, pour préparer la voix robot au démarrage. */
+    public static List<String> allPhrases() {
+        List<String> l = new ArrayList<>(Arrays.asList(V_BEHIND, V_LEFT, V_RIGHT, V_UP, V_DOWN, V_HULL, V_REPAIR,
+                V_RAPID, V_BOMB, V_EMPTY, V_FLARE, V_METEOR, V_STATION, V_STATION_LOST, V_DESTROYED, V_VICTORY,
+                V_REINF, V_CLOAK, V_SPLIT, V_WIND, V_FOG, V_KAMI, V_BLIND));
+        for (Planets.Planet p : Planets.ALL) {
+            l.add(vSector(p));
+            l.add(vClear(p));
+            l.add(vBoss(p));
+        }
+        for (int w = 1; w < WEAPONS.length; w++) {
+            l.add(vWeapon(w));
+        }
+        return l;
+    }
+
     private static final float IPD = 0.063f;
-    private static final float[] CYAN = {0.35f, 0.85f, 1f, 0.9f};
     private static final float[] AIM = {0.4f, 0.8f, 1f, 0.35f};
     private static final float[] DOT = {1f, 1f, 1f, 0.9f};
 
     private static class Enemy {
         int kind;
-        float x, y, z;
+        float x, y, z, vx, vy, vz;
         float hp, maxHp, radius;
-        float t, fireTimer, orbit, orbitSpeed, targetDist, bob;
-        float alpha = 1f;
+        float t, fireTimer, orbitSpeed, targetDist, bob;
+        float alpha = 1f, reveal;
         boolean shielded;
         int gen;
-        float abilityTimer;
+        float abilityTimer, orbit;
         Enemy parent;
     }
 
     private static class Orb {
         float x, y, z, vx, vy, vz;
         float life = 12f;
+        boolean atStation;
+    }
+
+    private static class Rocket {
+        float x, y, z, vx, vy, vz, life = 4f;
+    }
+
+    private static class Beam {
+        float ox, oy, oz, ex, ey, ez, t;
+        float[] color;
     }
 
     private static class Particle {
         float x, y, z, vx, vy, vz, life, max, r, g, b, size;
     }
 
-    private static class Capsule {
+    /** Bonus (sphère) ou caisse d'arme (cube) : on tire dessus pour le prendre. */
+    private static class Pickup {
+        boolean crate;
         int type;
         float x, y, z, t;
     }
@@ -72,7 +139,7 @@ public class Game implements VrScene {
     private final Gfx gfx = new Gfx();
     private final Shapes shapes = new Shapes();
 
-    // Panneaux : fixés à la tête (HUD) ou dans l'espace (menus)
+    // Panneaux : fixés à la tête (bandeau) ou dans l'espace (menus)
     private final List<UiPanel> headPanels = new CopyOnWriteArrayList<>();
     private final List<UiPanel> worldPanels = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<UiPanel> pendingInit = new CopyOnWriteArrayList<>();
@@ -84,27 +151,47 @@ public class Game implements VrScene {
     private int resumeState;
     private float stateTime;
     public volatile int level;
-    public volatile int score, lives = 3;
+    public volatile int score;
+    /** Coque du vaisseau (0..100). */
+    private float hull = 100;
+    private boolean hullWarned;
+    private int weapon = W_PISTOL, ammo = -1;
+    private boolean dualRight;
     private int toSpawn;
-    private float spawnTimer, invuln, rapidTime, fireCooldown, beamTime, flash, pingTimer, voiceTimer;
+    private float spawnTimer, invuln, rapidTime, fireCooldown, flash, pingTimer, voiceTimer;
+    private float crateTimer, repairTimer, hazardTimer, blind, lightning;
+    private final float[] blindColor = new float[3];
+    private boolean flareWarned;
+    private float windAngle;
+    private final float[] wind = new float[3];
     private final List<Enemy> enemies = new ArrayList<>();
     private final List<Orb> orbs = new ArrayList<>();
+    private final List<Rocket> rockets = new ArrayList<>();
+    private final List<Beam> beams = new ArrayList<>();
     private final List<Particle> particles = new ArrayList<>();
-    private final List<Capsule> capsules = new ArrayList<>();
-    private Enemy boss;
+    private final List<Pickup> pickups = new ArrayList<>();
     private float bossHpTotal;
+    // Station spatiale à protéger (Terre)
+    private boolean station;
+    private float stationHp, stationX, stationY, stationZ;
+    private boolean stationWarned;
     private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
     private volatile boolean triggerHeld;
     private long lastNs;
 
     // Visée (monde)
-    private final float[] aimO = new float[3], aimD = new float[3], beamEnd = new float[3];
+    private final float[] aimO = new float[3], aimD = new float[3];
     private boolean usingController;
     private final float[] head = new float[9];
     private final float[] edge = new float[12];
     private final float[] flashColor = new float[3];
     private final float[] rotView = new float[16], eyeView = new float[16];
     private float planetSpin;
+    private static final float[] SUN = {-0.55f, 0.33f, 0.77f};
+
+    // Bandeau (lu par le thread principal)
+    public volatile String hud = "", hudWeapon = "";
+    public volatile float hudHull = 1, bossBar = -1, stationBar = -1;
 
     public Game(Audio audio, GearVrController controller, Listener listener) {
         this.audio = audio;
@@ -152,22 +239,56 @@ public class Game implements VrScene {
         if (newGame) {
             score = 0;
         }
-        lives = 3;
+        hull = 100;
+        hullWarned = false;
+        weapon = W_PISTOL;
+        ammo = -1;
         enemies.clear();
         orbs.clear();
-        capsules.clear();
+        rockets.clear();
+        pickups.clear();
         particles.clear();
-        boss = null;
-        rapidTime = 0;
+        beams.clear();
+        rapidTime = blind = lightning = 0;
         Planets.Planet p = Planets.ALL[level];
         toSpawn = p.drones;
-        spawnTimer = 3f;
+        spawnTimer = 3.5f;
+        crateTimer = 14f;
+        repairTimer = 30f;
+        hazardTimer = level == 0 ? 20f : level == 3 ? 12f : 8f;
+        flareWarned = false;
+        stationWarned = false;
+        station = level == 2;
+        if (station) {
+            // Station devant le joueur, un peu en contrebas
+            stationHp = 100;
+            stationX = 0;
+            stationY = -1.4f;
+            stationZ = -6.5f;
+        }
+        if (level == 5) {
+            // Saturne : champ de débris de glace autour du joueur
+            for (int i = 0; i < 18; i++) {
+                Enemy c = new Enemy();
+                c.kind = ICE;
+                double az = rnd.nextDouble() * 2 * Math.PI;
+                float d = 3.5f + rnd.nextFloat() * 5f;
+                c.x = (float) Math.sin(az) * d;
+                c.z = (float) -Math.cos(az) * d;
+                c.y = -1.5f + rnd.nextFloat() * 4f;
+                c.hp = c.maxHp = 3;
+                c.radius = 0.45f + rnd.nextFloat() * 0.35f;
+                c.orbitSpeed = 0.03f + rnd.nextFloat() * 0.04f;
+                c.bob = rnd.nextFloat() * 360;
+                enemies.add(c);
+            }
+        }
         setState(INTRO);
-        audio.say("Planète " + p.name + ". " + p.drones + " drones en approche.", 0, 0, true);
+        audio.say(vSector(p), 0, 0, true);
     }
 
     public void pause() {
-        if (state == PLAY || state == BOSS || state == INTRO || state == BOSS_INTRO) {
+        if (playing()) {
             resumeState = state;
             setState(PAUSE);
         }
@@ -183,8 +304,8 @@ public class Game implements VrScene {
     public void toMenu() {
         enemies.clear();
         orbs.clear();
-        capsules.clear();
-        boss = null;
+        pickups.clear();
+        rockets.clear();
         setState(MENU);
     }
 
@@ -192,47 +313,44 @@ public class Game implements VrScene {
         return state == PLAY || state == BOSS || state == INTRO || state == BOSS_INTRO;
     }
 
-    /** Bandeau et vie du boss, calculés à chaque image sur le thread du jeu (lecture sans risque). */
-    public volatile String hud = "";
-    public volatile float bossBar = -1;
-
-    private String hudLine() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < lives; i++) {
-            sb.append('♥');
-        }
-        sb.append("   ").append(score).append(" pts   ").append(Planets.ALL[level].name);
-        if (state == PLAY || state == INTRO) {
-            sb.append("   drones : ").append(toSpawn + countDrones());
-        }
-        if (rapidTime > 0) {
-            sb.append("   ⚡ tir rapide");
-        }
-        return sb.toString();
+    private static boolean hostile(Enemy e) {
+        return e.kind == DRONE || e.kind == KAMIKAZE || e.kind == TANK || e.kind == SWARM;
     }
 
-    /** Vie du boss (0..1), ou -1 s'il n'y a pas de boss. */
-    private float bossLife() {
-        if (boss == null && state != BOSS) {
-            return -1;
+    private int countHostiles() {
+        int n = 0;
+        for (Enemy e : enemies) {
+            if (hostile(e)) {
+                n++;
+            }
         }
+        return n;
+    }
+
+    private float bossLife() {
         float hp = 0;
         for (Enemy e : enemies) {
             if (e.kind == BOSS_KIND) {
                 hp += Math.max(0, e.hp);
             }
         }
-        return bossHpTotal > 0 ? hp / bossHpTotal : 0;
+        return bossHpTotal > 0 ? Math.min(1f, hp / bossHpTotal) : 0;
     }
 
-    private int countDrones() {
-        int n = 0;
-        for (Enemy e : enemies) {
-            if (e.kind == DRONE) {
-                n++;
-            }
+    private void updateHud() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(score).append(" pts   ").append(Planets.ALL[level].name);
+        if (state == PLAY || state == INTRO) {
+            sb.append("   ennemis : ").append(toSpawn + countHostiles());
         }
-        return n;
+        if (rapidTime > 0) {
+            sb.append("   ⚡ cadence");
+        }
+        hud = sb.toString();
+        hudWeapon = WEAPONS[weapon] + (ammo >= 0 ? "  " + ammo : "  ∞");
+        hudHull = hull / 100f;
+        bossBar = state == BOSS ? bossLife() : -1;
+        stationBar = station && playing() ? stationHp / 100f : -1;
     }
 
     // --- VrScene ---
@@ -291,14 +409,13 @@ public class Game implements VrScene {
             update(dt);
         } else {
             updateParticles(dt);
+            flash = Math.max(0, flash - dt * 2.5f);
+            blind = Math.max(0, blind - dt);
+            lightning = Math.max(0, lightning - dt);
         }
         planetSpin += dt * 2f;
-        if (!playing()) {
-            flash = Math.max(0, flash - dt * 2.5f);
-        }
         computeThreats(dt);
-        hud = hudLine();
-        bossBar = state == BOSS ? bossLife() : -1;
+        updateHud();
     }
 
     private void updatePanels() {
@@ -317,36 +434,39 @@ public class Game implements VrScene {
         pointerButton = hitB;
     }
 
-    // --- Mise à jour du jeu ---
+    // --- Mise à jour ---
 
     private void update(float dt) {
         stateTime += dt;
         invuln = Math.max(0, invuln - dt);
         rapidTime = Math.max(0, rapidTime - dt);
         fireCooldown -= dt;
-        beamTime -= dt;
         flash = Math.max(0, flash - dt * 2.5f);
+        blind = Math.max(0, blind - dt);
+        lightning = Math.max(0, lightning - dt);
         Planets.Planet planet = Planets.ALL[level];
+        boolean fighting = state == PLAY || state == BOSS;
 
         switch (state) {
             case INTRO:
-                if (stateTime > 4f) {
+                if (stateTime > 4.5f) {
                     setState(PLAY);
+                    hazardAnnounce();
                 }
                 break;
             case PLAY:
                 spawnTimer -= dt;
-                int maxAlive = Math.min(6, (level == 0 ? 2 : 3) + level / 3 + (int) (stateTime / 60));
-                if (toSpawn > 0 && spawnTimer <= 0 && countDrones() < maxAlive) {
-                    enemies.add(spawnDrone());
+                int maxAlive = Math.min(7, (level == 0 ? 2 : 3) + level / 3 + (int) (stateTime / 60));
+                if (toSpawn > 0 && spawnTimer <= 0 && countHostiles() < maxAlive) {
+                    spawnWaveUnit();
                     toSpawn--;
                     spawnTimer = Math.max(0.8f, 2.8f - level * 0.2f) * (0.6f + rnd.nextFloat() * 0.8f);
                 }
-                if (toSpawn == 0 && countDrones() == 0) {
+                if (toSpawn == 0 && countHostiles() == 0) {
                     orbs.clear();
                     setState(BOSS_INTRO);
                     audio.play(Audio.ALERT);
-                    audio.say("Attention ! Le boss " + planet.boss + " arrive. Il " + planet.ability + ".", 0, 0, true);
+                    audio.say(vBoss(planet), 0, 0, true);
                 }
                 break;
             case BOSS_INTRO:
@@ -363,58 +483,274 @@ public class Game implements VrScene {
                     }
                 }
                 if (!alive) {
-                    boss = null;
                     orbs.clear();
-                    score += 1000 * (level + 1);
+                    score += 1000 * (level + 1) + (int) hull * 10;
                     if (level == Planets.ALL.length - 1) {
                         setState(VICTORY);
-                        audio.say("Bravo ! Le système solaire est libéré !", 0, 0, true);
+                        audio.say(V_VICTORY, 0, 0, true);
                     } else {
                         setState(CLEAR);
-                        audio.say(planet.name + " est libérée ! Cap sur " + Planets.ALL[level + 1].name + ".", 0, 0, true);
+                        audio.say(vClear(planet), 0, 0, true);
                     }
                 }
-                break;
-            case CLEAR:
                 break;
             default:
                 break;
         }
 
         // Tir du joueur (gâchette maintenue = tir continu)
-        if (triggerHeld && fireCooldown <= 0 && (state == PLAY || state == BOSS || state == BOSS_INTRO)) {
+        if (triggerHeld && fireCooldown <= 0 && (fighting || state == BOSS_INTRO)) {
             fire();
-            fireCooldown = rapidTime > 0 ? 0.09f : 0.22f;
+            fireCooldown = COOLDOWN[weapon] * (rapidTime > 0 ? 0.45f : 1f);
         }
 
+        if (fighting) {
+            updateHazards(dt);
+            // Caisses d'armes et réparation de temps en temps
+            crateTimer -= dt;
+            if (crateTimer <= 0) {
+                spawnPickup(true, randomOtherWeapon(), null);
+                crateTimer = 20f + rnd.nextFloat() * 10f;
+            }
+            repairTimer -= dt;
+            if (repairTimer <= 0 && hull < 65) {
+                spawnPickup(false, BONUS_REPAIR, null);
+                repairTimer = 28f;
+            }
+        }
         updateEnemies(dt, planet);
         updateOrbs(dt);
-        updateCapsules(dt);
+        updateRockets(dt);
+        updatePickups(dt);
         updateParticles(dt);
+        for (Iterator<Beam> it = beams.iterator(); it.hasNext(); ) {
+            Beam b = it.next();
+            b.t -= dt;
+            if (b.t <= 0) {
+                it.remove();
+            }
+        }
     }
 
-    private Enemy spawnDrone() {
-        Enemy e = new Enemy();
-        e.kind = DRONE;
+    // --- Dangers des planètes ---
+
+    private void hazardAnnounce() {
+        switch (level) {
+            case 1: audio.say(V_FOG, 0, 0, false); break;
+            case 2: audio.say(V_STATION, 0, 0, false); break;
+            case 6: audio.say(V_CLOAK, 0, 0, false); break;
+            case 7: audio.say(V_WIND, 0, 0, false); break;
+            default: break;
+        }
+    }
+
+    private void updateHazards(float dt) {
+        hazardTimer -= dt;
+        switch (level) {
+            case 0:
+                // Mercure : éruption solaire, aveuglante si l'on regarde vers le Soleil
+                if (hazardTimer <= 3.5f && !flareWarned) {
+                    flareWarned = true;
+                    audio.play(Audio.ALERT);
+                    audio.say(V_FLARE, 0, 0, true);
+                }
+                if (hazardTimer <= 0) {
+                    float dot = -(head[2] * SUN[0] + head[5] * SUN[1] + head[8] * SUN[2]);
+                    if (dot > 0.55f) {
+                        blind = 2.8f;
+                        audio.say(V_BLIND, 0, 0, true);
+                    } else {
+                        lightning = 0.35f;
+                    }
+                    audio.play(Audio.BOOM, 0, false, 0.5f);
+                    flareWarned = false;
+                    hazardTimer = 22f + rnd.nextFloat() * 8f;
+                }
+                break;
+            case 3:
+                // Mars : pluie de météorites venant d'une direction
+                if (hazardTimer <= 0) {
+                    double az = rnd.nextDouble() * 2 * Math.PI;
+                    int n = 4 + rnd.nextInt(3);
+                    for (int i = 0; i < n; i++) {
+                        enemies.add(meteor(az + (rnd.nextFloat() - 0.5f) * 0.5f, i * 0.9f));
+                    }
+                    float[] hs = headSpace((float) Math.sin(az), 0, (float) -Math.cos(az));
+                    audio.say(V_METEOR, pan(hs), 0, true);
+                    hazardTimer = 13f + rnd.nextFloat() * 6f;
+                }
+                break;
+            case 4:
+                // Jupiter : éclairs d'orage
+                if (hazardTimer <= 0) {
+                    lightning = 0.25f;
+                    audio.play(Audio.BOOM, (rnd.nextFloat() - 0.5f) * 1.6f, false, 0.45f);
+                    hazardTimer = 5f + rnd.nextFloat() * 8f;
+                }
+                break;
+            case 7:
+                // Neptune : vent qui tourne lentement et pousse les tirs
+                windAngle += dt * 0.12f;
+                wind[0] = (float) Math.cos(windAngle) * 1.3f;
+                wind[2] = (float) Math.sin(windAngle) * 1.3f;
+                if (particles.size() < 300) {
+                    for (int i = 0; i < 2; i++) {
+                        Particle p = new Particle();
+                        p.x = (rnd.nextFloat() - 0.5f) * 20 - wind[0] * 6;
+                        p.y = (rnd.nextFloat() - 0.4f) * 8;
+                        p.z = (rnd.nextFloat() - 0.5f) * 20 - wind[2] * 6;
+                        p.vx = wind[0] * 9;
+                        p.vz = wind[2] * 9;
+                        p.life = p.max = 1.6f;
+                        p.r = 0.5f;
+                        p.g = 0.7f;
+                        p.b = 1f;
+                        p.size = 0.05f;
+                        particles.add(p);
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    // --- Apparition des ennemis ---
+
+    /** Un ennemi de la vague, selon la planète (un essaim compte pour un). */
+    private void spawnWaveUnit() {
+        float r = rnd.nextFloat();
+        switch (level) {
+            case 1:
+            case 3:
+                if (r < 0.35f) {
+                    enemies.add(kamikaze());
+                    return;
+                }
+                break;
+            case 2:
+                if (r < 0.2f) {
+                    enemies.add(tank());
+                    return;
+                }
+                break;
+            case 4:
+                if (r < 0.5f) {
+                    enemies.add(tank());
+                    return;
+                }
+                break;
+            case 5:
+                if (r < 0.4f) {
+                    spawnSwarm();
+                    return;
+                }
+                break;
+            case 6:
+                if (r < 0.3f) {
+                    enemies.add(kamikaze());
+                    return;
+                }
+                break;
+            case 7:
+                if (r < 0.4f) {
+                    spawnSwarm();
+                    return;
+                } else if (r < 0.7f) {
+                    enemies.add(kamikaze());
+                    return;
+                }
+                break;
+            default:
+                break;
+        }
+        enemies.add(drone());
+    }
+
+    private void place(Enemy e, float dist) {
         double az = rnd.nextDouble() * 2 * Math.PI;
         double el = Math.toRadians(-12 + rnd.nextDouble() * 40);
-        float d = 16f;
-        e.x = (float) (Math.cos(el) * Math.sin(az) * d);
-        e.y = (float) (Math.sin(el) * d);
-        e.z = (float) (-Math.cos(el) * Math.cos(az) * d);
+        e.x = (float) (Math.cos(el) * Math.sin(az) * dist);
+        e.y = (float) (Math.sin(el) * dist);
+        e.z = (float) (-Math.cos(el) * Math.cos(az) * dist);
+        e.bob = rnd.nextFloat() * 6;
+    }
+
+    private Enemy drone() {
+        Enemy e = new Enemy();
+        e.kind = DRONE;
+        place(e, 16);
         e.hp = e.maxHp = 1 + (level >= 3 ? 1 : 0) + (level >= 6 ? 1 : 0);
         e.radius = 0.45f;
         e.targetDist = 4.5f + rnd.nextFloat() * 3.5f;
         e.orbitSpeed = (rnd.nextBoolean() ? 1 : -1) * (0.12f + rnd.nextFloat() * 0.18f) * (1 + level * 0.08f);
         e.fireTimer = 4f + rnd.nextFloat() * 2.5f - Math.min(2f, level * 0.3f);
-        e.bob = rnd.nextFloat() * 6;
+        return e;
+    }
+
+    private Enemy kamikaze() {
+        Enemy e = new Enemy();
+        e.kind = KAMIKAZE;
+        place(e, 18);
+        e.hp = e.maxHp = 1;
+        e.radius = 0.42f;
+        audio.say(V_KAMI, pan(headSpace(e.x, e.y, e.z)), 6000, false);
+        return e;
+    }
+
+    private Enemy tank() {
+        Enemy e = new Enemy();
+        e.kind = TANK;
+        place(e, 18);
+        e.hp = e.maxHp = 4 + level / 2;
+        e.radius = 0.8f;
+        e.targetDist = 7f + rnd.nextFloat() * 2f;
+        e.orbitSpeed = (rnd.nextBoolean() ? 1 : -1) * 0.07f;
+        e.fireTimer = 3f;
+        return e;
+    }
+
+    private void spawnSwarm() {
+        Enemy lead = new Enemy();
+        place(lead, 15);
+        for (int i = 0; i < 5; i++) {
+            Enemy e = new Enemy();
+            e.kind = SWARM;
+            e.x = lead.x + (rnd.nextFloat() - 0.5f) * 1.5f;
+            e.y = lead.y + (rnd.nextFloat() - 0.5f) * 1.5f;
+            e.z = lead.z + (rnd.nextFloat() - 0.5f) * 1.5f;
+            e.hp = e.maxHp = 0.5f;
+            e.radius = 0.28f;
+            e.orbitSpeed = (i % 2 == 0 ? 1 : -1) * (0.5f + rnd.nextFloat() * 0.4f);
+            e.bob = rnd.nextFloat() * 6;
+            enemies.add(e);
+        }
+    }
+
+    private Enemy meteor(double az, float delay) {
+        Enemy e = new Enemy();
+        e.kind = METEOR;
+        float d = 26 + delay * 4;
+        float el = (rnd.nextFloat() - 0.3f) * 0.5f;
+        e.x = (float) Math.sin(az) * d;
+        e.y = el * d;
+        e.z = (float) -Math.cos(az) * d;
+        // Vise près du joueur
+        float tx = (rnd.nextFloat() - 0.5f) * 2.2f, ty = (rnd.nextFloat() - 0.5f) * 1.6f, tz = (rnd.nextFloat() - 0.5f) * 2.2f;
+        float dx = tx - e.x, dy = ty - e.y, dz = tz - e.z, l = len(dx, dy, dz);
+        float speed = 6.5f + rnd.nextFloat() * 2f;
+        e.vx = dx / l * speed;
+        e.vy = dy / l * speed;
+        e.vz = dz / l * speed;
+        e.hp = e.maxHp = 3;
+        e.radius = 0.7f + rnd.nextFloat() * 0.3f;
+        e.bob = rnd.nextFloat() * 360;
         return e;
     }
 
     private void spawnBoss() {
         Planets.Planet p = Planets.ALL[level];
         Enemy b = makeBoss(p.bossHp, 1.3f, 0);
-        // Devant le joueur, au loin
         float[] fwd = {-head[2], 0, -head[8]};
         float l = (float) Math.sqrt(fwd[0] * fwd[0] + fwd[2] * fwd[2]);
         if (l < 0.1f) {
@@ -426,7 +762,6 @@ public class Game implements VrScene {
         b.y = 3;
         b.z = fwd[2] / l * 20;
         enemies.add(b);
-        boss = b;
         bossHpTotal = p.bossHp * (p.power == Planets.SPLIT ? 3 : 1);
         if (p.power == Planets.SATELLITES) {
             for (int i = 0; i < 6; i++) {
@@ -454,59 +789,142 @@ public class Game implements VrScene {
         return b;
     }
 
+    // --- Ennemis ---
+
     private void updateEnemies(float dt, Planets.Planet planet) {
         List<Enemy> spawned = new ArrayList<>();
+        boolean fighting = state == PLAY || state == BOSS;
         for (Iterator<Enemy> it = enemies.iterator(); it.hasNext(); ) {
             Enemy e = it.next();
             e.t += dt;
+            e.reveal = Math.max(0, e.reveal - dt);
             if (e.hp <= 0) {
                 it.remove();
                 continue;
             }
-            if (e.kind == SATELLITE) {
-                // Satellites en orbite autour du boss (ils bloquent les tirs)
-                if (e.parent == null || e.parent.hp <= 0) {
-                    explode(e.x, e.y, e.z, 0.8f, 0.9f, 1f, 14);
-                    it.remove();
-                    continue;
-                }
-                e.orbit += dt * 1.1f;
-                e.x = e.parent.x + (float) Math.cos(e.orbit) * 2.6f;
-                e.z = e.parent.z + (float) Math.sin(e.orbit) * 2.6f;
-                e.y = e.parent.y + (float) Math.sin(e.orbit * 2) * 0.6f;
-                continue;
-            }
             float d = len(e.x, e.y, e.z);
-            // Approche jusqu'à la distance voulue, puis tourne autour du joueur
-            if (d > e.targetDist) {
-                float speed = (e.kind == BOSS_KIND ? 2.2f : 2.6f) * (1 + level * 0.06f);
-                float k = Math.max(0, d - speed * dt) / d;
-                e.x *= k;
-                e.y *= k;
-                e.z *= k;
+            switch (e.kind) {
+                case SATELLITE:
+                    if (e.parent == null || e.parent.hp <= 0) {
+                        explode(e.x, e.y, e.z, 0.8f, 0.9f, 1f, 14);
+                        it.remove();
+                        continue;
+                    }
+                    e.orbit += dt * 1.1f;
+                    e.x = e.parent.x + (float) Math.cos(e.orbit) * 2.6f;
+                    e.z = e.parent.z + (float) Math.sin(e.orbit) * 2.6f;
+                    e.y = e.parent.y + (float) Math.sin(e.orbit * 2) * 0.6f;
+                    continue;
+                case ICE:
+                    rotateAround(e, e.orbitSpeed * dt);
+                    continue;
+                case METEOR:
+                    e.x += e.vx * dt;
+                    e.y += e.vy * dt;
+                    e.z += e.vz * dt;
+                    if (len(e.x, e.y, e.z) < e.radius + 0.4f) {
+                        explode(e.x, e.y, e.z, 1f, 0.5f, 0.2f, 40);
+                        it.remove();
+                        playerHit(35);
+                        continue;
+                    }
+                    if (e.t > 8f) {
+                        it.remove();   // passée sans toucher
+                        continue;
+                    }
+                    if (e.t % 0.05f < dt) {
+                        trail(e.x, e.y, e.z, 1f, 0.45f, 0.1f);
+                    }
+                    continue;
+                case KAMIKAZE: {
+                    // Fonce sur le joueur en zigzaguant
+                    float speed = (3.2f + level * 0.2f) * (fighting ? 1 : 0.3f);
+                    float k = Math.max(0, d - speed * dt) / d;
+                    e.x *= k;
+                    e.y *= k;
+                    e.z *= k;
+                    rotateAround(e, (float) Math.sin(e.t * 2.5f + e.bob) * dt * 0.6f);
+                    if (d < 0.8f) {
+                        explode(e.x, e.y, e.z, 1f, 0.4f, 0.1f, 40);
+                        audio.play(Audio.BOOM);
+                        it.remove();
+                        playerHit(30);
+                        continue;
+                    }
+                    if (e.t % 0.08f < dt) {
+                        trail(e.x, e.y, e.z, 1f, 0.3f, 0.05f);
+                    }
+                    break;
+                }
+                case SWARM: {
+                    // Spirale vers le joueur, puis percute
+                    float speed = 2.2f + level * 0.15f;
+                    float k = Math.max(0, d - speed * dt) / d;
+                    e.x *= k;
+                    e.y *= k;
+                    e.z *= k;
+                    rotateAround(e, e.orbitSpeed * dt);
+                    e.y += (float) Math.sin(e.t * 4 + e.bob) * dt * 0.8f;
+                    if (level == 7) {
+                        e.x += wind[0] * dt * 0.5f;
+                        e.z += wind[2] * dt * 0.5f;
+                    }
+                    if (d < 0.6f) {
+                        explode(e.x, e.y, e.z, 1f, 0.8f, 0.2f, 15);
+                        it.remove();
+                        playerHit(12);
+                        continue;
+                    }
+                    break;
+                }
+                default: {
+                    // Drones, blindés et boss : approche, puis tournent autour du joueur
+                    if (d > e.targetDist) {
+                        float speed = (e.kind == BOSS_KIND ? 2.2f : e.kind == TANK ? 1.4f : 2.6f) * (1 + level * 0.06f);
+                        float k = Math.max(0, d - speed * dt) / d;
+                        e.x *= k;
+                        e.y *= k;
+                        e.z *= k;
+                    }
+                    rotateAround(e, e.orbitSpeed * dt);
+                    e.y += (float) Math.sin(e.t * 1.3f + e.bob) * dt * 0.3f;
+                    e.y = Math.max(-1.5f, Math.min(6f, e.y));
+                    break;
+                }
             }
-            float a = e.orbitSpeed * dt;
-            float c = (float) Math.cos(a), s = (float) Math.sin(a);
-            float nx = e.x * c - e.z * s, nz = e.x * s + e.z * c;
-            e.x = nx;
-            e.z = nz;
-            e.y += (float) Math.sin(e.t * 1.3f + e.bob) * dt * 0.3f;
-            e.y = Math.max(-1.5f, Math.min(6f, e.y));
-
-            if (state != PLAY && state != BOSS) {
+            // Uranus : ennemis camouflés, visibles un instant quand ils tirent ou sont touchés
+            if (level == 6 && e.kind != BOSS_KIND) {
+                e.alpha = e.reveal > 0 ? 1f : 0.13f + 0.07f * (float) Math.sin(e.t * 9);
+            }
+            if (!fighting) {
                 continue;
             }
             e.fireTimer -= dt;
             if (e.kind == DRONE) {
                 if (e.fireTimer <= 0 && d < e.targetDist + 3) {
-                    shoot(e, 0, 0);
+                    shoot(e, 0, 0, station && rnd.nextBoolean());
                     e.fireTimer = Math.max(1.6f, 5f - level * 0.4f) * (0.7f + rnd.nextFloat() * 0.6f);
                 }
-            } else {
+            } else if (e.kind == TANK) {
+                if (e.fireTimer <= 0 && d < e.targetDist + 3) {
+                    boolean st = station && rnd.nextBoolean();
+                    shoot(e, -0.12f, 0, st);
+                    shoot(e, 0, 0, st);
+                    shoot(e, 0.12f, 0, st);
+                    e.fireTimer = 4.5f;
+                }
+            } else if (e.kind == BOSS_KIND) {
                 bossAbility(e, dt, planet, spawned);
             }
         }
         enemies.addAll(spawned);
+    }
+
+    private static void rotateAround(Enemy e, float a) {
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        float nx = e.x * c - e.z * s, nz = e.x * s + e.z * c;
+        e.x = nx;
+        e.z = nz;
     }
 
     private void bossAbility(Enemy b, float dt, Planets.Planet p, List<Enemy> spawned) {
@@ -524,27 +942,27 @@ public class Game implements VrScene {
                     b.abilityTimer = 3.5f;
                 }
                 if (b.fireTimer <= 0) {
-                    shoot(b, 0, 0);
+                    shoot(b, 0, 0, false);
                     b.fireTimer = 1.1f;
                 }
                 break;
             case Planets.SPREAD:
                 if (b.fireTimer <= 0) {
                     for (int i = -2; i <= 2; i++) {
-                        shoot(b, i * 0.22f, 0);
+                        shoot(b, i * 0.22f, 0, false);
                     }
                     b.fireTimer = 2.6f;
                 }
                 break;
             case Planets.SUMMON:
-                if (b.abilityTimer <= 0 && countDrones() < 4) {
-                    spawned.add(spawnDrone());
-                    spawned.add(spawnDrone());
+                if (b.abilityTimer <= 0 && countHostiles() < 4) {
+                    spawned.add(drone());
+                    spawned.add(drone());
                     b.abilityTimer = 9f;
-                    audio.say("Renforts !", 0, 2000, false);
+                    audio.say(V_REINF, 0, 2000, false);
                 }
                 if (b.fireTimer <= 0) {
-                    shoot(b, 0, 0);
+                    shoot(b, 0, 0, station && rnd.nextBoolean());
                     b.fireTimer = 1.8f;
                 }
                 break;
@@ -552,43 +970,42 @@ public class Game implements VrScene {
                 b.shielded = (b.t % 6f) < 3f;
                 if (b.fireTimer <= 0 && !b.shielded) {
                     for (int i = 0; i < 3; i++) {
-                        shoot(b, (rnd.nextFloat() - 0.5f) * 0.3f, (rnd.nextFloat() - 0.5f) * 0.2f);
+                        shoot(b, (rnd.nextFloat() - 0.5f) * 0.3f, (rnd.nextFloat() - 0.5f) * 0.2f, false);
                     }
                     b.fireTimer = 1.4f;
                 }
                 break;
             case Planets.NOVA:
                 if (b.fireTimer <= 0) {
-                    // Anneau de tirs : ceux qui visent le joueur arrivent, les autres le frôlent
                     for (int i = 0; i < 8; i++) {
                         double ang = i * Math.PI / 4;
-                        shoot(b, (float) Math.cos(ang) * 0.35f, (float) Math.sin(ang) * 0.25f);
+                        shoot(b, (float) Math.cos(ang) * 0.35f, (float) Math.sin(ang) * 0.25f, false);
                     }
-                    shoot(b, 0, 0);
+                    shoot(b, 0, 0, false);
                     b.fireTimer = 3.2f;
                 }
                 break;
             case Planets.SATELLITES:
                 if (b.fireTimer <= 0) {
-                    shoot(b, 0, 0);
-                    shoot(b, 0.15f, 0);
+                    shoot(b, 0, 0, false);
+                    shoot(b, 0.15f, 0, false);
                     b.fireTimer = 1.6f;
                 }
                 break;
             case Planets.CLOAK:
                 float cyc = b.t % 7f;
-                b.alpha = cyc < 3.5f ? 1f : 0.12f;
+                b.alpha = cyc < 3.5f || b.reveal > 0 ? 1f : 0.1f;
                 if (cyc >= 3.5f && cyc - dt < 3.5f) {
-                    audio.say("Il disparaît !", 0, 2000, false);
+                    audio.say(V_CLOAK, 0, 2000, false);
                 }
                 if (b.fireTimer <= 0) {
-                    shoot(b, 0, 0);
+                    shoot(b, 0, 0, false);
                     b.fireTimer = 1.3f;
                 }
                 break;
             case Planets.SPLIT:
                 if (b.fireTimer <= 0) {
-                    shoot(b, 0, 0);
+                    shoot(b, 0, 0, false);
                     b.fireTimer = 1.5f - b.gen * 0.2f;
                 }
                 break;
@@ -597,15 +1014,19 @@ public class Game implements VrScene {
         }
     }
 
-    /** Tir ennemi vers le joueur (écart latéral / vertical en radians). */
-    private void shoot(Enemy e, float spreadX, float spreadY) {
+    /** Tir ennemi vers le joueur, ou vers la station (écart latéral / vertical en radians). */
+    private void shoot(Enemy e, float spreadX, float spreadY, boolean atStation) {
         Orb o = new Orb();
         o.x = e.x;
         o.y = e.y;
         o.z = e.z;
-        float d = len(e.x, e.y, e.z);
-        float dx = -e.x / d, dy = -e.y / d, dz = -e.z / d;
-        // Écart : perpendiculaires (horizontale et verticale) à la direction
+        o.atStation = atStation;
+        float tx = atStation ? stationX : 0, ty = atStation ? stationY : 0, tz = atStation ? stationZ : 0;
+        float dx = tx - e.x, dy = ty - e.y, dz = tz - e.z;
+        float d = len(dx, dy, dz);
+        dx /= d;
+        dy /= d;
+        dz /= d;
         float px = -dz, pz = dx;
         float pl = (float) Math.sqrt(px * px + pz * pz);
         if (pl > 0.01f) {
@@ -621,6 +1042,7 @@ public class Game implements VrScene {
         o.vy = dy / l * speed;
         o.vz = dz / l * speed;
         orbs.add(o);
+        e.reveal = 1f;
         float[] hs = headSpace(e.x, e.y, e.z);
         audio.play(Audio.SHOT, pan(hs), hs[2] > 0, 0.5f);
     }
@@ -628,44 +1050,382 @@ public class Game implements VrScene {
     private void updateOrbs(float dt) {
         for (Iterator<Orb> it = orbs.iterator(); it.hasNext(); ) {
             Orb o = it.next();
+            if (level == 7) {
+                // Neptune : le vent dévie les tirs
+                o.vx += wind[0] * dt * 0.35f;
+                o.vz += wind[2] * dt * 0.35f;
+            }
             o.x += o.vx * dt;
             o.y += o.vy * dt;
             o.z += o.vz * dt;
             o.life -= dt;
+            if (station && len(o.x - stationX, o.y - stationY, o.z - stationZ) < 1.7f) {
+                it.remove();
+                explode(o.x, o.y, o.z, 1f, 0.6f, 0.2f, 10);
+                stationHit(7);
+                continue;
+            }
             float d = len(o.x, o.y, o.z);
             if (d < 0.45f) {
                 it.remove();
-                playerHit();
+                playerHit(18);
             } else if (o.life <= 0 || d > 40) {
                 it.remove();
             }
         }
     }
 
-    private void playerHit() {
-        if (invuln > 0) {
-            return;
+    private void stationHit(float dmg) {
+        stationHp -= dmg;
+        if (!stationWarned && stationHp < 50) {
+            stationWarned = true;
+            audio.say(V_STATION, 0, 0, true);
         }
-        lives--;
-        invuln = 1.3f;
-        flash = 1f;
-        audio.play(Audio.HIT);
-        if (lives <= 0) {
+        if (stationHp <= 0 && state != OVER) {
+            explode(stationX, stationY, stationZ, 1f, 0.6f, 0.3f, 150);
+            audio.play(Audio.BOOM);
             setState(OVER);
-            audio.say("Vaisseau détruit.", 0, 0, true);
+            audio.say(V_STATION_LOST, 0, 0, true);
         }
     }
 
-    private void updateCapsules(float dt) {
-        for (Iterator<Capsule> it = capsules.iterator(); it.hasNext(); ) {
-            Capsule c = it.next();
-            c.t += dt;
-            c.y += dt * 0.05f;
-            if (c.t > 10) {
+    private void playerHit(float dmg) {
+        if (invuln > 0 || state == OVER) {
+            return;
+        }
+        hull -= dmg;
+        invuln = 0.8f;
+        flash = 1f;
+        audio.play(Audio.HIT);
+        if (hull <= 0) {
+            hull = 0;
+            setState(OVER);
+            audio.say(V_DESTROYED, 0, 0, true);
+        } else if (hull < 30 && !hullWarned) {
+            hullWarned = true;
+            audio.say(V_HULL, 0, 0, true);
+        }
+    }
+
+    // --- Tir du joueur ---
+
+    private void fire() {
+        float[] c = WEAPON_COLOR[weapon];
+        switch (weapon) {
+            case W_SMG:
+                hitscan(aimO, jitter(aimD, 0.018f), 0.55f, 45, c);
+                audio.play(Audio.LASER, 0.3f, false, 0.35f);
+                break;
+            case W_SHOTGUN:
+                for (int i = 0; i < 8; i++) {
+                    hitscan(aimO, jitter(aimD, 0.085f), 1f, 15, c);
+                }
+                audio.play(Audio.BOOM, 0.3f, false, 0.45f);
+                break;
+            case W_DUAL: {
+                // Une main puis l'autre, les deux tirs convergent vers la cible
+                dualRight = !dualRight;
+                float side = dualRight ? 0.16f : -0.16f;
+                float[] o = {aimO[0] + head[0] * side, aimO[1] + head[3] * side, aimO[2] + head[6] * side};
+                float[] target = {aimO[0] + aimD[0] * 20, aimO[1] + aimD[1] * 20, aimO[2] + aimD[2] * 20};
+                float[] d = {target[0] - o[0], target[1] - o[1], target[2] - o[2]};
+                float l = len(d[0], d[1], d[2]);
+                d[0] /= l;
+                d[1] /= l;
+                d[2] /= l;
+                hitscan(o, d, 1f, 45, c);
+                audio.play(Audio.LASER, dualRight ? 0.6f : -0.6f, false, 0.5f);
+                break;
+            }
+            case W_BAZOOKA: {
+                Rocket r = new Rocket();
+                r.x = aimO[0];
+                r.y = aimO[1];
+                r.z = aimO[2];
+                r.vx = aimD[0] * 16;
+                r.vy = aimD[1] * 16;
+                r.vz = aimD[2] * 16;
+                rockets.add(r);
+                audio.play(Audio.SHOT, 0.3f, false, 1f);
+                break;
+            }
+            default:
+                hitscan(aimO, aimD, 1f, 45, c);
+                audio.play(Audio.LASER, 0.3f, false, 0.6f);
+                break;
+        }
+        if (ammo > 0 && --ammo == 0) {
+            weapon = W_PISTOL;
+            ammo = -1;
+            audio.say(V_EMPTY, 0, 0, false);
+        }
+    }
+
+    private float[] jitter(float[] d, float amount) {
+        float[] r = {d[0] + (rnd.nextFloat() - 0.5f) * 2 * amount, d[1] + (rnd.nextFloat() - 0.5f) * 2 * amount,
+                d[2] + (rnd.nextFloat() - 0.5f) * 2 * amount};
+        float l = len(r[0], r[1], r[2]);
+        r[0] /= l;
+        r[1] /= l;
+        r[2] /= l;
+        return r;
+    }
+
+    /** Tir instantané : touche le premier objet sur le rayon. */
+    private void hitscan(float[] o, float[] d, float dmg, float range, float[] color) {
+        float best = range;
+        Object target = null;
+        for (Enemy e : enemies) {
+            if (e.hp <= 0) {
+                continue;
+            }
+            float t = raySphere(o, d, e.x, e.y, e.z, e.radius + 0.1f);
+            if (t > 0 && t < best) {
+                best = t;
+                target = e;
+            }
+        }
+        for (Orb ob : orbs) {
+            float t = raySphere(o, d, ob.x, ob.y, ob.z, 0.32f);
+            if (t > 0 && t < best) {
+                best = t;
+                target = ob;
+            }
+        }
+        for (Pickup p : pickups) {
+            float t = raySphere(o, d, p.x, p.y, p.z, 0.5f);
+            if (t > 0 && t < best) {
+                best = t;
+                target = p;
+            }
+        }
+        Beam b = new Beam();
+        b.ox = o[0];
+        b.oy = o[1];
+        b.oz = o[2];
+        b.ex = o[0] + d[0] * best;
+        b.ey = o[1] + d[1] * best;
+        b.ez = o[2] + d[2] * best;
+        b.t = 0.07f;
+        b.color = color;
+        beams.add(b);
+        if (target instanceof Enemy) {
+            damage((Enemy) target, dmg, b.ex, b.ey, b.ez);
+        } else if (target instanceof Orb) {
+            Orb ob = (Orb) target;
+            orbs.remove(ob);
+            score += 5;
+            explode(ob.x, ob.y, ob.z, 1f, 0.6f, 0.2f, 8);
+        } else if (target instanceof Pickup) {
+            collect((Pickup) target);
+        }
+    }
+
+    private void updateRockets(float dt) {
+        for (Iterator<Rocket> it = rockets.iterator(); it.hasNext(); ) {
+            Rocket r = it.next();
+            r.x += r.vx * dt;
+            r.y += r.vy * dt;
+            r.z += r.vz * dt;
+            r.life -= dt;
+            trail(r.x, r.y, r.z, 1f, 0.6f, 0.2f);
+            boolean boom = r.life <= 0;
+            for (Enemy e : enemies) {
+                if (len(e.x - r.x, e.y - r.y, e.z - r.z) < e.radius + 0.3f) {
+                    boom = true;
+                }
+            }
+            for (Pickup p : pickups) {
+                if (len(p.x - r.x, p.y - r.y, p.z - r.z) < 0.6f) {
+                    boom = true;
+                }
+            }
+            if (boom) {
+                it.remove();
+                blast(r.x, r.y, r.z, 2.8f, 5f);
+            }
+        }
+    }
+
+    /** Explosion de zone (bazooka, onde de choc). */
+    private void blast(float x, float y, float z, float radius, float dmg) {
+        explode(x, y, z, 1f, 0.55f, 0.15f, 70);
+        float[] hs = headSpace(x, y, z);
+        audio.play(Audio.BOOM, pan(hs), hs[2] > 0, 1f);
+        for (Enemy e : new ArrayList<>(enemies)) {
+            float d = len(e.x - x, e.y - y, e.z - z);
+            if (d < radius + e.radius) {
+                damage(e, dmg * (1 - 0.5f * d / (radius + e.radius)), e.x, e.y, e.z);
+            }
+        }
+        for (Iterator<Orb> it = orbs.iterator(); it.hasNext(); ) {
+            Orb o = it.next();
+            if (len(o.x - x, o.y - y, o.z - z) < radius) {
+                it.remove();
+            }
+        }
+        for (Pickup p : new ArrayList<>(pickups)) {
+            if (len(p.x - x, p.y - y, p.z - z) < radius) {
+                collect(p);
+            }
+        }
+    }
+
+    private void damage(Enemy e, float dmg, float hx, float hy, float hz) {
+        if (e.hp <= 0) {
+            return;
+        }
+        if (e.kind == BOSS_KIND && e.shielded) {
+            explode(hx, hy, hz, 0.4f, 0.8f, 1f, 4);   // ricochet sur le bouclier
+            return;
+        }
+        e.hp -= dmg;
+        e.reveal = 1.2f;
+        explode(hx, hy, hz, 1f, 0.9f, 0.5f, 4);
+        if (e.hp > 0) {
+            return;
+        }
+        float[] hs = headSpace(e.x, e.y, e.z);
+        audio.play(Audio.BOOM, pan(hs), hs[2] > 0, e.kind == BOSS_KIND ? 1f : 0.8f);
+        switch (e.kind) {
+            case DRONE:
+            case KAMIKAZE:
+                score += 100;
+                explode(e.x, e.y, e.z, 1f, 0.45f, 0.2f, 40);
+                maybeDrop(e);
+                break;
+            case TANK:
+                score += 250;
+                explode(e.x, e.y, e.z, 1f, 0.5f, 0.2f, 70);
+                maybeDrop(e);
+                break;
+            case SWARM:
+                score += 40;
+                explode(e.x, e.y, e.z, 1f, 0.8f, 0.2f, 15);
+                break;
+            case METEOR:
+                score += 80;
+                explode(e.x, e.y, e.z, 0.8f, 0.5f, 0.3f, 45);
+                break;
+            case ICE:
+                score += 20;
+                explode(e.x, e.y, e.z, 0.7f, 0.9f, 1f, 30);
+                break;
+            case SATELLITE:
+                score += 150;
+                explode(e.x, e.y, e.z, 0.6f, 0.9f, 1f, 25);
+                break;
+            default:
+                explode(e.x, e.y, e.z, 1f, 0.3f, 0.9f, 120);
+                // Hydre : se divise en deux, deux fois
+                if (Planets.ALL[level].power == Planets.SPLIT && e.gen < 2) {
+                    for (int i = 0; i < 2; i++) {
+                        Enemy c = makeBoss(Planets.ALL[level].bossHp / (2f * (e.gen + 1)), e.radius * 0.7f, e.gen + 1);
+                        c.x = e.x + (i == 0 ? 1.5f : -1.5f);
+                        c.y = e.y;
+                        c.z = e.z;
+                        c.orbitSpeed = e.orbitSpeed * (i == 0 ? 1.4f : -1.4f);
+                        enemies.add(c);
+                    }
+                    audio.say(V_SPLIT, 0, 1500, false);
+                }
+                break;
+        }
+    }
+
+    private void maybeDrop(Enemy e) {
+        float r = rnd.nextFloat();
+        if (r < 0.08f) {
+            spawnPickup(true, randomOtherWeapon(), e);
+        } else if (r < 0.2f) {
+            spawnPickup(false, rnd.nextInt(3), e);
+        }
+    }
+
+    private int randomOtherWeapon() {
+        int w;
+        do {
+            w = 1 + rnd.nextInt(WEAPONS.length - 1);
+        } while (w == weapon);
+        return w;
+    }
+
+    private void spawnPickup(boolean crate, int type, Enemy at) {
+        Pickup p = new Pickup();
+        p.crate = crate;
+        p.type = type;
+        if (at != null) {
+            p.x = at.x;
+            p.y = at.y;
+            p.z = at.z;
+        } else {
+            // Pas trop loin du regard, pour qu'on la remarque
+            double az = Math.atan2(-head[2], -head[8]) + (rnd.nextFloat() - 0.5f) * 1.6f;
+            float d = 5f + rnd.nextFloat() * 2f;
+            p.x = (float) Math.sin(az) * d;
+            p.y = rnd.nextFloat() * 1.5f;
+            p.z = (float) Math.cos(az) * d;
+        }
+        pickups.add(p);
+    }
+
+    private void updatePickups(float dt) {
+        for (Iterator<Pickup> it = pickups.iterator(); it.hasNext(); ) {
+            Pickup p = it.next();
+            p.t += dt;
+            p.y += (float) Math.sin(p.t * 2) * dt * 0.1f;
+            if (p.t > 16) {
                 it.remove();
             }
         }
     }
+
+    private void collect(Pickup p) {
+        if (!pickups.remove(p)) {
+            return;
+        }
+        audio.play(Audio.POWER);
+        if (p.crate) {
+            weapon = p.type;
+            ammo = AMMO[p.type];
+            audio.say(vWeapon(p.type), 0, 0, true);
+            return;
+        }
+        switch (p.type) {
+            case BONUS_RAPID:
+                rapidTime = 12f;
+                audio.say(V_RAPID, 0, 0, false);
+                break;
+            case BONUS_REPAIR:
+                hull = Math.min(100, hull + 35);
+                if (hull >= 30) {
+                    hullWarned = false;
+                }
+                if (station) {
+                    stationHp = Math.min(100, stationHp + 20);
+                }
+                audio.say(V_REPAIR, 0, 0, false);
+                break;
+            default:
+                // Onde de choc autour du joueur : détruit les tirs, touche tout ce qui est proche
+                blast(0, 0, 0, 9f, 3f);
+                flash = 0.5f;
+                audio.say(V_BOMB, 0, 0, false);
+                break;
+        }
+    }
+
+    private float raySphere(float[] o, float[] d, float cx, float cy, float cz, float r) {
+        float ox = cx - o[0], oy = cy - o[1], oz = cz - o[2];
+        float t = ox * d[0] + oy * d[1] + oz * d[2];
+        if (t < 0) {
+            return -1;
+        }
+        float px = ox - d[0] * t, py = oy - d[1] * t, pz = oz - d[2] * t;
+        return px * px + py * py + pz * pz <= r * r ? t : -1;
+    }
+
+    // --- Particules ---
 
     private void updateParticles(float dt) {
         for (Iterator<Particle> it = particles.iterator(); it.hasNext(); ) {
@@ -685,7 +1445,7 @@ public class Game implements VrScene {
     }
 
     private void explode(float x, float y, float z, float r, float g, float b, int n) {
-        for (int i = 0; i < n && particles.size() < 400; i++) {
+        for (int i = 0; i < n && particles.size() < 450; i++) {
             Particle p = new Particle();
             p.x = x;
             p.y = y;
@@ -705,137 +1465,24 @@ public class Game implements VrScene {
         }
     }
 
-    // --- Tir du joueur ---
-
-    private void fire() {
-        audio.play(Audio.LASER, 0.3f, false, 0.6f);
-        float best = 45f;
-        Object target = null;
-        for (Enemy e : enemies) {
-            if (e.hp <= 0) {
-                continue;
-            }
-            float t = raySphere(e.x, e.y, e.z, e.radius + 0.1f);
-            if (t > 0 && t < best) {
-                best = t;
-                target = e;
-            }
-        }
-        for (Orb o : orbs) {
-            float t = raySphere(o.x, o.y, o.z, 0.32f);
-            if (t > 0 && t < best) {
-                best = t;
-                target = o;
-            }
-        }
-        for (Capsule c : capsules) {
-            float t = raySphere(c.x, c.y, c.z, 0.45f);
-            if (t > 0 && t < best) {
-                best = t;
-                target = c;
-            }
-        }
-        beamEnd[0] = aimO[0] + aimD[0] * best;
-        beamEnd[1] = aimO[1] + aimD[1] * best;
-        beamEnd[2] = aimO[2] + aimD[2] * best;
-        beamTime = 0.07f;
-        if (target instanceof Enemy) {
-            damage((Enemy) target);
-        } else if (target instanceof Orb) {
-            Orb o = (Orb) target;
-            orbs.remove(o);
-            score += 5;
-            explode(o.x, o.y, o.z, 1f, 0.6f, 0.2f, 8);
-        } else if (target instanceof Capsule) {
-            collect((Capsule) target);
-        }
-    }
-
-    private void damage(Enemy e) {
-        if (e.kind == BOSS_KIND && e.shielded) {
-            explode(beamEnd[0], beamEnd[1], beamEnd[2], 0.4f, 0.8f, 1f, 4);   // ricochet sur le bouclier
+    /** Traînée (météorite, kamikaze, roquette). */
+    private void trail(float x, float y, float z, float r, float g, float b) {
+        if (particles.size() > 420) {
             return;
         }
-        e.hp -= 1;
-        explode(beamEnd[0], beamEnd[1], beamEnd[2], 1f, 0.9f, 0.5f, 4);
-        if (e.hp > 0) {
-            return;
-        }
-        float[] hs = headSpace(e.x, e.y, e.z);
-        audio.play(Audio.BOOM, pan(hs), hs[2] > 0, e.kind == BOSS_KIND ? 1f : 0.8f);
-        if (e.kind == DRONE) {
-            score += 100;
-            explode(e.x, e.y, e.z, 1f, 0.45f, 0.2f, 40);
-            if (rnd.nextFloat() < 0.12f) {
-                Capsule c = new Capsule();
-                c.type = rnd.nextInt(3);
-                c.x = e.x;
-                c.y = e.y;
-                c.z = e.z;
-                capsules.add(c);
-            }
-        } else if (e.kind == SATELLITE) {
-            score += 150;
-            explode(e.x, e.y, e.z, 0.6f, 0.9f, 1f, 25);
-        } else {
-            explode(e.x, e.y, e.z, 1f, 0.3f, 0.9f, 120);
-            // Hydre : se divise en deux, deux fois
-            if (Planets.ALL[level].power == Planets.SPLIT && e.gen < 2) {
-                for (int i = 0; i < 2; i++) {
-                    Enemy c = makeBoss(Planets.ALL[level].bossHp / (2f * (e.gen + 1)), e.radius * 0.7f, e.gen + 1);
-                    float off = i == 0 ? 1.5f : -1.5f;
-                    c.x = e.x + off;
-                    c.y = e.y;
-                    c.z = e.z;
-                    c.orbitSpeed = e.orbitSpeed * (i == 0 ? 1.4f : -1.4f);
-                    enemies.add(c);
-                }
-                audio.say("Il se divise !", 0, 1500, false);
-            }
-        }
-    }
-
-    private void collect(Capsule c) {
-        capsules.remove(c);
-        audio.play(Audio.POWER);
-        switch (c.type) {
-            case BONUS_RAPID:
-                rapidTime = 12f;
-                audio.say("Tir rapide !", 0, 0, false);
-                break;
-            case BONUS_LIFE:
-                lives = Math.min(5, lives + 1);
-                audio.say("Bouclier réparé !", 0, 0, false);
-                break;
-            default:
-                // Bombe : détruit les tirs et touche tous les ennemis
-                for (Orb o : orbs) {
-                    explode(o.x, o.y, o.z, 1f, 0.6f, 0.2f, 4);
-                }
-                orbs.clear();
-                for (Enemy e : new ArrayList<>(enemies)) {
-                    if (!(e.kind == BOSS_KIND && e.shielded)) {
-                        damage(e);
-                        if (e.kind == DRONE) {
-                            damage(e);
-                        }
-                    }
-                }
-                flash = 0.6f;
-                audio.say("Bombe !", 0, 0, false);
-                break;
-        }
-    }
-
-    /** Distance le long du rayon de visée jusqu'à la sphère, ou -1. */
-    private float raySphere(float cx, float cy, float cz, float r) {
-        float ox = cx - aimO[0], oy = cy - aimO[1], oz = cz - aimO[2];
-        float t = ox * aimD[0] + oy * aimD[1] + oz * aimD[2];
-        if (t < 0) {
-            return -1;
-        }
-        float px = ox - aimD[0] * t, py = oy - aimD[1] * t, pz = oz - aimD[2] * t;
-        return px * px + py * py + pz * pz <= r * r ? t : -1;
+        Particle p = new Particle();
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.vx = (rnd.nextFloat() - 0.5f) * 0.4f;
+        p.vy = (rnd.nextFloat() - 0.5f) * 0.4f;
+        p.vz = (rnd.nextFloat() - 0.5f) * 0.4f;
+        p.life = p.max = 0.45f;
+        p.r = r;
+        p.g = g;
+        p.b = b;
+        p.size = 0.14f;
+        particles.add(p);
     }
 
     // --- Repérage des menaces (bord rouge, bip, voix) ---
@@ -853,23 +1500,30 @@ public class Game implements VrScene {
         return l > 0.01f ? hs[0] / l : 0;
     }
 
-    /** Hors du champ de vision (plus de ~35° du centre). */
     private static boolean offScreen(float[] hs) {
         float d = len(hs[0], hs[1], hs[2]);
         return -hs[2] / d < 0.82f;
     }
 
     private void computeThreats(float dt) {
-        java.util.Arrays.fill(edge, 0);
-        flashColor[0] = playing() ? flash * 0.6f : 0;
-        flashColor[1] = 0;
-        flashColor[2] = 0;
-        if (!playing()) {
+        Arrays.fill(edge, 0);
+        boolean on = playing();
+        flashColor[0] = on ? flash * 0.6f : 0;
+        flashColor[1] = flashColor[2] = 0;
+        // Éblouissement (éruption) et éclairs : voile plein écran
+        float bl = Math.min(1f, blind / 1.2f);
+        float li = lightning > 0 ? lightning * 2.4f : 0;
+        blindColor[0] = bl + li * 0.6f;
+        blindColor[1] = bl * 0.95f + li * 0.7f;
+        blindColor[2] = bl * 0.8f + li;
+        if (!on) {
             return;
         }
-        // Menaces : tirs (prioritaires quand ils sont proches), puis ennemis
         List<float[]> threats = new ArrayList<>();
         for (Orb o : orbs) {
+            if (o.atStation) {
+                continue;
+            }
             float[] hs = headSpace(o.x, o.y, o.z);
             if (offScreen(hs)) {
                 float d = len(o.x, o.y, o.z);
@@ -877,9 +1531,15 @@ public class Game implements VrScene {
             }
         }
         for (Enemy e : enemies) {
+            if (e.kind == ICE || e.kind == SATELLITE) {
+                continue;
+            }
             float[] hs = headSpace(e.x, e.y, e.z);
             if (offScreen(hs)) {
-                threats.add(new float[]{hs[0], hs[1], hs[2], e.kind == BOSS_KIND ? 0.9f : 0.45f});
+                float d = len(e.x, e.y, e.z);
+                float w = e.kind == BOSS_KIND ? 0.9f : e.kind == KAMIKAZE || e.kind == METEOR || e.kind == SWARM
+                        ? 0.5f + Math.min(0.5f, 4f / d) : 0.45f;
+                threats.add(new float[]{hs[0], hs[1], hs[2], w});
             }
         }
         threats.sort((a, b) -> Float.compare(b[3], a[3]));
@@ -889,12 +1549,10 @@ public class Game implements VrScene {
             float dx = l > 0.05f ? t[0] / l : (t[0] >= 0 ? 1 : -1), dy = l > 0.05f ? t[1] / l : 0;
             edge[i * 3] = dx;
             edge[i * 3 + 1] = dy;
-            // Pulsation : plus rapide quand la menace est forte
             float pulse = 0.65f + 0.35f * (float) Math.sin(SystemClock.uptimeMillis() / 1000.0 * (4 + t[3] * 6));
             edge[i * 3 + 2] = Math.min(1f, t[3]) * pulse;
         }
 
-        // Bip et voix vers la menace principale hors champ
         pingTimer -= dt;
         voiceTimer -= dt;
         if (!threats.isEmpty()) {
@@ -907,7 +1565,7 @@ public class Game implements VrScene {
             }
             if (voiceTimer <= 0) {
                 audio.say(direction(t), p, 3000, false);
-                voiceTimer = 4.5f;
+                voiceTimer = 5f;
             }
         }
     }
@@ -915,12 +1573,12 @@ public class Game implements VrScene {
     private static String direction(float[] hs) {
         float x = hs[0], y = hs[1], z = hs[2];
         if (Math.abs(y) > Math.max(Math.abs(x), Math.abs(z)) * 1.2f) {
-            return y > 0 ? "Au-dessus !" : "En dessous !";
+            return y > 0 ? V_UP : V_DOWN;
         }
         if (z > Math.abs(x)) {
-            return "Derrière !";
+            return V_BEHIND;
         }
-        return x < 0 ? "À gauche !" : "À droite !";
+        return x < 0 ? V_LEFT : V_RIGHT;
     }
 
     private static float len(float x, float y, float z) {
@@ -929,15 +1587,30 @@ public class Game implements VrScene {
 
     // --- Rendu ---
 
+    /** Opacité selon la distance (Vénus : brouillard acide). */
+    private float fog(float x, float y, float z) {
+        if (level != 1) {
+            return 1f;
+        }
+        float d = len(x, y, z);
+        return Math.max(0.06f, Math.min(1f, (10.5f - d) / 5f));
+    }
+
     @Override
     public void drawEye(int eye, float[] view, float[] projection) {
-        GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
+        boolean venus = level == 1;
+        if (venus) {
+            GLES20.glClearColor(0.16f, 0.12f, 0.04f, 1f);
+        } else {
+            GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
+        }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
-        // Ciel : étoiles et planète à l'infini (rotation de la tête seulement)
         System.arraycopy(view, 0, rotView, 0, 16);
         rotView[12] = rotView[13] = rotView[14] = 0;
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-        gfx.drawStars(rotView, projection);
+        if (!venus) {
+            gfx.drawStars(rotView, projection);
+        }
         drawSky(projection);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
@@ -945,41 +1618,86 @@ public class Game implements VrScene {
         Planets.Planet pl = Planets.ALL[level];
         float now = SystemClock.uptimeMillis() / 1000f;
         gfx.clearBatch();
+        if (station) {
+            drawStation(view, projection, now);
+        }
         for (Enemy e : enemies) {
-            if (e.kind == DRONE) {
-                drawDrone(view, projection, e, now);
-            } else if (e.kind == SATELLITE) {
-                gfx.drawMesh(view, projection, gfx.smallSphere, e.x, e.y, e.z, 0.35f, 0.35f, 0.35f, now * 90, 20,
-                        new float[]{0.6f, 0.7f, 0.8f}, null, new float[]{0.1f, 0.4f, 0.6f}, 1f, 0);
-                gfx.glow(e.x, e.y, e.z, 0.3f, 0.8f, 1f, 0.6f, 0.4f);
-            } else {
-                drawBoss(view, projection, e, pl, now);
+            float a = Math.min(e.alpha, fog(e.x, e.y, e.z));
+            switch (e.kind) {
+                case DRONE:
+                    drawDrone(view, projection, e, now, a);
+                    break;
+                case KAMIKAZE:
+                    gfx.drawMesh(view, projection, gfx.sphere, e.x, e.y, e.z, 0.3f, 0.3f, 0.3f, now * 200, 30,
+                            new float[]{0.9f, 0.3f, 0.1f}, null, new float[]{0.6f, 0.15f, 0.02f}, a, 0);
+                    for (int i = 0; i < 4; i++) {
+                        double ang = i * Math.PI / 2 + now * 3;
+                        gfx.drawMesh(view, projection, gfx.smallSphere, e.x + (float) Math.cos(ang) * 0.32f, e.y,
+                                e.z + (float) Math.sin(ang) * 0.32f, 0.1f, 0.1f, 0.1f, 0, 0,
+                                new float[]{1f, 0.8f, 0.2f}, null, new float[]{0.6f, 0.4f, 0.05f}, a, 0);
+                    }
+                    gfx.glow(e.x, e.y, e.z, 1f, 0.3f, 0.05f, a, 0.4f);
+                    break;
+                case TANK: {
+                    float yaw = (float) Math.toDegrees(Math.atan2(-e.x, -e.z));
+                    gfx.drawMesh(view, projection, gfx.cube, e.x, e.y, e.z, 0.55f, 0.38f, 0.55f, yaw, 0,
+                            new float[]{0.42f, 0.45f, 0.5f}, null, new float[]{0.02f, 0.02f, 0.03f}, a, 0);
+                    gfx.drawMesh(view, projection, gfx.ring, e.x, e.y, e.z, 0.8f, 0.8f, 0.8f, now * 60, 0,
+                            new float[]{1f, 0.55f, 0.1f}, null, new float[]{0.6f, 0.3f, 0.02f}, a, 0);
+                    float d = len(e.x, e.y, e.z);
+                    gfx.glow(e.x - e.x / d * 0.6f, e.y + 0.1f, e.z - e.z / d * 0.6f, 1f, 0.5f, 0.05f, a, 0.18f);
+                    break;
+                }
+                case SWARM:
+                    gfx.drawMesh(view, projection, gfx.smallSphere, e.x, e.y, e.z, 0.16f, 0.12f, 0.16f, now * 300, 0,
+                            new float[]{0.9f, 0.85f, 0.3f}, null, new float[]{0.5f, 0.45f, 0.05f}, a, 0);
+                    gfx.glow(e.x, e.y, e.z, 1f, 0.9f, 0.3f, a, 0.22f);
+                    break;
+                case METEOR:
+                    gfx.drawMesh(view, projection, gfx.smallSphere, e.x, e.y, e.z, e.radius, e.radius * 0.8f,
+                            e.radius * 0.9f, e.bob + now * 60, e.bob, new float[]{0.45f, 0.32f, 0.22f}, null,
+                            new float[]{0.25f, 0.06f, 0f}, 1f, 0);
+                    gfx.glow(e.x, e.y, e.z, 1f, 0.4f, 0.1f, 0.6f, e.radius * 1.2f);
+                    break;
+                case ICE:
+                    gfx.drawMesh(view, projection, gfx.smallSphere, e.x, e.y, e.z, e.radius, e.radius * 0.7f,
+                            e.radius * 0.85f, e.bob + now * 8, e.bob, new float[]{0.75f, 0.85f, 0.95f}, null,
+                            new float[]{0.08f, 0.12f, 0.18f}, 1f, 0);
+                    break;
+                case SATELLITE:
+                    gfx.drawMesh(view, projection, gfx.smallSphere, e.x, e.y, e.z, 0.35f, 0.35f, 0.35f, now * 90, 20,
+                            new float[]{0.6f, 0.7f, 0.8f}, null, new float[]{0.1f, 0.4f, 0.6f}, 1f, 0);
+                    gfx.glow(e.x, e.y, e.z, 0.3f, 0.8f, 1f, 0.6f, 0.4f);
+                    break;
+                default:
+                    drawBoss(view, projection, e, pl, now, a);
+                    break;
             }
         }
         for (Orb o : orbs) {
-            gfx.glow(o.x, o.y, o.z, 1f, 0.35f, 0.1f, 1f, 0.32f);
-            gfx.glow(o.x, o.y, o.z, 1f, 0.9f, 0.6f, 1f, 0.12f);
+            float a = fog(o.x, o.y, o.z);
+            gfx.glow(o.x, o.y, o.z, 1f, 0.35f, 0.1f, a, 0.32f);
+            gfx.glow(o.x, o.y, o.z, 1f, 0.9f, 0.6f, a, 0.12f);
         }
-        for (Capsule c : capsules) {
-            float[] col = c.type == BONUS_RAPID ? new float[]{1f, 0.9f, 0.2f}
-                    : c.type == BONUS_LIFE ? new float[]{0.3f, 1f, 0.4f} : new float[]{1f, 0.3f, 1f};
-            float pulse = 0.7f + 0.3f * (float) Math.sin(c.t * 6);
-            gfx.drawMesh(view, projection, gfx.smallSphere, c.x, c.y, c.z, 0.22f, 0.22f, 0.22f, c.t * 120, 0,
-                    col, null, new float[]{col[0] * 0.6f, col[1] * 0.6f, col[2] * 0.6f}, 1f, 0);
-            gfx.glow(c.x, c.y, c.z, col[0], col[1], col[2], pulse, 0.55f);
+        for (Rocket r : rockets) {
+            gfx.drawMesh(view, projection, gfx.smallSphere, r.x, r.y, r.z, 0.09f, 0.09f, 0.09f, 0, 0,
+                    new float[]{0.8f, 0.8f, 0.8f}, null, new float[]{0.6f, 0.2f, 0.1f}, 1f, 0);
+            gfx.glow(r.x, r.y, r.z, 1f, 0.6f, 0.2f, 1f, 0.3f);
+        }
+        for (Pickup p : pickups) {
+            drawPickup(view, projection, p);
         }
         for (Particle p : particles) {
-            float a = p.life / p.max;
-            gfx.glow(p.x, p.y, p.z, p.r, p.g, p.b, a, p.size);
+            gfx.glow(p.x, p.y, p.z, p.r, p.g, p.b, p.life / p.max, p.size);
         }
-        if (beamTime > 0) {
-            gfx.glow(beamEnd[0], beamEnd[1], beamEnd[2], 0.4f, 0.9f, 1f, 1f, 0.25f);
+        for (Beam b : beams) {
+            gfx.glow(b.ex, b.ey, b.ez, b.color[0], b.color[1], b.color[2], 1f, 0.22f);
         }
         gfx.drawBatch(view, projection);
 
-        // Rayon de tir et visée
-        if (beamTime > 0) {
-            shapes.drawLine(view, projection, aimO, beamEnd, CYAN);
+        for (Beam b : beams) {
+            shapes.drawLine(view, projection, new float[]{b.ox, b.oy, b.oz}, new float[]{b.ex, b.ey, b.ez},
+                    new float[]{b.color[0], b.color[1], b.color[2], 0.9f});
         }
         float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
         if (usingController) {
@@ -987,7 +1705,6 @@ public class Game implements VrScene {
         }
         shapes.drawPoint(view, projection, end, 10f, DOT);
 
-        // Panneaux : menus dans l'espace, bandeau fixé à la tête
         for (UiPanel p : worldPanels) {
             p.draw(view, projection);
         }
@@ -996,49 +1713,86 @@ public class Game implements VrScene {
         for (UiPanel p : headPanels) {
             p.draw(eyeView, projection);
         }
-        gfx.drawEdge(edge, flashColor);
+        gfx.drawEdge(edge, flashColor, blindColor);
     }
 
-    /** Planète du niveau (et ses anneaux), soleil lointain. */
+    /** Planète du niveau (et ses anneaux), soleil (énorme sur Mercure). */
     private void drawSky(float[] proj) {
         Planets.Planet p = Planets.ALL[level];
         float px = 18, py = 14, pz = -60, r = 16;
+        float fade = level == 1 ? 0.35f : 1f;
         gfx.drawMesh(rotView, proj, gfx.planet, px, py, pz, r, r, r, planetSpin, 12, p.color, p.color2,
-                new float[]{0, 0, 0}, 1f, p.bands);
+                new float[]{0, 0, 0}, fade, p.bands);
         if (p.rings) {
             gfx.drawMesh(rotView, proj, gfx.thinRing, px, py, pz, r * 1.9f, r * 1.9f, r * 1.9f, 20, 18,
                     new float[]{0.85f, 0.75f, 0.55f}, null, new float[]{0.15f, 0.12f, 0.08f}, 0.7f, 0);
             gfx.drawMesh(rotView, proj, gfx.thinRing, px, py, pz, r * 1.6f, r * 1.6f, r * 1.6f, 20, 18,
                     new float[]{0.7f, 0.6f, 0.45f}, null, new float[]{0.1f, 0.08f, 0.05f}, 0.6f, 0);
         }
-        // Soleil
         gfx.clearBatch();
-        gfx.glow(-50, 30, 60, 1f, 0.85f, 0.5f, 1f, 9f);
-        gfx.glow(-50, 30, 60, 1f, 1f, 0.9f, 1f, 3f);
+        float sunSize = level == 0 ? 22f : 9f / (1 + level * 0.25f);
+        float sx = SUN[0] * 85, sy = SUN[1] * 85, sz = SUN[2] * 85;
+        float flare = level == 0 && flareWarned ? 1.5f + (float) Math.sin(SystemClock.uptimeMillis() / 80.0) * 0.5f : 1f;
+        gfx.glow(sx, sy, sz, 1f, 0.8f, 0.45f, 1f, sunSize * flare);
+        gfx.glow(sx, sy, sz, 1f, 1f, 0.9f, 1f, sunSize * 0.35f);
         gfx.drawBatch(rotView, proj);
     }
 
-    private void drawDrone(float[] view, float[] proj, Enemy e, float now) {
+    private void drawStation(float[] view, float[] proj, float now) {
+        float x = stationX, y = stationY, z = stationZ;
+        float dmg = 1 - stationHp / 100f;
+        float[] metal = {0.7f - dmg * 0.3f, 0.72f - dmg * 0.4f, 0.78f - dmg * 0.45f};
+        gfx.drawMesh(view, proj, gfx.cube, x, y, z, 0.5f, 0.35f, 0.5f, now * 8, 0, metal, null,
+                new float[]{0.02f, 0.03f, 0.05f}, 1f, 0);
+        gfx.drawMesh(view, proj, gfx.ring, x, y, z, 1.4f, 1.4f, 1.4f, now * 8, 0, metal, null,
+                new float[]{0.03f, 0.05f, 0.1f}, 1f, 0);
+        // Panneaux solaires
+        for (int i = -1; i <= 1; i += 2) {
+            double a = Math.toRadians(now * 8);
+            float ox = (float) Math.cos(a) * 1.9f * i, oz = (float) -Math.sin(a) * 1.9f * i;
+            gfx.drawMesh(view, proj, gfx.cube, x + ox, y, z + oz, 0.55f, 0.03f, 0.35f, now * 8, 0,
+                    new float[]{0.15f, 0.25f, 0.6f}, null, new float[]{0.05f, 0.1f, 0.3f}, 1f, 0);
+        }
+        float blink = (now % 1f) < 0.5f ? 1f : 0.2f;
+        gfx.glow(x, y + 0.5f, z, 0.3f, 1f, 0.4f, blink, 0.12f);
+    }
+
+    private void drawPickup(float[] view, float[] proj, Pickup p) {
+        float pulse = 0.7f + 0.3f * (float) Math.sin(p.t * 6);
+        if (p.crate) {
+            float[] c = WEAPON_COLOR[p.type];
+            gfx.drawMesh(view, proj, gfx.cube, p.x, p.y, p.z, 0.32f, 0.32f, 0.32f, p.t * 70, 20,
+                    new float[]{0.35f, 0.3f, 0.22f}, null, new float[]{0.03f, 0.02f, 0.01f}, 1f, 0);
+            gfx.drawMesh(view, proj, gfx.thinRing, p.x, p.y, p.z, 0.5f, 0.5f, 0.5f, p.t * 70, 90,
+                    c, null, new float[]{c[0] * 0.7f, c[1] * 0.7f, c[2] * 0.7f}, 1f, 0);
+            gfx.glow(p.x, p.y, p.z, c[0], c[1], c[2], pulse, 0.7f);
+        } else {
+            float[] col = p.type == BONUS_RAPID ? new float[]{1f, 0.9f, 0.2f}
+                    : p.type == BONUS_REPAIR ? new float[]{0.3f, 1f, 0.4f} : new float[]{1f, 0.3f, 1f};
+            gfx.drawMesh(view, proj, gfx.smallSphere, p.x, p.y, p.z, 0.22f, 0.22f, 0.22f, p.t * 120, 0,
+                    col, null, new float[]{col[0] * 0.6f, col[1] * 0.6f, col[2] * 0.6f}, 1f, 0);
+            gfx.glow(p.x, p.y, p.z, col[0], col[1], col[2], pulse, 0.55f);
+        }
+    }
+
+    private void drawDrone(float[] view, float[] proj, Enemy e, float now, float a) {
         float spin = now * 140 + e.bob * 50;
         float hurt = e.hp < e.maxHp ? 0.25f : 0f;
         gfx.drawMesh(view, proj, gfx.sphere, e.x, e.y, e.z, 0.32f, 0.26f, 0.32f, spin, 0,
-                new float[]{0.55f + hurt, 0.58f, 0.65f}, null, new float[]{0.02f, 0.02f, 0.04f}, 1f, 0);
+                new float[]{0.55f + hurt, 0.58f, 0.65f}, null, new float[]{0.02f, 0.02f, 0.04f}, a, 0);
         gfx.drawMesh(view, proj, gfx.ring, e.x, e.y, e.z, 0.5f, 0.5f, 0.5f, -spin, 8,
-                new float[]{0.9f, 0.2f, 0.15f}, null, new float[]{0.7f, 0.1f, 0.05f}, 1f, 0);
-        // Œil rouge tourné vers le joueur
+                new float[]{0.9f, 0.2f, 0.15f}, null, new float[]{0.7f, 0.1f, 0.05f}, a, 0);
         float d = len(e.x, e.y, e.z);
-        float ex = e.x - e.x / d * 0.3f, ey = e.y - e.y / d * 0.3f, ez = e.z - e.z / d * 0.3f;
-        gfx.glow(ex, ey, ez, 1f, 0.15f, 0.05f, 1f, 0.14f);
+        gfx.glow(e.x - e.x / d * 0.3f, e.y - e.y / d * 0.3f, e.z - e.z / d * 0.3f, 1f, 0.15f, 0.05f, a, 0.14f);
     }
 
-    private void drawBoss(float[] view, float[] proj, Enemy b, Planets.Planet p, float now) {
+    private void drawBoss(float[] view, float[] proj, Enemy b, Planets.Planet p, float now, float alpha) {
         float s = b.radius;
-        float a = b.alpha;
+        float a = Math.min(alpha, b.alpha);
         float[] body = {p.color[0] * 0.5f + 0.25f, p.color[1] * 0.4f + 0.1f, p.color[2] * 0.5f + 0.3f};
         float[] emit = {0.25f, 0.05f, 0.3f};
         float spin = now * 30;
         gfx.drawMesh(view, proj, gfx.sphere, b.x, b.y, b.z, s, s * 0.85f, s, spin, 0, body, p.color2, emit, a, 10f);
-        // Cornes et anneau
         for (int i = 0; i < 6; i++) {
             double ang = i * Math.PI / 3 + now * 0.5;
             float hx = b.x + (float) Math.cos(ang) * s * 0.95f, hz = b.z + (float) Math.sin(ang) * s * 0.95f;
@@ -1047,7 +1801,6 @@ public class Game implements VrScene {
         }
         gfx.drawMesh(view, proj, gfx.ring, b.x, b.y, b.z, s * 1.45f, s * 1.45f, s * 1.45f, -spin * 2, 14,
                 new float[]{0.8f, 0.2f, 0.9f}, null, new float[]{0.5f, 0.1f, 0.6f}, a, 0);
-        // Yeux
         float d = len(b.x, b.y, b.z);
         float fx = -b.x / d, fz = -b.z / d;
         float sx = -fz, sz = fx;

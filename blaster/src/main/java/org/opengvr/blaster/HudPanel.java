@@ -6,24 +6,27 @@ import android.graphics.RectF;
 import org.opengvr.core.ui.UiPanel;
 
 /**
- * Bandeau fixé sous le regard : vies, score, planète, drones restants ; barre de vie du boss ;
- * grand message au centre (début de niveau, boss...).
+ * Bandeau fixé sous le regard : barre de vie de la coque (en temps réel), arme et munitions,
+ * score, planète, ennemis restants ; barres du boss et de la station quand il y en a.
  */
 public class HudPanel extends UiPanel {
-    private volatile String line = "";
-    private volatile float boss = -1;
-    private volatile String bossName = "";
+    private volatile String line = "", weapon = "", bossName = "";
+    private volatile float hull = 1, boss = -1, station = -1;
 
     public HudPanel() {
-        super(1600, 200);
+        super(1600, 300);
         clickThrough = true;
     }
 
-    public void set(String line, float bossLife, String bossName) {
-        boolean changed = !line.equals(this.line) || Math.abs(bossLife - boss) > 0.004f;
+    public void set(String line, float hull, String weapon, float bossLife, String bossName, float station) {
+        boolean changed = !line.equals(this.line) || !weapon.equals(this.weapon) || Math.abs(hull - this.hull) > 0.002f
+                || Math.abs(bossLife - boss) > 0.004f || Math.abs(station - this.station) > 0.004f;
         this.line = line;
+        this.hull = hull;
+        this.weapon = weapon;
         this.boss = bossLife;
         this.bossName = bossName;
+        this.station = station;
         if (changed) {
             invalidate();
         }
@@ -35,22 +38,42 @@ public class HudPanel extends UiPanel {
         canvas.drawRoundRect(new RectF(0, 0, pxW, pxH), 30, 30, paint);
     }
 
+    /** Barre de 0 à 1, avec libellé à gauche. */
+    private void bar(float y, float h, float value, int color, String label) {
+        float x0 = 330, x1 = pxW - 40;
+        paint.setColor(Color.argb(200, 40, 40, 55));
+        canvas.drawRoundRect(new RectF(x0, y, x1, y + h), h / 2, h / 2, paint);
+        paint.setColor(color);
+        canvas.drawRoundRect(new RectF(x0, y, x0 + (x1 - x0) * Math.max(0, Math.min(1, value)), y + h), h / 2, h / 2, paint);
+        paint.setColor(Color.WHITE);
+        paint.setTextSize(h * 0.72f);
+        canvas.drawText(label, 40, y + h * 0.78f, paint);
+    }
+
     @Override
     protected void drawExtra() {
+        // Coque : vert → orange → rouge
+        float h = hull;
+        int c = h > 0.6f ? Color.rgb(70, 210, 110) : h > 0.3f ? Color.rgb(240, 170, 40) : Color.rgb(235, 60, 50);
+        bar(24, 54, h, c, "Coque " + Math.round(h * 100) + " %");
+
         paint.setColor(Color.WHITE);
-        paint.setTextSize(58);
         paint.setFakeBoldText(true);
-        String l = line;
-        canvas.drawText(l, (pxW - paint.measureText(l)) / 2, 78, paint);
+        paint.setTextSize(46);
+        String w = "🔫 " + weapon;
+        canvas.drawText(w, 40, 140, paint);
         paint.setFakeBoldText(false);
+        paint.setColor(Color.rgb(190, 210, 255));
+        String l = line;
+        canvas.drawText(l, pxW - 40 - paint.measureText(l), 140, paint);
+
+        float y = 172;
+        if (station >= 0) {
+            bar(y, 46, station, Color.rgb(90, 170, 255), "Station " + Math.round(station * 100) + " %");
+            y += 62;
+        }
         if (boss >= 0) {
-            paint.setColor(Color.argb(200, 60, 20, 60));
-            canvas.drawRoundRect(new RectF(80, 115, pxW - 80, 175), 20, 20, paint);
-            paint.setColor(Color.rgb(220, 60, 200));
-            canvas.drawRoundRect(new RectF(80, 115, 80 + (pxW - 160) * boss, 175), 20, 20, paint);
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(40);
-            canvas.drawText(bossName, (pxW - paint.measureText(bossName)) / 2, 160, paint);
+            bar(y, 46, boss, Color.rgb(220, 60, 200), bossName);
         }
     }
 }

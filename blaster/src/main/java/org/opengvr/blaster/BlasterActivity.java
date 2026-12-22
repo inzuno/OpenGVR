@@ -58,8 +58,10 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         controller.setListener(this);
         audio = new Audio(this);
         game = new Game(audio, controller, this);
+        // Voix robot de l'assistant : enregistrée une fois, puis prête instantanément
+        audio.prepareVoice(Game.allPhrases());
 
-        hud.setPlacement(1.5f, 2.0f, -0.62f);
+        hud.setPlacement(1.5f, 2.0f, -0.66f);
         hud.setVisible(false);
         banner.setPlacement(1.3f, 2.3f, 0.15f);
         banner.setVisible(false);
@@ -106,7 +108,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private final Runnable refresh = new Runnable() {
         @Override
         public void run() {
-            hud.set(game.hud, game.bossBar, Planets.ALL[game.level].boss);
+            hud.set(game.hud, game.hudHull, game.hudWeapon, game.bossBar, Planets.ALL[game.level].boss, game.stationBar);
             ui.postDelayed(this, 120);
         }
     };
@@ -153,7 +155,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                 hud.setVisible(true);
                 recenter();
                 banner.show("Planète " + p.name, ACCENT, new String[]{"Niveau " + (game.level + 1) + " sur "
-                        + Planets.ALL.length, p.drones + " drones, puis le boss " + p.boss + "."});
+                        + Planets.ALL.length + " · boss : " + p.boss, Planets.HAZARDS[game.level],
+                        "Tirez sur les caisses pour changer d'arme."});
                 break;
             case Game.PLAY:
             case Game.BOSS:

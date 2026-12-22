@@ -84,7 +84,8 @@ public class Gfx {
     private static final String EDGE_FS =
             "precision mediump float;\n" +
             "uniform vec3 uDir[4];\n" +   // xy = direction à l'écran, z = intensité
-            "uniform vec3 uFlash;\n" +    // couleur du flash plein écran (dégât)
+            "uniform vec3 uFlash;\n" +    // couleur du flash sur le bord (dégât)
+            "uniform vec3 uBlind;\n" +    // voile plein écran (éblouissement, éclair)
             "varying vec2 vP;\n" +
             "void main() {\n" +
             "  float r = length(vP);\n" +
@@ -95,7 +96,7 @@ public class Gfx {
             "    float t = max(dot(n, uDir[i].xy), 0.0);\n" +
             "    a += edge * pow(t, 4.0) * uDir[i].z;\n" +
             "  }\n" +
-            "  vec3 c = vec3(1.0, 0.1, 0.05) * min(a, 0.9) + uFlash * edge;\n" +
+            "  vec3 c = vec3(1.0, 0.1, 0.05) * min(a, 0.9) + uFlash * edge + uBlind;\n" +
             "  gl_FragColor = vec4(c, 1.0);\n" +
             "}\n";
 
@@ -113,8 +114,8 @@ public class Gfx {
 
     private int mesh, mPos, mNor, mMvp, mModel, mColor, mColor2, mEmit, mLight, mAlpha, mBands;
     private int pts, pPos, pCol, pSize, pMvp, pScale;
-    private int edge, ePos, eDir, eFlash;
-    public Mesh sphere, smallSphere, ring, thinRing, planet;
+    private int edge, ePos, eDir, eFlash, eBlind;
+    public Mesh sphere, smallSphere, ring, thinRing, planet, cube;
     private FloatBuffer stars;
     private int starCount;
     private final FloatBuffer quad = GlUtil.floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
@@ -152,9 +153,11 @@ public class Gfx {
         ePos = GLES20.glGetAttribLocation(edge, "aPos");
         eDir = GLES20.glGetUniformLocation(edge, "uDir");
         eFlash = GLES20.glGetUniformLocation(edge, "uFlash");
+        eBlind = GLES20.glGetUniformLocation(edge, "uBlind");
 
         sphere = icosphere(3);
         planet = icosphere(5);
+        cube = box();
         smallSphere = icosphere(1);
         ring = torus(1f, 0.12f, 40, 8);
         thinRing = torus(1f, 0.03f, 64, 6);
@@ -220,6 +223,37 @@ public class Gfx {
     private static float[] norm(float[] p) {
         float l = (float) Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
         return new float[]{p[0] / l, p[1] / l, p[2] / l};
+    }
+
+    /** Cube de côté 2 (de -1 à 1), faces plates. */
+    private static Mesh box() {
+        float[][] n = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        float[] data = new float[6 * 4 * 6];
+        short[] idx = new short[6 * 6];
+        int o = 0, k = 0;
+        for (int f = 0; f < 6; f++) {
+            float[] a = n[f];
+            // Deux axes perpendiculaires à la normale
+            float[] u = Math.abs(a[1]) > 0.5f ? new float[]{1, 0, 0} : new float[]{0, 1, 0};
+            float[] v = {a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]};
+            int base = f * 4;
+            float[][] corners = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+            for (float[] c : corners) {
+                data[o++] = a[0] + u[0] * c[0] + v[0] * c[1];
+                data[o++] = a[1] + u[1] * c[0] + v[1] * c[1];
+                data[o++] = a[2] + u[2] * c[0] + v[2] * c[1];
+                data[o++] = a[0];
+                data[o++] = a[1];
+                data[o++] = a[2];
+            }
+            idx[k++] = (short) base;
+            idx[k++] = (short) (base + 1);
+            idx[k++] = (short) (base + 2);
+            idx[k++] = (short) base;
+            idx[k++] = (short) (base + 2);
+            idx[k++] = (short) (base + 3);
+        }
+        return new Mesh(data, idx);
     }
 
     /** Anneau dans le plan horizontal (rayon R, épaisseur r). */
@@ -383,13 +417,14 @@ public class Gfx {
      * Lueur rouge sur le bord de la vue : dirs = jusqu'à 4 menaces {x, y, intensité} (x à
      * droite, y en haut, dans le repère de la tête) ; flash = couleur d'un éclair plein bord.
      */
-    public void drawEdge(float[] dirs, float[] flash) {
+    public void drawEdge(float[] dirs, float[] flash, float[] blind) {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE);
         GLES20.glUseProgram(edge);
         GLES20.glUniform3fv(eDir, 4, dirs, 0);
         GLES20.glUniform3f(eFlash, flash[0], flash[1], flash[2]);
+        GLES20.glUniform3f(eBlind, blind[0], blind[1], blind[2]);
         quad.position(0);
         GLES20.glVertexAttribPointer(ePos, 2, GLES20.GL_FLOAT, false, 8, quad);
         GLES20.glEnableVertexAttribArray(ePos);

@@ -659,13 +659,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Étoiles filantes (radiants) : " + new String[]{"masquées", "pluies actives", "toutes"}[scene.showerMode],
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
-                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple"),
-                versionLabel()};
-        new AlertDialog.Builder(this).setTitle("Réglages").setItems(items, (d, w) -> {
-            if (w == items.length - 1) {
-                ui.post(this::showOptions);   // ligne d'information : rien à changer
-                return;
-            }
+                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
+        new AlertDialog.Builder(this).setCustomTitle(settingsTitle()).setItems(items, (d, w) -> {
             switch (w) {
                 case 0: {
                     String[] opts = new String[lenses.size() + 1];
@@ -732,10 +727,25 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }).setNegativeButton("Fermer", null).show();
     }
 
-    /** Version affichée en bas des réglages : numéro, type (signée ou de test), commit et date de compilation. */
-    private String versionLabel() {
-        return "ℹ StarAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " (version de test)" : "")
-                + " · compilation " + BuildConfig.BUILD_ID + " du " + BuildConfig.BUILD_DATE;
+    /** En-tête des réglages : « Réglages » à gauche, version (numéro, type, compilation) en petit à droite. */
+    private View settingsTitle() {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(24), dp(20), dp(24), dp(8));
+        TextView t = new TextView(this);
+        t.setText("Réglages");
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        head.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView v = new TextView(this);
+        v.setText("StarAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " test" : "") + "\n"
+                + BuildConfig.BUILD_ID + " · " + BuildConfig.BUILD_DATE);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        v.setGravity(Gravity.END);
+        v.setAlpha(0.6f);
+        head.addView(v);
+        return head;
     }
 
     // --- Objectif automatique ---

@@ -51,7 +51,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private final OptionsPanel options = new OptionsPanel(this, "Voix de guidage", "Effets (tirs, explosions)",
             "Annonces", "Difficulté", "Bord rouge (alerte)", "Constellations", "Luminosité des lignes", "Trou noir");
     private final DestPanel dests = new DestPanel();
-    private final MessagePanel info = new MessagePanel();
+    /** Fiche de la destination : texte plus grand, croix pour la fermer (gâchette : la rouvrir). */
+    private final MessagePanel info = new MessagePanel(1400, 1150, 58);
     private final LabelPanel label = new LabelPanel();
     /** Page du menu principal : accueil ou « Jouer ». */
     private boolean playPage;
@@ -99,6 +100,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         // Fiche de la destination, sur la gauche pour laisser l'astre au centre
         info.setPlacement(1.3f, 2.2f, 0.05f);
         info.yawDeg = 42;
+        info.setClosable(true);
         info.setVisible(false);
         game.addPanel(info, false);
         label.setPlacement(0.7f, 2.0f, 0.42f);
@@ -489,6 +491,10 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         if ((p == menu && menu.isVisible()) || (p == options && options.isVisible())
                 || (p == dests && dests.isVisible()) || (p == info && info.isVisible())) {
             triggerOnMenu = true;
+        } else if (game.getState() == Game.VISIT && !info.isVisible()) {
+            // Fiche fermée pour admirer la vue : la gâchette la rouvre
+            triggerOnMenu = false;
+            showInfo();
         } else {
             triggerOnMenu = false;
             game.setTrigger(true);
@@ -515,7 +521,9 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                     game.post(() -> game.travelTo(b));
                 }
             } else if (p == info && b != UiPanel.NONE) {
-                if (b == 0) {
+                if (b == MessagePanel.ID_CLOSE) {
+                    info.setVisible(false);
+                } else if (b == 0) {
                     game.post(game::startVisit);
                 } else {
                     game.post(game::toMenu);

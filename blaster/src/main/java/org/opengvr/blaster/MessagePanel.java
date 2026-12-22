@@ -15,8 +15,23 @@ public class MessagePanel extends UiPanel {
     private String[] lines = new String[0];
     private int accent = Color.rgb(90, 170, 255);
 
+    /** Bouton croix (en haut à droite), si le panneau peut se fermer. */
+    public static final int ID_CLOSE = 100;
+    private final float textSize;
+    private boolean closable;
+
     public MessagePanel() {
-        super(1400, 900);
+        this(1400, 900, 46);
+    }
+
+    public MessagePanel(int w, int h, float textSize) {
+        super(w, h);
+        this.textSize = textSize;
+    }
+
+    /** Ajoute une croix de fermeture (prise en compte au prochain show). */
+    public void setClosable(boolean closable) {
+        this.closable = closable;
     }
 
     /** Contenu (n'importe quel thread) ; boutons numérotés 0, 1, 2... */
@@ -25,10 +40,13 @@ public class MessagePanel extends UiPanel {
         this.lines = lines;
         this.accent = accent;
         List<Button> l = new ArrayList<>();
-        int w = 1240, h = 110, y = 900 - 30 - buttons.length * (h + 18);
+        int w = pxW - 160, h = 110, y = pxH - 30 - buttons.length * (h + 18);
         for (int i = 0; i < buttons.length; i++) {
             l.add(new Button(i, new Rect(80, y, 80 + w, y + h), buttons[i]));
             y += h + 18;
+        }
+        if (closable) {
+            l.add(new Button(ID_CLOSE, new Rect(pxW - 150, 26, pxW - 30, 146), "X"));
         }
         setButtons(l);
         setVisible(true);
@@ -50,12 +68,12 @@ public class MessagePanel extends UiPanel {
         canvas.drawText(title, (pxW - paint.measureText(title)) / 2, 120, paint);
         paint.setFakeBoldText(false);
         paint.setColor(Color.WHITE);
-        paint.setTextSize(46);
-        int y = 205;
+        paint.setTextSize(textSize);
+        float y = 190 + textSize * 0.4f;
         for (String l : lines) {
             for (String part : wrap(l, pxW - 120)) {
                 canvas.drawText(part, (pxW - paint.measureText(part)) / 2, y, paint);
-                y += 60;
+                y += textSize * 1.3f;
             }
         }
     }

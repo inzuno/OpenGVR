@@ -101,9 +101,17 @@ public class GearVrController {
 
     public ControllerState getState() {
         synchronized (state) {
-            return state.copy();
+            ControllerState c = state.copy();
+            // Plus de données depuis 1,5 s (manette éteinte, hors de portée) : considérée absente
+            if (c.connected && System.nanoTime() - lastDataNs > 1_500_000_000L) {
+                c.connected = false;
+            }
+            return c;
         }
     }
+
+    /** Heure (System.nanoTime) des dernières données reçues de la manette. */
+    private volatile long lastDataNs;
 
     /**
      * Correction manuelle de la dérive autour de la verticale, en degrés par seconde
@@ -314,6 +322,11 @@ public class GearVrController {
 
     private void setStatus(Status s, String message) {
         status = s;
+        if (s != Status.CONNECTED) {
+            synchronized (state) {
+                state.connected = false;   // sinon le pointeur reste figé sur la dernière visée
+            }
+        }
         Log.i(TAG, "Statut " + s + (message != null ? " : " + message : ""));
         Listener l = listener;
         if (l != null) {
@@ -614,6 +627,7 @@ public class GearVrController {
 
         ControllerState snapshot;
         synchronized (state) {
+            lastDataNs = System.nanoTime();
             state.connected = true;
             state.buttons = buttons & 0x3F;
             state.touching = touchFlag == 1 || ((tx != 0 || ty != 0) && touchFlag != 2);

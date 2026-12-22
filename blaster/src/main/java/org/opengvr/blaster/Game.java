@@ -2275,7 +2275,7 @@ public class Game implements VrScene {
         } else if (blackHoleEnhanced) {
             // Trou noir calculé (une fois par image, pour les deux yeux) : ombre ≈ 2,6 rayons de Schwarzschild
             if (eye == 0) {
-                blackHole.render(r * 0.75f / 2.6f, -z, 9, now, gcSky != 0 ? gcSky : gfx.milkyWay);
+                blackHole.render(r * 0.2f, -z, 8, now, gcSky != 0 ? gcSky : gfx.milkyWay);
             }
             blackHole.draw(rotView, proj, 0, 0, z);
         } else {

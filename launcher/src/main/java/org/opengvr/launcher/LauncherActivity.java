@@ -555,6 +555,14 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     stack.pop();
                     openConfiguration();
                 }));
+        boolean outside = prefs().getBoolean("ctrl_outside", false);
+        page.tiles.add(new MenuPanel.Tile("Manette hors d'OpenGVR", outside
+                ? "Gardée pour piloter les applis 2D dans le casque" : "Déconnectée en quittant OpenGVR",
+                null, COLOR_TOOL, () -> {
+                    prefs().edit().putBoolean("ctrl_outside", !prefs().getBoolean("ctrl_outside", false)).apply();
+                    stack.pop();
+                    openConfiguration();
+                }));
         page.tiles.add(new MenuPanel.Tile("Ajout et réorganisation", "Ajouter, déplacer, ranger, masquer des tuiles",
                 null, COLOR_TOOL, this::openOrganizer));
         page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,

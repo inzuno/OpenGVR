@@ -12,6 +12,8 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 
 ## 2. Lanceur — tuile Configuration
 - **Fond du menu** : opaque / transparent (pour voir la réalité augmentée derrière). [local]
+- **Défilement des pages** : horizontal (par défaut) ou vertical ; seul cet axe change de page. [local]
+- **Manette hors d'OpenGVR** : déconnectée en quittant OpenGVR (par défaut), ou gardée pour piloter les applis 2D dans le casque (service d'accessibilité). [local]
 - **Ajout et réorganisation**
   - ➕ Ajouter une appli : choisir une appli installée (applis normales ou Cardboard).
   - 📁 Nouveau dossier.

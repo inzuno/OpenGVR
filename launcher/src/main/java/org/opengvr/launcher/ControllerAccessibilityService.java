@@ -107,7 +107,10 @@ public class ControllerAccessibilityService extends AccessibilityService
     }
 
     private void update() {
-        boolean want = headsetDocked() && !foreground.isEmpty() && !isOwnApp(foreground);
+        // Option « Manette hors d'OpenGVR » (désactivée par défaut : la manette est libérée en quittant)
+        boolean allowed = android.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean("ctrl_outside", false);
+        boolean want = allowed && headsetDocked() && !foreground.isEmpty() && !isOwnApp(foreground);
         if (want == active) {
             return;
         }

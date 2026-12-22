@@ -40,7 +40,7 @@ public class BlackHole {
             "uniform sampler2D uTex;\n" +
             "varying vec2 vUv;\n" +
             "const float RIN = 3.0;\n" +
-            "const float ROUT = 7.5;\n" +
+            "const float ROUT = 13.0;\n" +
             "float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n" +
             "float vnoise(vec2 p) {\n" +
             "  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);\n" +
@@ -78,7 +78,7 @@ public class BlackHole {
             "  float A = 0.0;\n" +
             "  bool hole = false;\n" +
             "  float img = 1.0;\n" +   // images secondaires (lumière qui a fait le tour) atténuées
-            "  for (int i = 0; i < 150; i++) {\n" +
+            "  for (int i = 0; i < 190; i++) {\n" +
             "    float r2 = dot(x, x);\n" +
             "    float r = sqrt(r2);\n" +
             "    float dt = clamp(0.09 * r, 0.04, 0.5);\n" +
@@ -95,7 +95,8 @@ public class BlackHole {
             "        float ta = mod(uTime, 16.0), tb = mod(uTime + 8.0, 16.0);\n" +
             "        float wa = 1.0 - abs(ta - 8.0) / 8.0;\n" +
             "        float st = mix(streaks(rr, ph - om * tb + 1.7), streaks(rr, ph - om * ta), wa);\n" +
-            "        float prof = pow(RIN / rr, 2.2) * smoothstep(RIN, RIN + 0.35, rr) * (1.0 - smoothstep(ROUT - 2.5, ROUT, rr));\n" +
+            "        float edge = smoothstep(RIN, RIN + 0.35, rr) * (1.0 - smoothstep(ROUT - 3.0, ROUT, rr));\n" +
+            "        float prof = pow(RIN / rr, 1.6) * edge;\n" +
             "        vec3 vel = sqrt(0.5 / rr) * normalize(cross(uN, p));\n" +
             "        float beta = length(vel);\n" +
             "        float cosT = dot(vel / beta, -normalize(v));\n" +
@@ -104,11 +105,18 @@ public class BlackHole {
             "        float tc = clamp(prof * g * 1.2, 0.0, 1.0);\n" +
             "        vec3 dc = mix(vec3(0.85, 0.25, 0.04), vec3(1.0, 0.78, 0.45), tc);\n" +
             "        dc = mix(dc, vec3(0.8, 0.88, 1.0), clamp((g - 1.0) * 1.4, 0.0, 0.75));\n" +
-            "        float a = clamp(I * 1.3, 0.0, 0.92) * (0.55 + 0.45 * st);\n" +
+            "        float a = clamp(0.55 + I, 0.0, 0.97) * (0.75 + 0.25 * st) * edge;\n" +
             "        col += (1.0 - A) * dc * min(I, 2.0) * 0.75 * img;\n" +
             "        A += (1.0 - A) * min(1.0, a * 1.4) * img;\n" +
             "        img = 0.12;\n" +
             "      }\n" +
+            "    }\n" +
+            "    float hh = dot(xn, uN), rn = length(xn);\n" +
+            "    float th = 0.05 * rn + 0.12;\n" +
+            "    if (rn > RIN && rn < ROUT && abs(hh) < 3.0 * th) {\n" +
+            "      float dens = exp(-(hh * hh) / (th * th)) * pow(RIN / rn, 1.2) * (1.0 - smoothstep(ROUT - 4.0, ROUT, rn)) * dt * 0.35 * img;\n" +
+            "      col += (1.0 - A) * vec3(1.0, 0.55, 0.18) * dens * 1.2;\n" +
+            "      A += (1.0 - A) * min(dens, 1.0);\n" +
             "    }\n" +
             "    x = xn;\n" +
             "    if (r < 1.0) { hole = true; break; }\n" +
@@ -138,9 +146,9 @@ public class BlackHole {
             "void main() { gl_FragColor = texture2D(uTex, vUv); }\n";
 
     /** Côté de la texture de calcul (pixels). */
-    public static final int SIZE = 512;
+    public static final int SIZE = 768;
     /** Disque : bord extérieur, sphère englobante (rayons de Schwarzschild). */
-    private static final float R_BOUND = 7.8f;
+    private static final float R_BOUND = 13.2f;
 
     private int trace, tPos, tCam, tS, tRb, tN, tE1, tE2, tTime, tSky, tTex;
     private int show, sPos, sMvp, sTex;

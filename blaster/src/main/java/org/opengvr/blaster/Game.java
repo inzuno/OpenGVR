@@ -2147,18 +2147,12 @@ public class Game implements VrScene {
             drawPanels(eye, view, projection);
             return;
         }
-        boolean venus = level == 1;
-        if (venus) {
-            GLES20.glClearColor(0.16f, 0.12f, 0.04f, 1f);
-        } else {
-            GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
-        }
+        // On est en orbite près de la planète (même Vénus) : le ciel étoilé reste visible
+        GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         System.arraycopy(view, 0, rotView, 0, 16);
         rotView[12] = rotView[13] = rotView[14] = 0;
-        if (!venus) {
-            drawCelestial(projection);
-        }
+        drawCelestial(projection);
         drawSky(projection);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
@@ -2404,7 +2398,7 @@ public class Game implements VrScene {
         Planets.Planet p = Planets.ALL[level];
         ensurePlanetTexture();
         float px = 18, py = 14, pz = -60, r = 16;
-        float fade = level == 1 ? 0.35f : 1f;
+        float fade = 1f;   // planète opaque (on la voit de l'espace, même Vénus)
         // Profondeur active pour la planète : sinon ses faces arrière passent devant (facettes)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);

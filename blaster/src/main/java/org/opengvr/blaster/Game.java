@@ -228,6 +228,29 @@ public class Game implements VrScene {
     public volatile String hud = "", hudWeapon = "";
     public volatile float hudHull = 1, bossBar = -1, stationBar = -1, hudShield = 1, hudSpecial = 0, hudCharge = 0;
 
+    // Réalité augmentée en fond des menus
+    private org.opengvr.core.PassthroughLayer passthrough;
+    private org.opengvr.core.VrSettings arSettings;
+
+    /** Caméra du téléphone affichée derrière les menus (à fournir avant l'initialisation GL). */
+    public void setPassthrough(org.opengvr.core.PassthroughLayer p, org.opengvr.core.VrSettings settings) {
+        passthrough = p;
+        arSettings = settings;
+    }
+
+    /** Menus à l'écran : la pièce réelle en fond, pour bouger sans enlever le casque. */
+    private boolean arBackground() {
+        return passthrough != null && passthrough.isAvailable()
+                && (state == MENU || state == PAUSE || state == OVER || state == CLEAR || state == VICTORY);
+    }
+
+    /** Coupe la caméra (mise en pause de l'appli). */
+    public void releaseCamera() {
+        if (passthrough != null) {
+            passthrough.setEnabled(false);
+        }
+    }
+
     public Game(Audio audio, GearVrController controller, Listener listener) {
         this.audio = audio;
         this.controller = controller;
@@ -401,6 +424,9 @@ public class Game implements VrScene {
     public void onGlInit() {
         gfx.init();
         shapes.init();
+        if (passthrough != null) {
+            passthrough.init(arSettings);
+        }
         for (UiPanel p : headPanels) {
             pendingInit.addIfAbsent(p);
         }
@@ -456,6 +482,13 @@ public class Game implements VrScene {
             lightning = Math.max(0, lightning - dt);
         }
         planetSpin += dt * 2f;
+        if (passthrough != null) {
+            boolean want = state == MENU || state == PAUSE || state == OVER || state == CLEAR || state == VICTORY;
+            if (want != passthrough.isEnabled()) {
+                passthrough.setEnabled(want);
+            }
+            passthrough.update();
+        }
         computeThreats(dt);
         updateRadar();
         updateHud();
@@ -1866,6 +1899,38 @@ public class Game implements VrScene {
 
     @Override
     public void drawEye(int eye, float[] view, float[] projection) {
+        if (arBackground() && passthrough.isEnabled()) {
+            // Menu : la pièce réelle (caméra) dans une fenêtre, l'espace tout autour
+            GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+            System.arraycopy(view, 0, rotView, 0, 16);
+            rotView[12] = rotView[13] = rotView[14] = 0;
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+            gfx.drawStars(rotView, projection);
+            drawSky(projection);
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+            passthrough.draw(eye, projection);
+            gfx.clearBatch();
+            for (Particle p : particles) {
+                gfx.glow(p.x, p.y, p.z, p.r, p.g, p.b, p.life / p.max, p.size);
+            }
+            gfx.drawBatch(view, projection);
+            float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
+            if (usingController) {
+                shapes.drawLine(view, projection, aimO, end, AIM);
+            }
+            shapes.drawPoint(view, projection, end, 10f, DOT);
+            for (UiPanel p : worldPanels) {
+                p.draw(view, projection);
+            }
+            Matrix.setIdentityM(eyeView, 0);
+            Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+            for (UiPanel p : headPanels) {
+                p.draw(eyeView, projection);
+            }
+            return;
+        }
         boolean venus = level == 1;
         if (venus) {
             GLES20.glClearColor(0.16f, 0.12f, 0.04f, 1f);

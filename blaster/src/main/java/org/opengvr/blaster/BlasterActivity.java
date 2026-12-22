@@ -59,6 +59,10 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         controller.setListener(this);
         audio = new Audio(this);
         game = new Game(audio, controller, this);
+        game.setPassthrough(new org.opengvr.core.PassthroughLayer(this), settings);
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 7);
+        }
         // Voix robot de l'assistant : enregistrée une fois, puis prête instantanément
         audio.prepareVoice(Game.allPhrases());
 
@@ -97,6 +101,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     @Override
     protected void onPause() {
         game.post(game::pause);
+        game.releaseCamera();
         ui.removeCallbacks(refresh);
         controller.disconnect();
         vrView.onPause();

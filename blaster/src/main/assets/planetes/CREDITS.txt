@@ -1,0 +1,5 @@
+Textures des planètes : Solar System Scope (https://www.solarsystemscope.com/textures/),
+sous licence Creative Commons Attribution 4.0 International (CC BY 4.0),
+réalisées d'après les données et images de la NASA (missions MESSENGER, Magellan, Blue Marble,
+Viking, Cassini, Voyager...).
+Fichiers d'origine 2k_*.jpg / 2k_saturn_ring_alpha.png, renommés en français.

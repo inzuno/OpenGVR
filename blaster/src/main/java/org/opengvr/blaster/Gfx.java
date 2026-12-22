@@ -33,7 +33,13 @@ public class Gfx {
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
             "}\n";
     private static final String MESH_FS =
+            "#ifdef GL_FRAGMENT_PRECISION_HIGH\n" +
+            "precision highp float;\n" +
+            "#else\n" +
             "precision mediump float;\n" +
+            "#endif\n" +
+            "uniform sampler2D uTex;\n" +
+            "uniform float uTexMode;\n" +   // 0 : couleur, 1 : carte de planète, 2 : anneaux
             "uniform vec3 uColor;\n" +
             "uniform vec3 uColor2;\n" +
             "uniform vec3 uEmit;\n" +
@@ -49,8 +55,21 @@ public class Gfx {
             "    float m = sin(vP.x * 11.0 + vP.y * 7.0) * sin(vP.z * 9.0) * 0.5 + 0.5;\n" +
             "    base = mix(uColor, uColor2, n * 0.8 + m * 0.2);\n" +
             "  }\n" +
+            "  float alpha = uAlpha;\n" +
             "  float d = max(dot(normalize(vN), uLight), 0.0);\n" +
-            "  gl_FragColor = vec4(base * (0.22 + 0.78 * d) + uEmit, uAlpha);\n" +
+            "  if (uTexMode > 1.5) {\n" +
+            "    float u = (length(vP.xz) - 1.24) / (2.27 - 1.24);\n" +
+            "    vec4 t = texture2D(uTex, vec2(clamp(u, 0.0, 1.0), 0.5));\n" +
+            "    base = t.rgb;\n" +
+            "    alpha *= t.a;\n" +
+            "    d = abs(dot(normalize(vN), uLight));\n" +
+            "  } else if (uTexMode > 0.5) {\n" +
+            "    vec3 n = normalize(vP);\n" +
+            "    float u = atan(n.z, n.x) / 6.2831853 + 0.5;\n" +
+            "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
+            "    base = texture2D(uTex, vec2(u, v)).rgb;\n" +
+            "  }\n" +
+            "  gl_FragColor = vec4(base * (0.22 + 0.78 * d) + uEmit, alpha);\n" +
             "}\n";
 
     // --- Points (étoiles, tirs, explosions) ---
@@ -112,10 +131,11 @@ public class Gfx {
         }
     }
 
-    private int mesh, mPos, mNor, mMvp, mModel, mColor, mColor2, mEmit, mLight, mAlpha, mBands;
+    private int mesh, mPos, mNor, mMvp, mModel, mColor, mColor2, mEmit, mLight, mAlpha, mBands, mTex, mTexMode;
+    private int nextTex, nextTexMode;
     private int pts, pPos, pCol, pSize, pMvp, pScale;
     private int edge, ePos, eDir, eFlash, eBlind;
-    public Mesh sphere, smallSphere, ring, thinRing, planet, cube;
+    public Mesh sphere, smallSphere, ring, thinRing, planet, cube, annulus;
     private FloatBuffer stars;
     private int starCount;
     private final FloatBuffer quad = GlUtil.floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
@@ -141,6 +161,8 @@ public class Gfx {
         mLight = GLES20.glGetUniformLocation(mesh, "uLight");
         mAlpha = GLES20.glGetUniformLocation(mesh, "uAlpha");
         mBands = GLES20.glGetUniformLocation(mesh, "uBands");
+        mTex = GLES20.glGetUniformLocation(mesh, "uTex");
+        mTexMode = GLES20.glGetUniformLocation(mesh, "uTexMode");
 
         pts = GlUtil.program(PT_VS, PT_FS);
         pPos = GLES20.glGetAttribLocation(pts, "aPos");
@@ -158,6 +180,7 @@ public class Gfx {
         sphere = icosphere(3);
         planet = icosphere(5);
         cube = box();
+        annulus = annulus(1.24f, 2.27f, 128);
         smallSphere = icosphere(1);
         ring = torus(1f, 0.12f, 40, 8);
         thinRing = torus(1f, 0.03f, 64, 6);
@@ -223,6 +246,71 @@ public class Gfx {
     private static float[] norm(float[] p) {
         float l = (float) Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
         return new float[]{p[0] / l, p[1] / l, p[2] / l};
+    }
+
+    /** Disque troué plat (anneaux de planète), dans le plan horizontal. */
+    private static Mesh annulus(float inner, float outer, int seg) {
+        float[] data = new float[(seg + 1) * 2 * 6];
+        short[] idx = new short[seg * 6];
+        int o = 0;
+        for (int i = 0; i <= seg; i++) {
+            double a = 2 * Math.PI * i / seg;
+            float c = (float) Math.cos(a), s = (float) Math.sin(a);
+            for (float r : new float[]{inner, outer}) {
+                data[o++] = c * r;
+                data[o++] = 0;
+                data[o++] = s * r;
+                data[o++] = 0;
+                data[o++] = 1;
+                data[o++] = 0;
+            }
+        }
+        o = 0;
+        for (int i = 0; i < seg; i++) {
+            int a = i * 2;
+            idx[o++] = (short) a;
+            idx[o++] = (short) (a + 1);
+            idx[o++] = (short) (a + 2);
+            idx[o++] = (short) (a + 1);
+            idx[o++] = (short) (a + 3);
+            idx[o++] = (short) (a + 2);
+        }
+        return new Mesh(data, idx);
+    }
+
+    /** Charge une image des « assets » comme texture (thread GL) ; 0 si absente. */
+    public static int loadTexture(android.content.Context c, String asset) {
+        try (java.io.InputStream in = c.getAssets().open(asset)) {
+            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeStream(in);
+            if (b == null) {
+                return 0;
+            }
+            int[] t = new int[1];
+            GLES20.glGenTextures(1, t, 0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t[0]);
+            // Pas de mipmaps : évite une ligne visible à la jointure de la carte
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+            b.recycle();
+            return t[0];
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public static void deleteTexture(int t) {
+        if (t != 0) {
+            GLES20.glDeleteTextures(1, new int[]{t}, 0);
+        }
+    }
+
+    /** Texture pour le prochain drawMesh seulement (mode 1 : planète, 2 : anneaux). */
+    public void useTexture(int tex, int mode) {
+        nextTex = tex;
+        nextTexMode = tex != 0 ? mode : 0;
     }
 
     /** Cube de côté 2 (de -1 à 1), faces plates. */
@@ -340,10 +428,21 @@ public class Gfx {
         GLES20.glUniform3f(mEmit, emit[0], emit[1], emit[2]);
         GLES20.glUniform3f(mLight, light[0], light[1], light[2]);
         GLES20.glUniform1f(mAlpha, alpha);
-        GLES20.glUniform1f(mBands, bands);
-        if (alpha < 1f) {
+        GLES20.glUniform1f(mBands, nextTexMode == 1 ? 0 : bands);
+        GLES20.glUniform1f(mTexMode, nextTexMode);
+        boolean ringTex = nextTexMode == 2;
+        if (nextTexMode != 0) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nextTex);
+            GLES20.glUniform1i(mTex, 0);
+        }
+        nextTexMode = 0;
+        nextTex = 0;
+        boolean blend = alpha < 1f || ringTex;
+        if (blend) {
             GLES20.glEnable(GLES20.GL_BLEND);
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE);
+            // Anneaux : transparence normale ; le reste (boucliers, fantômes) : additif
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, ringTex ? GLES20.GL_ONE_MINUS_SRC_ALPHA : GLES20.GL_ONE);
             GLES20.glDepthMask(false);
         }
         m.data.position(0);
@@ -356,7 +455,7 @@ public class Gfx {
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, m.idx);
         GLES20.glDisableVertexAttribArray(mPos);
         GLES20.glDisableVertexAttribArray(mNor);
-        if (alpha < 1f) {
+        if (blend) {
             GLES20.glDepthMask(true);
             GLES20.glDisable(GLES20.GL_BLEND);
         }

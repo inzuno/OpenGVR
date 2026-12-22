@@ -38,6 +38,15 @@ public class Audio implements TextToSpeech.OnInitListener {
     private final ArrayDeque<String> toSynthesize = new ArrayDeque<>();
     private volatile boolean synthesizing;
 
+    /** Volumes (0..1) : guidage (directions, bip de repérage), effets (tirs...), annonces. */
+    public volatile float volGuide = 1f, volEffects = 1f, volAnnounce = 1f;
+    private final java.util.Set<String> guidePhrases = new java.util.HashSet<>();
+
+    /** Phrases de guidage (« Contact à gauche »...) : réglées avec le volume de guidage. */
+    public void setGuidePhrases(java.util.Collection<String> phrases) {
+        guidePhrases.addAll(phrases);
+    }
+
     public Audio(Context context) {
         pool = new SoundPool.Builder().setMaxStreams(10).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -200,6 +209,10 @@ public class Audio implements TextToSpeech.OnInitListener {
      * et plus doux, pour l'entendre « dans le dos ») ; volume 0..1.
      */
     public void play(int sound, float pan, boolean behind, float volume) {
+        volume *= sound == PING ? volGuide : volEffects;
+        if (volume <= 0.001f) {
+            return;
+        }
         float l = volume * Math.min(1f, 1f - pan), r = volume * Math.min(1f, 1f + pan);
         if (behind) {
             l *= 0.75f;
@@ -223,6 +236,10 @@ public class Audio implements TextToSpeech.OnInitListener {
         if (now - lastSpeech < minGapMs || (!flush && now < voiceBusyUntil)) {
             return;
         }
+        float vol = guidePhrases.contains(text) ? volGuide : volAnnounce;
+        if (vol <= 0.001f) {
+            return;
+        }
         Integer id;
         Float len;
         synchronized (this) {
@@ -233,7 +250,7 @@ public class Audio implements TextToSpeech.OnInitListener {
             // Voix robot prête : jouée comme un son, placée à gauche/droite
             lastSpeech = now;
             voiceBusyUntil = now + (long) ((len != null ? len : 1.5f) * 1000);
-            float l = Math.min(1f, 1f - pan), r = Math.min(1f, 1f + pan);
+            float l = Math.min(1f, 1f - pan) * vol, r = Math.min(1f, 1f + pan) * vol;
             pool.play(id, l, r, 2, 0, 1f);
             return;
         }
@@ -243,6 +260,7 @@ public class Audio implements TextToSpeech.OnInitListener {
         lastSpeech = now;
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_PAN, Math.max(-1f, Math.min(1f, pan)));
+        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol);
         // Jamais QUEUE_FLUSH : la file contient aussi l'enregistrement des phrases de la voix robot
         tts.speak(text, TextToSpeech.QUEUE_ADD, b, "blaster" + now);
     }

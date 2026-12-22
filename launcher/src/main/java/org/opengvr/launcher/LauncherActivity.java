@@ -75,6 +75,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         controller.applySettings(settings);
         controller.setListener(this);
         scene = new LauncherScene(this, settings, controller, this);
+        panel.verticalScroll = scrollVertical();
         arMode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt("ar_mode", 0);
         // Ancien réglage caché, remplacé par « Rotation de la caméra (RA) » dans le réglage optique
         android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
@@ -198,6 +199,14 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
     private static final int COLOR_FOLDER = Color.rgb(150, 120, 40);
     private static final String KEY_CONFIG = "config";
 
+    /** Reconstruit l'accueil et y revient (au lieu de garder la page ouverte). */
+    private void buildHomeAndGoHome() {
+        resetStack = true;
+        buildHome();
+    }
+
+    private volatile boolean resetStack;
+
     private void buildHome() {
         new Thread(() -> {
             java.util.LinkedHashMap<String, MenuPanel.Tile> tiles = new java.util.LinkedHashMap<>();
@@ -285,8 +294,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     layout.order.add(KEY_CONFIG);
                 }
                 layout.save(prefs());
-                stack.clear();
-                stack.push(homePage());
+                // Garde l'historique (dossier ouvert, galerie...) : seule l'accueil est mise à jour
+                if (stack.isEmpty() || resetStack) {
+                    resetStack = false;
+                    stack.clear();
+                    stack.push(homePage());
+                } else {
+                    stack.removeLast();
+                    stack.addLast(homePage());
+                }
                 redraw();
             });
         }, "Bibliotheque").start();
@@ -530,6 +546,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     stack.pop();
                     openConfiguration();   // met à jour le libellé
                 }));
+        boolean vertical = scrollVertical();
+        page.tiles.add(new MenuPanel.Tile("Défilement des pages", vertical
+                ? "Vertical : glisser vers le haut / le bas" : "Horizontal : glisser vers la gauche / la droite",
+                null, COLOR_TOOL, () -> {
+                    prefs().edit().putBoolean("scroll_vertical", !scrollVertical()).apply();
+                    panel.verticalScroll = !vertical;
+                    stack.pop();
+                    openConfiguration();
+                }));
         page.tiles.add(new MenuPanel.Tile("Ajout et réorganisation", "Ajouter, déplacer, ranger, masquer des tuiles",
                 null, COLOR_TOOL, this::openOrganizer));
         page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,
@@ -633,7 +658,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     page.tiles.add(new MenuPanel.Tile(a.label, on ? "✓ Ajoutée · choisir pour retirer" : "Choisir pour ajouter",
                             null, on ? COLOR_APP : COLOR_GAME, () -> {
                         setPinned(a.component, !on);
-                        buildHome();   // retour à l'accueil mis à jour
+                        buildHomeAndGoHome();   // retour à l'accueil mis à jour
                     }));
                 }
                 page.emptyMessage = "Aucune application trouvée";
@@ -789,6 +814,29 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         }
     }
 
+    /** Sens de défilement des pages (Configuration) : vertical, sinon horizontal (par défaut). */
+    private boolean scrollVertical() {
+        return prefs().getBoolean("scroll_vertical", false);
+    }
+
+    /** Redessine le menu à chaque image pendant l'animation de défilement des tuiles. */
+    private final Runnable scrollAnim = new Runnable() {
+        @Override
+        public void run() {
+            redraw();
+            if (panel.animating()) {
+                ui.postDelayed(this, 16);
+            } else {
+                redraw();
+            }
+        }
+    };
+
+    private void animateScroll() {
+        ui.removeCallbacks(scrollAnim);
+        ui.post(scrollAnim);
+    }
+
     private void back() {
         if (stack.size() > 1) {
             stack.pop();
@@ -840,9 +888,11 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             cycleArMode();
         } else if (h == MenuPanel.HIT_PREV) {
             panel.scroll(page, -1);
+            animateScroll();
             redraw();
         } else if (h == MenuPanel.HIT_NEXT) {
             panel.scroll(page, +1);
+            animateScroll();
             redraw();
         } else if (h >= 0 && page.tiles.get(h).action != null) {
             page.tiles.get(h).action.run();
@@ -1062,13 +1112,17 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             if (page == null) {
                 return;
             }
-            // Pavé de la manette : glisser dans n'importe quel sens change de page
-            if (direction == ControllerEvents.SWIPE_LEFT || direction == ControllerEvents.SWIPE_UP) {
-                panel.scroll(page, +1);
+            // Pavé de la manette : seul le sens choisi dans Configuration change de page
+            int dir = 0;
+            if (scrollVertical()) {
+                dir = direction == ControllerEvents.SWIPE_UP ? +1 : direction == ControllerEvents.SWIPE_DOWN ? -1 : 0;
             } else {
-                panel.scroll(page, -1);
+                dir = direction == ControllerEvents.SWIPE_LEFT ? +1 : direction == ControllerEvents.SWIPE_RIGHT ? -1 : 0;
             }
-            redraw();
+            if (dir != 0) {
+                panel.scroll(page, dir);
+                animateScroll();
+            }
         });
     }
 
@@ -1097,12 +1151,16 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             if (page == null) {
                 return;
             }
-            if (direction == HeadsetPad.SWIPE_FORWARD || direction == HeadsetPad.SWIPE_DOWN) {
-                panel.scroll(page, +1);
+            int dir;
+            if (scrollVertical()) {
+                dir = direction == HeadsetPad.SWIPE_UP ? +1 : direction == HeadsetPad.SWIPE_DOWN ? -1 : 0;
             } else {
-                panel.scroll(page, -1);
+                dir = direction == HeadsetPad.SWIPE_FORWARD ? +1 : direction == HeadsetPad.SWIPE_BACKWARD ? -1 : 0;
             }
-            redraw();
+            if (dir != 0) {
+                panel.scroll(page, dir);
+                animateScroll();
+            }
         });
     }
 

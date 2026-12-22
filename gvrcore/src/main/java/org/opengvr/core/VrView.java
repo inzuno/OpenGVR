@@ -87,6 +87,7 @@ public class VrView extends GLSurfaceView {
     @Override
     public void onResume() {
         super.onResume();
+        VrDevMode.onResume(getContext());
         refreshRotation();
         tracker.start();
         if (dockWatcher == null && getContext() instanceof android.app.Activity) {
@@ -100,6 +101,7 @@ public class VrView extends GLSurfaceView {
 
     @Override
     public void onPause() {
+        VrDevMode.onPause(getContext());
         // Le DockWatcher reste actif pendant le court passage de RefocusActivity : on ne
         // l'arrête que si l'activité se termine.
         if (dockWatcher != null && getContext() instanceof android.app.Activity

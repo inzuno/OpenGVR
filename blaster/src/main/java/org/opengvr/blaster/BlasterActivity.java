@@ -28,7 +28,7 @@ import org.opengvr.core.ui.UiPanel;
  * quitter), Home = recentrer. Sans manette : viser au regard, tape sur le casque = tirer.
  */
 public class BlasterActivity extends Activity implements Game.Listener, GearVrController.Listener,
-        ControllerEvents.Handler, HeadsetPad.Listener {
+        ControllerEvents.Handler, HeadsetPad.Listener, SoundPanel.Listener {
     private static final int ACCENT = Color.rgb(90, 170, 255), DANGER = Color.rgb(255, 90, 80),
             GOLD = Color.rgb(255, 200, 80);
 
@@ -45,6 +45,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private final RadarPanel radar = new RadarPanel();
     private final MessagePanel banner = new MessagePanel();
     private final MessagePanel menu = new MessagePanel();
+    private final SoundPanel sound = new SoundPanel(this);
     private boolean triggerOnMenu;
 
     @Override
@@ -60,11 +61,14 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         audio = new Audio(this);
         game = new Game(audio, controller, this);
         game.setPassthrough(new org.opengvr.core.PassthroughLayer(this), settings);
+        game.setContext(this);
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 7);
         }
         // Voix robot de l'assistant : enregistrée une fois, puis prête instantanément
         audio.prepareVoice(Game.allPhrases());
+        audio.setGuidePhrases(Game.guidePhrases());
+        applyVolumes();
 
         hud.setPlacement(1.5f, 2.0f, -0.66f);
         hud.setVisible(false);
@@ -77,6 +81,9 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         game.addPanel(radar, true);
         game.addPanel(banner, true);
         game.addPanel(menu, false);
+        sound.setPlacement(1.5f, 2.1f, 0.05f);
+        sound.setVisible(false);
+        game.addPanel(sound, false);
 
         vrView = new VrView(this, game, settings);
         setContentView(vrView);
@@ -145,12 +152,13 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         String[] lines = {"Libérez le système solaire des drones aliens, de Mercure à Neptune.",
                 "Gâchette : tir · pad : pouce posé = radar, clic bas = bouclier, clic haut = tir chargé,"
                         + " glisser vers le haut = frappe",
-                "Meilleur score : " + prefs.getInt("blaster_best", 0)};
+                "Meilleur score : " + prefs.getInt("blaster_best", 0),
+                "Textures des planètes : Solar System Scope (CC BY 4.0), d'après la NASA"};
         if (u > 0) {
             menu.show("BlasterGVR", ACCENT, lines, "▶ Continuer : " + Planets.ALL[u].name,
-                    "▶ Nouvelle partie (Mercure)", "✕ Quitter");
+                    "▶ Nouvelle partie (Mercure)", "🔊 Son", "✕ Quitter");
         } else {
-            menu.show("BlasterGVR", ACCENT, lines, "▶ Jouer", "✕ Quitter");
+            menu.show("BlasterGVR", ACCENT, lines, "▶ Jouer", "🔊 Son", "✕ Quitter");
         }
         hud.setVisible(false);
         banner.setVisible(false);
@@ -214,11 +222,53 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             case Game.PAUSE:
                 recenter();
                 menu.show("Pause", ACCENT, new String[]{"Planète " + p.name + " · " + game.score + " pts"},
-                        "▶ Reprendre", "Menu", "✕ Quitter");
+                        "▶ Reprendre", "🔊 Son", "Menu", "✕ Quitter");
                 break;
             default:
                 break;
         }
+    }
+
+    // --- Son ---
+
+    private static final String[] VOL_KEYS = {"blaster_vol_guide", "blaster_vol_effects", "blaster_vol_announce"};
+
+    private int volume(int row) {
+        return prefs.getInt(VOL_KEYS[row], 100);
+    }
+
+    private void applyVolumes() {
+        audio.volGuide = volume(SoundPanel.GUIDE) / 100f;
+        audio.volEffects = volume(SoundPanel.EFFECTS) / 100f;
+        audio.volAnnounce = volume(SoundPanel.ANNOUNCE) / 100f;
+        sound.setValues(volume(0), volume(1), volume(2));
+    }
+
+    private void openSound() {
+        menu.setVisible(false);
+        applyVolumes();
+        sound.setVisible(true);
+    }
+
+    @Override
+    public void onVolume(int row, int dir) {
+        int v = Math.max(0, Math.min(100, volume(row) + dir * 10));
+        prefs.edit().putInt(VOL_KEYS[row], v).apply();
+        applyVolumes();
+        // Échantillon pour entendre le nouveau niveau
+        if (row == SoundPanel.GUIDE) {
+            audio.say(Game.V_LEFT, -0.8f, 0, true);
+        } else if (row == SoundPanel.EFFECTS) {
+            audio.play(Audio.LASER, 0.3f, false, 0.6f);
+        } else {
+            audio.say(Game.V_REINF, 0, 0, true);
+        }
+    }
+
+    @Override
+    public void onSoundClose() {
+        sound.setVisible(false);
+        show(game.getState());   // revient au menu d'où l'on vient
     }
 
     private void saveBest() {
@@ -236,9 +286,11 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                 if (u > 0) {
                     if (b == 0) start(u, true);
                     else if (b == 1) start(0, true);
+                    else if (b == 2) openSound();
                     else finish();
                 } else {
                     if (b == 0) start(0, true);
+                    else if (b == 1) openSound();
                     else finish();
                 }
                 break;
@@ -258,6 +310,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                     menu.setVisible(false);
                     game.post(game::resume);
                 } else if (b == 1) {
+                    openSound();
+                } else if (b == 2) {
                     game.post(game::toMenu);
                 } else {
                     finish();
@@ -294,7 +348,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     /** Gâchette (ou tape) : bouton du menu visé, sinon tir. */
     private void pressDown() {
         UiPanel p = game.getPointerPanel();
-        if (p == menu && menu.isVisible()) {
+        if ((p == menu && menu.isVisible()) || (p == sound && sound.isVisible())) {
             triggerOnMenu = true;
         } else {
             triggerOnMenu = false;
@@ -306,8 +360,12 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         game.setTrigger(false);
         if (triggerOnMenu) {
             triggerOnMenu = false;
-            if (game.getPointerPanel() == menu && game.getPointerButton() != UiPanel.NONE) {
-                menuButton(game.getPointerButton());
+            UiPanel p = game.getPointerPanel();
+            int b = game.getPointerButton();
+            if (p == menu && b != UiPanel.NONE) {
+                menuButton(b);
+            } else if (p == sound && b != UiPanel.NONE) {
+                sound.press(b);
             }
         }
     }
@@ -332,7 +390,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             ui.post(this::pressDown);
         } else if (button == GearVrController.BTN_TOUCHPAD) {
             ui.post(() -> {
-                if (menu.isVisible()) {
+                if (menu.isVisible() || sound.isVisible()) {
                     pressDown();   // dans les menus, le clic du pad choisit aussi
                     return;
                 }

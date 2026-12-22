@@ -75,6 +75,11 @@ public class Game implements VrScene {
         return "Arme acquise : " + WEAPONS[w].toLowerCase() + ".";
     }
 
+    /** Phrases de guidage (directions), réglées avec le volume « guidage ». */
+    public static List<String> guidePhrases() {
+        return Arrays.asList(V_BEHIND, V_LEFT, V_RIGHT, V_UP, V_DOWN);
+    }
+
     /** Toutes les phrases, pour préparer la voix robot au démarrage. */
     public static List<String> allPhrases() {
         List<String> l = new ArrayList<>(Arrays.asList(V_BEHIND, V_LEFT, V_RIGHT, V_UP, V_DOWN, V_HULL, V_REPAIR,
@@ -222,6 +227,28 @@ public class Game implements VrScene {
     private final float[] flashColor = new float[3];
     private final float[] rotView = new float[16], eyeView = new float[16];
     private float planetSpin;
+    // Carte de la planète du niveau (chargée sur le thread GL quand le niveau change)
+    private static final String[] PLANET_TEX = {"mercure", "venus", "terre", "mars", "jupiter", "saturne",
+            "uranus", "neptune"};
+    private android.content.Context context;
+    private int planetTex, ringTex, texLevel = -1;
+
+    /** Contexte pour lire les textures des planètes (avant l'initialisation GL). */
+    public void setContext(android.content.Context c) {
+        context = c.getApplicationContext();
+    }
+
+    private void ensurePlanetTexture() {
+        if (context == null || texLevel == level) {
+            return;
+        }
+        Gfx.deleteTexture(planetTex);
+        planetTex = Gfx.loadTexture(context, "planetes/" + PLANET_TEX[level] + ".jpg");
+        if (ringTex == 0 && Planets.ALL[level].rings) {
+            ringTex = Gfx.loadTexture(context, "planetes/saturne_anneaux.png");
+        }
+        texLevel = level;
+    }
     private static final float[] SUN = {-0.55f, 0.33f, 0.77f};
 
     // Bandeau (lu par le thread principal)
@@ -427,6 +454,8 @@ public class Game implements VrScene {
         if (passthrough != null) {
             passthrough.init(arSettings);
         }
+        planetTex = ringTex = 0;   // nouveau contexte GL : textures à recharger
+        texLevel = -1;
         for (UiPanel p : headPanels) {
             pendingInit.addIfAbsent(p);
         }
@@ -2053,15 +2082,21 @@ public class Game implements VrScene {
     /** Planète du niveau (et ses anneaux), soleil (énorme sur Mercure). */
     private void drawSky(float[] proj) {
         Planets.Planet p = Planets.ALL[level];
+        ensurePlanetTexture();
         float px = 18, py = 14, pz = -60, r = 16;
         float fade = level == 1 ? 0.35f : 1f;
+        gfx.useTexture(planetTex, 1);
         gfx.drawMesh(rotView, proj, gfx.planet, px, py, pz, r, r, r, planetSpin, 12, p.color, p.color2,
                 new float[]{0, 0, 0}, fade, p.bands);
         if (p.rings) {
-            gfx.drawMesh(rotView, proj, gfx.thinRing, px, py, pz, r * 1.9f, r * 1.9f, r * 1.9f, 20, 18,
-                    new float[]{0.85f, 0.75f, 0.55f}, null, new float[]{0.15f, 0.12f, 0.08f}, 0.7f, 0);
-            gfx.drawMesh(rotView, proj, gfx.thinRing, px, py, pz, r * 1.6f, r * 1.6f, r * 1.6f, 20, 18,
-                    new float[]{0.7f, 0.6f, 0.45f}, null, new float[]{0.1f, 0.08f, 0.05f}, 0.6f, 0);
+            if (ringTex != 0) {
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, px, py, pz, r, r, r, 20, 18,
+                        new float[]{1, 1, 1}, null, new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
+            } else {
+                gfx.drawMesh(rotView, proj, gfx.thinRing, px, py, pz, r * 1.9f, r * 1.9f, r * 1.9f, 20, 18,
+                        new float[]{0.85f, 0.75f, 0.55f}, null, new float[]{0.15f, 0.12f, 0.08f}, 0.7f, 0);
+            }
         }
         gfx.clearBatch();
         float sunSize = level == 0 ? 22f : 9f / (1 + level * 0.25f);

@@ -131,9 +131,46 @@ public class MenuPanel {
         return HIT_NONE;
     }
 
+    // Animation de défilement : l'ancienne page glisse et la nouvelle arrive du côté opposé
+    private static final long ANIM_MS = 280;
+    private Page animPage;
+    /** Animation de défilement verticale (sinon horizontale). */
+    public volatile boolean verticalScroll;
+    private int animFrom, animDir;
+    private long animStart;
+
     public void scroll(Page page, int dir) {
         int max = Math.max(0, ((page.tiles.size() - 1) / PER_PAGE) * PER_PAGE);
+        int before = page.scroll;
         page.scroll = Math.max(0, Math.min(max, page.scroll + dir * PER_PAGE));
+        if (page.scroll != before) {
+            animPage = page;
+            animFrom = before;
+            animDir = dir;
+            animStart = android.os.SystemClock.uptimeMillis();
+        }
+    }
+
+    /** Une animation de défilement est en cours (il faut redessiner à chaque image). */
+    public boolean animating() {
+        return animPage != null && android.os.SystemClock.uptimeMillis() - animStart < ANIM_MS;
+    }
+
+    private void drawTiles(Page page, int scroll, float d, int hover) {
+        canvas.save();
+        if (verticalScroll) {
+            canvas.translate(0, d);
+        } else {
+            canvas.translate(d, 0);
+        }
+        for (int slot = 0; slot < PER_PAGE; slot++) {
+            int i = scroll + slot;
+            if (i >= page.tiles.size()) {
+                break;
+            }
+            drawTile(tileRect(slot), page.tiles.get(i), hover == i);
+        }
+        canvas.restore();
     }
 
     public void draw(Page page, boolean canGoBack, int hover, String footer) {
@@ -193,12 +230,19 @@ public class MenuPanel {
             text.setTextSize(56);
             canvas.drawText(ellipsize(page.emptyMessage, W - 2 * MARGIN), MARGIN, HEADER + 140, text);
         }
-        for (int slot = 0; slot < PER_PAGE; slot++) {
-            int i = page.scroll + slot;
-            if (i >= page.tiles.size()) {
-                break;
-            }
-            drawTile(tileRect(slot), page.tiles.get(i), hover == i);
+        if (animating() && animPage == page) {
+            // Courbe douce (ralentit à l'arrivée)
+            float t = (android.os.SystemClock.uptimeMillis() - animStart) / (float) ANIM_MS;
+            t = 1 - (1 - t) * (1 - t) * (1 - t);
+            float span = verticalScroll ? H - HEADER - FOOTER + GAP : W - MARGIN;
+            canvas.save();
+            canvas.clipRect(0, HEADER - 10, W, H - FOOTER + 20);
+            drawTiles(page, animFrom, -animDir * span * t, HIT_NONE);
+            drawTiles(page, page.scroll, animDir * span * (1 - t), HIT_NONE);
+            canvas.restore();
+        } else {
+            animPage = null;
+            drawTiles(page, page.scroll, 0, hover);
         }
 
         // Pied de page

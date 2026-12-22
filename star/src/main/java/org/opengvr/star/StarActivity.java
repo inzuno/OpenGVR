@@ -65,9 +65,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     private final MessagePanel menu = new MessagePanel(1400, 1500, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
-            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7;
+            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
-            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique");
+            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes");
     private final DestPanel dests = new DestPanel();
     private final MessagePanel info = new MessagePanel(1400, 1500, 52);
     private final LabelPanel label = new LabelPanel();
@@ -264,6 +264,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         scene.constellationLight = cl / 100f;
         scene.showGround = ground;
         scene.showEcliptic = pref("star_ecliptic", 1) == 1;
+        scene.showerMode = pref("star_showers", 1);
+        options.setValue(O_SHOWERS, new String[]{"Masquées", "Actives", "Toutes"}[scene.showerMode], -1);
         options.setValue(O_ECLIPTIC, scene.showEcliptic ? "Oui" : "Non", -1);
         scene.compassOn = compass;
         scene.manualYaw = north;
@@ -297,6 +299,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 break;
             case O_NORTH:
                 prefs.edit().putInt("star_north", Math.max(-180, Math.min(180, pref("star_north", 0) + dir * 2))).apply();
+                break;
+            case O_SHOWERS:
+                prefs.edit().putInt("star_showers", (pref("star_showers", 1) + dir + 3) % 3).apply();
                 break;
             case O_ECLIPTIC:
                 prefs.edit().putInt("star_ecliptic", 1 - pref("star_ecliptic", 1)).apply();
@@ -470,6 +475,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             showObjectInfo(K_BODY, scene.aimedBody, null, false);
         } else if (scene.aimedDso >= 0) {
             showObjectInfo(K_DSO, scene.aimedDso, null, false);
+        } else if (scene.aimedShower >= 0) {
+            showObjectInfo(SkyGuide.K_SHOWER, scene.aimedShower, null, false);
         } else if (scene.aimedStar != null) {
             showObjectInfo(K_STAR, 0, scene.aimedStar, false);
         } else if (scene.aimedConstellation >= 0) {

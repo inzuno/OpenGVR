@@ -607,6 +607,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         scene.constellationLight = pref("star_const_light", 60) / 100f;
         scene.showGround = pref("star_ground", 1) == 1;
         scene.showEcliptic = pref("star_ecliptic", 1) == 1;
+        scene.showerMode = pref("star_showers", 1);
         scene.compassOn = true;
         scene.manualYaw = prefs.getFloat("star_north_f", pref("star_north", 0));
         alignPitch = prefs.getFloat("starar_pitch", 0);
@@ -655,6 +656,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Luminosité des lignes : " + Math.round(scene.constellationLight * 100) + " %",
                 "Sol (vue ciel seul) : " + (scene.showGround ? "oui" : "non"),
                 "Écliptique (chemin du Soleil et des planètes) : " + (scene.showEcliptic ? "oui" : "non"),
+                "Étoiles filantes (radiants) : " + new String[]{"masquées", "pluies actives", "toutes"}[scene.showerMode],
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
                 "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
@@ -700,8 +702,13 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                             k -> prefs.edit().putInt("star_ecliptic", k == 0 ? 1 : 0).apply());
                     break;
                 case 6:
-                case 7: {
-                    boolean north = w == 7;
+                    choose("Radiants des pluies d'étoiles filantes",
+                            new String[]{"Masquer", "Seulement les pluies actives", "Toutes les pluies de l'année"},
+                            scene.showerMode, k -> prefs.edit().putInt("star_showers", k).apply());
+                    break;
+                case 7:
+                case 8: {
+                    boolean north = w == 8;
                     scene.post(() -> {
                         float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
                         ui.post(() -> {
@@ -852,6 +859,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             showObjectInfo(SkyGuide.K_BODY, scene.aimedBody, null, false);
         } else if (scene.aimedDso >= 0) {
             showObjectInfo(SkyGuide.K_DSO, scene.aimedDso, null, false);
+        } else if (scene.aimedShower >= 0) {
+            showObjectInfo(SkyGuide.K_SHOWER, scene.aimedShower, null, false);
         } else if (scene.aimedStar != null) {
             showObjectInfo(SkyGuide.K_STAR, 0, scene.aimedStar, false);
         } else if (scene.aimedConstellation >= 0) {

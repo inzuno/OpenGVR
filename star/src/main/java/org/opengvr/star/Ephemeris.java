@@ -46,20 +46,20 @@ public final class Ephemeris {
         double jd = utcMillis / 86400000.0 + 2440587.5;
         double t = jd - 2451545.0;
         double gmst = 280.46061837 + 360.98564736629 * t;
-        // Les étoiles sont en J2000 : on retire la précession accumulée en ascension droite
-        double precession = 0.0128 * t / 365.25;
-        return rev(gmst + lonEastDeg - precession);
+        return rev(gmst + lonEastDeg);
     }
 
     /**
      * Matrice 4x4 (colonnes, OpenGL) qui passe du repère ciel au repère local pour un lieu et
      * une heure : latitude, longitude est, temps sidéral local (degrés).
      */
-    public static void skyToLocal(double latDeg, double lstDeg, float[] m16) {
-        // Image des trois axes du repère ciel
-        float[] ex = local(0, 0, latDeg, lstDeg);
-        float[] ey = local(0, 90, latDeg, lstDeg);
-        float[] e6h = local(90, 0, latDeg, lstDeg);   // -z du repère ciel
+    public static void skyToLocal(double latDeg, double lstDeg, float[] m16, long utcMillis) {
+        // Image des trois axes du repère ciel (J2000), précessés jusqu'à la date
+        double tc = (utcMillis / 86400000.0 + 2440587.5 - 2451545.0) / 36525.0;
+        double[] a0 = precess(0, 0, tc), a1 = precess(0, 90, tc), a2 = precess(90, 0, tc);
+        float[] ex = local(a0[0], a0[1], latDeg, lstDeg);
+        float[] ey = local(a1[0], a1[1], latDeg, lstDeg);
+        float[] e6h = local(a2[0], a2[1], latDeg, lstDeg);   // -z du repère ciel
         m16[0] = ex[0];
         m16[1] = ex[1];
         m16[2] = ex[2];
@@ -74,6 +74,22 @@ public final class Ephemeris {
         m16[11] = 0;
         m16[12] = m16[13] = m16[14] = 0;
         m16[15] = 1;
+    }
+
+    /**
+     * Précession (UAI 1976, Lieske) d'une direction J2000 jusqu'à la date (siècles juliens depuis
+     * J2000) : {ascension droite, déclinaison} en degrés, équinoxe de la date.
+     */
+    static double[] precess(double raDeg, double decDeg, double tc) {
+        double as = Math.PI / (180 * 3600);
+        double zeta = (2306.2181 * tc + 0.30188 * tc * tc + 0.017998 * tc * tc * tc) * as;
+        double z = (2306.2181 * tc + 1.09468 * tc * tc + 0.018203 * tc * tc * tc) * as;
+        double theta = (2004.3109 * tc - 0.42665 * tc * tc - 0.041833 * tc * tc * tc) * as;
+        double ra = rad(raDeg), dec = rad(decDeg);
+        double A = Math.cos(dec) * Math.sin(ra + zeta);
+        double B = Math.cos(theta) * Math.cos(dec) * Math.cos(ra + zeta) - Math.sin(theta) * Math.sin(dec);
+        double C = Math.sin(theta) * Math.cos(dec) * Math.cos(ra + zeta) + Math.cos(theta) * Math.sin(dec);
+        return new double[]{Math.toDegrees(Math.atan2(A, B) + z), Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, C))))};
     }
 
     /** Direction locale (y zénith, -z nord, x est) d'un point du ciel (AD, déclinaison en degrés). */
@@ -190,10 +206,10 @@ public final class Ephemeris {
                 + 0.011 * Math.cos(sP - pP);
         double rP = 40.72 + 6.68 * Math.sin(pP) + 6.90 * Math.cos(pP) - 1.18 * Math.sin(2 * pP)
                 - 0.03 * Math.cos(2 * pP) + 0.15 * Math.sin(3 * pP) - 0.14 * Math.cos(3 * pP);
-        // Ces longitudes sont déjà en J2000 : pas de précession à retirer
+        // Longitudes « de la date » (comparaison avec les éphémérides du JPL) : précession à retirer
         double[] hp = {rP * cos(lonP) * cos(latP), rP * sin(lonP) * cos(latP), rP * sin(latP)};
         double xg = hp[0] + xs, yg = hp[1] + ys, zg = hp[2];
-        setFromEcliptic(PLUTO, xg, yg, zg, ecl, 0);
+        setFromEcliptic(PLUTO, xg, yg, zg, ecl, prec);
         distance[PLUTO] = Math.sqrt(xg * xg + yg * yg + zg * zg);
         magnitude[PLUTO] = 14.4f;
     }
@@ -220,6 +236,20 @@ public final class Ephemeris {
             m += 0.005 * phase;
         }
         magnitude[idx] = (float) m;
+    }
+
+    /**
+     * Lune vue depuis l'observateur et non du centre de la Terre (parallaxe : jusqu'à 1°).
+     * zenithSky = direction du zénith du lieu dans le repère ciel.
+     */
+    public void topocentricMoon(float[] zenithSky) {
+        double r = distance[MOON];
+        double x = dir[MOON][0] * r - zenithSky[0], y = dir[MOON][1] * r - zenithSky[1], z = dir[MOON][2] * r - zenithSky[2];
+        double l = Math.sqrt(x * x + y * y + z * z);
+        dir[MOON][0] = (float) (x / l);
+        dir[MOON][1] = (float) (y / l);
+        dir[MOON][2] = (float) (z / l);
+        distance[MOON] = l;
     }
 
     /** Coordonnées écliptiques géocentriques (x, y, z) → direction dans le repère ciel J2000. */

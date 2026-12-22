@@ -56,6 +56,10 @@ public class StarScene implements VrScene {
     public volatile boolean showGround = true;
     /** Ligne de l'écliptique (chemin apparent du Soleil, de la Lune et des planètes). */
     public volatile boolean showEcliptic = true;
+    /** Radiants des pluies d'étoiles filantes : 0 masqués, 1 pluies actives seulement, 2 toutes. */
+    public volatile int showerMode = 1;
+    public volatile int aimedShower = -1;
+    private final java.nio.FloatBuffer showerBuf = org.opengvr.core.gl.GlUtil.floats(new float[Showers.ALL.length * 8 * 6]);
     /** Lieu de l'observateur (degrés). */
     public volatile double latitude = 48.85, longitude = 2.35;
     /** Déclinaison magnétique (degrés, est positif). */
@@ -193,8 +197,97 @@ public class StarScene implements VrScene {
         }
     }
 
-    private int parentTex;
+    private int parentTex, obsRingTex;
     private String parentTexName;
+    private final java.util.Map<String, Integer> moonTex = new java.util.HashMap<>();
+
+    private int moonTexture(String tex) {
+        Integer t = moonTex.get(tex);
+        if (t == null) {
+            t = context != null ? Gfx.loadTexture(context, "planetes/mini/" + tex + ".jpg") : 0;
+            moonTex.put(tex, t);
+        }
+        return t;
+    }
+
+    /**
+     * Voyage vers une planète : ses grandes lunes autour d'elle, à leur place réelle sur leur orbite
+     * (distances resserrées pour qu'elles restent dans la scène, ordre et sens respectés).
+     */
+    private void drawVisitMoons(Destinations.Dest d, float r, float z, float[] proj) {
+        int p = planetIndex(d.texture);
+        if (p < 0 || state != VISIT) {
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+        gfx.setPreRotation(null);
+        for (Bodies.Moon m : Bodies.MOONS) {
+            if (m.planet != p) {
+                continue;
+            }
+            float[] w = mul(grab, m.direction(nowMs));
+            float off = r * (1.25f + 0.28f * (float) Math.sqrt(m.distanceInRadii()));
+            float mr = Math.max(0.12f, r * 0.07f);
+            gfx.ambient = 0.04f;
+            gfx.useTexture(moonTexture(m.texture), 1);
+            gfx.drawMesh(rotView, proj, gfx.planet, w[0] * off, w[1] * off, z + w[2] * off, mr, mr, mr, 0, 0, WHITE3, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+            gfx.ambient = 0.22f;
+        }
+    }
+    /** Voyage : direction réelle du Soleil et (depuis une lune) de sa planète, dans le repère ciel. */
+    private final float[] visitSunSky = SUN_SKY.clone();
+    private float[] visitParentSky = PARENT_SKY.clone();
+    private final float[] bodyRot = new float[16], worldRot = new float[16];
+
+    /** Index (Ephemeris) de la planète d'une texture, -1 sinon. */
+    private static int planetIndex(String tex) {
+        for (int i = 0; i < Ephemeris.COUNT; i++) {
+            if (Ephemeris.TEXTURES[i].equals(tex)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Direction du Soleil vue d'un astre du système solaire (repère ciel), d'après les positions du moment. */
+    private float[] sunFrom(String tex) {
+        Bodies.Moon m = Bodies.moonByTexture(tex);
+        int p = m != null ? m.planet : planetIndex(tex);
+        if ("terre".equals(tex) || "lune".equals(tex) || p < 0) {
+            p = -1;
+        }
+        double sx = eph.dir[Ephemeris.SUN][0] * eph.distance[Ephemeris.SUN];
+        double sy = eph.dir[Ephemeris.SUN][1] * eph.distance[Ephemeris.SUN];
+        double sz = eph.dir[Ephemeris.SUN][2] * eph.distance[Ephemeris.SUN];
+        if (p > 0) {
+            sx -= eph.dir[p][0] * eph.distance[p];
+            sy -= eph.dir[p][1] * eph.distance[p];
+            sz -= eph.dir[p][2] * eph.distance[p];
+        }
+        float l = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+        return new float[]{(float) (sx / l), (float) (sy / l), (float) (sz / l)};
+    }
+
+    /** Orientation réelle d'un astre dans le monde : rotation de la scène × orientation dans le ciel. */
+    private float[] worldOrientation(float[] skyToW, String tex) {
+        if (!Bodies.orientation(tex, System.currentTimeMillis(), bodyRot)) {
+            return null;
+        }
+        Matrix.multiplyMM(worldRot, 0, skyToW, 0, bodyRot, 0);
+        return worldRot;
+    }
+
+    /** Rotation (4x4) qui amène la direction a sur la direction b (vecteurs unitaires). */
+    private static void rotationBetween(float[] a, float[] b, float[] m16) {
+        float cx = a[1] * b[2] - a[2] * b[1], cy = a[2] * b[0] - a[0] * b[2], cz = a[0] * b[1] - a[1] * b[0];
+        float s = (float) Math.sqrt(cx * cx + cy * cy + cz * cz), c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        if (s < 1e-6f) {
+            Matrix.setIdentityM(m16, 0);
+            return;
+        }
+        Matrix.setRotateM(m16, 0, (float) Math.toDegrees(Math.atan2(s, c)), cx / s, cy / s, cz / s);
+    }
 
     /**
      * Ciel de la destination, à l'échelle : le Soleil (taille apparente réelle vue de l'astre) et,
@@ -226,15 +319,16 @@ public class StarScene implements VrScene {
             }
             double ang = Math.asin(Math.min(0.95, (Double) parent[1] / (Double) parent[2]));
             float pd = 80, pr = (float) (pd * Math.tan(ang));
-            float[] pw = mul(grab, PARENT_SKY);
+            float[] pw = mul(grab, visitParentSky);
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-            gfx.setPreRotation(grab);
+            float[] po = worldOrientation(grab, tex);
+            gfx.setPreRotation(po != null ? po : grab);
             gfx.useTexture(parentTex, 1);
-            gfx.drawMesh(rotView, proj, gfx.planet, pw[0] * pd, pw[1] * pd, pw[2] * pd, pr, pr, pr, 0, 8, WHITE3, null,
+            gfx.drawMesh(rotView, proj, gfx.planet, pw[0] * pd, pw[1] * pd, pw[2] * pd, pr, pr, pr, 0, 0, WHITE3, null,
                     new float[]{0, 0, 0}, 1f, 0);
             if ((Integer) parent[3] == 1 && ringTex != 0) {
                 gfx.useTexture(ringTex, 2);
-                gfx.drawMesh(rotView, proj, gfx.annulus, pw[0] * pd, pw[1] * pd, pw[2] * pd, pr, pr, pr, 20, 20,
+                gfx.drawMesh(rotView, proj, gfx.annulus, pw[0] * pd, pw[1] * pd, pw[2] * pd, pr, pr, pr, 0, 0,
                         WHITE3, null, new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
             }
             gfx.setPreRotation(null);
@@ -307,7 +401,8 @@ public class StarScene implements VrScene {
     public void refreshSky() {
         long nowMs = System.currentTimeMillis();
         eph.compute(nowMs);
-        Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal);
+        Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal, nowMs);
+        eph.topocentricMoon(mulT(skyToLocal, 0, 1, 0));
         lastEphMs = nowMs;
     }
 
@@ -418,6 +513,8 @@ public class StarScene implements VrScene {
         ringTex = gcSky = cloudTex = destTex = 0;
         parentTex = 0;
         parentTexName = null;
+        moonTex.clear();
+        obsRingTex = context != null ? Gfx.loadTexture(context, "planetes/saturne_anneaux.png") : 0;
         destTexIndex = -1;
         for (int i = 0; i < Ephemeris.COUNT; i++) {
             bodyTex[i] = context != null
@@ -529,7 +626,8 @@ public class StarScene implements VrScene {
         if (nowMs - lastEphMs > 1000) {
             lastEphMs = nowMs;
             eph.compute(nowMs);
-            Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal);
+            Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal, nowMs);
+            eph.topocentricMoon(mulT(skyToLocal, 0, 1, 0));
         }
         // Cap : écart entre le nord de la boussole et le « devant » du suivi de tête, lissé
         float fx = -head[2], fy = -head[5], fz = -head[8];
@@ -578,6 +676,23 @@ public class StarScene implements VrScene {
             }
         }
         aimedDso = dso;
+        int shower = -1;
+        if (body < 0 && dso < 0 && showerMode != 0) {
+            long nowMsS = System.currentTimeMillis();
+            float bs = (float) Math.cos(Math.toRadians(3));
+            for (int i = 0; i < Showers.ALL.length; i++) {
+                if (showerMode == 1 && !Showers.ALL[i].active(nowMsS)) {
+                    continue;
+                }
+                float[] v = Showers.ALL[i].dir();
+                float dd = v[0] * sd[0] + v[1] * sd[1] + v[2] * sd[2];
+                if (dd > bs) {
+                    bs = dd;
+                    shower = i;
+                }
+            }
+        }
+        aimedShower = shower;
         aimedStar = body < 0 && dso < 0 && sky != null ? sky.starAt(sd[0], sd[1], sd[2], 1.5f) : null;
         aimedConstellation = gfx.constellationAt(sd[0], sd[1], sd[2]);
         visibleConstellation = aimedConstellation;
@@ -586,10 +701,24 @@ public class StarScene implements VrScene {
         aimAlt = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, loc[1]))));
         aimAz = (float) ((Math.toDegrees(Math.atan2(loc[0], -loc[2])) + 360) % 360);
         String label = "";
-        if (body >= 0) {
+        int moonAim = -1;
+        float mbest = (float) Math.cos(Math.toRadians(0.8));
+        for (int k = 0; k < moonWorld.length; k++) {
+            float dd = moonWorld[k][0] * aimD[0] + moonWorld[k][1] * aimD[1] + moonWorld[k][2] * aimD[2];
+            if (dd > mbest) {
+                mbest = dd;
+                moonAim = k;
+            }
+        }
+        if (moonAim >= 0) {
+            Bodies.Moon m = Bodies.MOONS[moonAim];
+            label = m.name + " (lune de " + Ephemeris.NAMES[m.planet] + ")";
+        } else if (body >= 0) {
             label = Ephemeris.NAMES[body];
         } else if (dso >= 0) {
             label = DeepSky.ALL[dso].name;
+        } else if (shower >= 0) {
+            label = "☄ " + Showers.ALL[shower].name;
         } else if (aimedStar != null) {
             label = aimedStar.name;
         }
@@ -686,6 +815,9 @@ public class StarScene implements VrScene {
             // AR seule : on montre tout de même la constellation visée, discrètement
             gfx.drawConstellations(skyView, proj, constellationLight * 0.8f, visibleConstellation);
         }
+        if (overlay && showerMode != 0) {
+            drawShowers(proj);
+        }
         if (overlay && showEcliptic) {
             gfx.drawLines(skyView, proj, ecliptic, 0, 360, 1f, 0.78f, 0.35f, ar ? 0.55f : 0.4f);
         }
@@ -717,6 +849,44 @@ public class StarScene implements VrScene {
         shapes.drawPoint(view, proj, end, 10f, DOT);
         drawPanels(eye, view, proj);
         drawGuide(eye, proj);
+    }
+
+    /** Radiant de chaque pluie : petite étoile de rayons (dorée si la pluie est active, grise sinon). */
+    private void drawShowers(float[] proj) {
+        long nowMs = System.currentTimeMillis();
+        for (int pass = 0; pass < 2; pass++) {
+            showerBuf.position(0);
+            int n = 0;
+            for (Showers.Shower sh : Showers.ALL) {
+                boolean act = sh.active(nowMs);
+                if ((pass == 0) != act || (showerMode == 1 && !act)) {
+                    continue;
+                }
+                float[] d = sh.dir();
+                // Deux directions perpendiculaires au radiant
+                float[] t1 = Math.abs(d[1]) < 0.9f ? new float[]{-d[2], 0, d[0]} : new float[]{0, d[2], -d[1]};
+                float l1 = (float) Math.sqrt(t1[0] * t1[0] + t1[1] * t1[1] + t1[2] * t1[2]);
+                t1[0] /= l1; t1[1] /= l1; t1[2] /= l1;
+                float[] t2 = {d[1] * t1[2] - d[2] * t1[1], d[2] * t1[0] - d[0] * t1[2], d[0] * t1[1] - d[1] * t1[0]};
+                for (int k = 0; k < 8; k++) {
+                    double a = Math.PI * 2 * k / 8;
+                    float c = (float) Math.cos(a), sn = (float) Math.sin(a);
+                    for (float rr : new float[]{0.012f, 0.045f}) {
+                        float x = d[0] + rr * (c * t1[0] + sn * t2[0]), y = d[1] + rr * (c * t1[1] + sn * t2[1]),
+                                z = d[2] + rr * (c * t1[2] + sn * t2[2]);
+                        showerBuf.put(x * 86).put(y * 86).put(z * 86);
+                    }
+                    n += 2;
+                }
+            }
+            if (n > 0) {
+                if (pass == 0) {
+                    gfx.drawLines(skyView, proj, showerBuf, 0, n, 1f, 0.82f, 0.3f, 0.9f);
+                } else {
+                    gfx.drawLines(skyView, proj, showerBuf, 0, n, 0.6f, 0.65f, 0.75f, 0.35f);
+                }
+            }
+        }
     }
 
     /** Chevron au bord de la vue vers l'astre recherché, ou cercle autour quand on le regarde. */
@@ -810,15 +980,22 @@ public class StarScene implements VrScene {
                 // Phase réelle : la face éclairée est tournée vers le Soleil, le côté nuit reste presque noir
                 // (un soupçon de lumière cendrée pour la Lune)
                 gfx.ambient = i == Ephemeris.MOON ? 0.05f : 0.03f;
+                // Orientation réelle (pôle et rotation de l'UAI) : la Lune montre sa face visible, avec sa
+                // libration ; les planètes ont leur axe réel (anneaux de Saturne à leur vraie inclinaison)
+                float[] o = worldOrientation(skyToWorld, Ephemeris.TEXTURES[i]);
+                gfx.setPreRotation(o != null ? o : (i == Ephemeris.MOON ? moonOrientation(w) : null));
                 if (i == Ephemeris.MOON) {
-                    // La Lune nous montre toujours la même face : centre de la face visible (longitude 0)
-                    // tourné vers nous, nord lunaire vers le nord céleste, mers de l'est (Crisium) côté ouest du ciel
-                    gfx.setPreRotation(moonOrientation(w));
                     gfx.terminator = 0.07f;
                 }
                 gfx.useTexture(bodyTex[i], 1);
                 gfx.drawMesh(view, proj, gfx.planet, x, y, z, r, r, r, 0, 0, WHITE3, null,
                         new float[]{0, 0, 0}, 1f, 0);
+                if (i == Ephemeris.SATURN && obsRingTex != 0) {
+                    gfx.ambient = 0.22f;
+                    gfx.useTexture(obsRingTex, 2);
+                    gfx.drawMesh(view, proj, gfx.annulus, x, y, z, r, r, r, 0, 0, WHITE3, null,
+                            new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
+                }
                 gfx.setPreRotation(null);
                 gfx.terminator = 0;
                 gfx.ambient = 0.22f;
@@ -829,8 +1006,39 @@ public class StarScene implements VrScene {
                 }
             }
         }
+        drawObservedMoons(view, proj, dist);
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         gfx.drawBatch(view, proj);
+    }
+
+    /** Lunes des planètes, dans le monde (direction depuis le joueur), recalculées avec les éphémérides. */
+    private final float[][] moonWorld = new float[Bodies.MOONS.length][3];
+
+    /**
+     * Grandes lunes autour de Jupiter, Saturne, Neptune et Pluton, à leur place réelle sur l'orbite.
+     * Les planètes sont dessinées bien plus grosses qu'en vrai : l'écart des lunes est agrandi dans la
+     * même idée (resserré pour les lointaines), pour qu'on les voie comme aux jumelles, dans le bon ordre.
+     */
+    private void drawObservedMoons(float[] view, float[] proj, float dist) {
+        long nowMs = System.currentTimeMillis();
+        float r = 0.32f;
+        for (int k = 0; k < Bodies.MOONS.length; k++) {
+            Bodies.Moon m = Bodies.MOONS[k];
+            float[] pw = bodyWorld[m.planet];
+            float[] md = mul(skyToWorld, m.direction(nowMs));
+            float off = r * (1.4f + 0.45f * (float) Math.sqrt(m.distanceInRadii()));
+            float x = pw[0] * dist + md[0] * off, y = pw[1] * dist + md[1] * off, z = pw[2] * dist + md[2] * off;
+            float l = (float) Math.sqrt(x * x + y * y + z * z);
+            moonWorld[k][0] = x / l;
+            moonWorld[k][1] = y / l;
+            moonWorld[k][2] = z / l;
+            float mr = 0.05f;
+            gfx.ambient = 0.05f;
+            gfx.useTexture(moonTexture(m.texture), 1);
+            gfx.drawMesh(view, proj, gfx.planet, x, y, z, mr, mr, mr, 0, 0, WHITE3, null, new float[]{0, 0, 0}, 1f, 0);
+            gfx.ambient = 0.22f;
+            gfx.glow(x, y, z, 1f, 0.95f, 0.85f, 0.35f, 0.18f);
+        }
     }
 
     @Override
@@ -870,6 +1078,25 @@ public class StarScene implements VrScene {
         Destinations.Dest d = Destinations.ALL[destination];
         travelTotal = travelTime = d.travel * 0.5f;
         android.opengl.Matrix.setIdentityM(grab, 0);
+        if (sunDistanceAu(d.texture) > 0) {
+            // Positions réelles du moment : Soleil et planète mère là où ils sont vraiment dans le ciel ;
+            // la scène est tournée d'emblée pour que le Soleil éclaire l'astre de côté (on peut la tourner ensuite)
+            long nowMs = System.currentTimeMillis();
+            eph.compute(nowMs);
+            float[] sun = sunFrom(d.texture);
+            System.arraycopy(sun, 0, visitSunSky, 0, 3);
+            Bodies.Moon m = Bodies.moonByTexture(d.texture);
+            if (m != null) {
+                float[] md = m.direction(nowMs);
+                visitParentSky = new float[]{-md[0], -md[1], -md[2]};
+            } else if ("lune".equals(d.texture)) {
+                float[] em = eph.dir[Ephemeris.MOON];
+                visitParentSky = new float[]{-em[0], -em[1], -em[2]};
+            }
+            rotationBetween(sun, SUN_SKY, grab);
+        } else {
+            System.arraycopy(SUN_SKY, 0, visitSunSky, 0, 3);
+        }
         for (int i = 0; i < 160; i++) {
             resetStreak(i, true);
         }
@@ -994,27 +1221,34 @@ public class StarScene implements VrScene {
         float r = d.radius * grow, z = -14f;
         float spin = now * 6;
         // Lumière : vient du Soleil, qui tourne avec le ciel quand on fait tourner la scène
-        float[] sunW = mul(grab, SUN_SKY);
+        float[] sunW = mul(grab, visitSunSky);
         gfx.setLight(sunW[0], sunW[1], sunW[2]);
         gfx.clearBatch();
         drawVisitSky(d, sunW, proj, grow);
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
-        gfx.setPreRotation(grab);
+        // Orientation réelle (pôle et rotation du moment) si connue, sinon rotation décorative
+        float[] real = d.kind == Destinations.PLANET ? worldOrientation(grab, d.texture) : null;
+        gfx.setPreRotation(real != null ? real : grab);
+        float rotY = real != null ? 0 : spin, rotX = real != null ? 0 : 12;
         if (d.kind == Destinations.PLANET) {
+            gfx.ambient = 0.06f;
             gfx.useTexture(destTex, 1);
-            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin, 12, d.color, null,
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, rotY, rotX, d.color, null,
                     new float[]{0, 0, 0}, 1f, 0);
             if (cloudTex != 0) {
-                // Terre : couche de nuages (un peu plus rapide que le sol) et halo bleu de l'atmosphère
+                // Terre : couche de nuages qui dérive lentement et halo bleu de l'atmosphère
                 gfx.useTexture(cloudTex, 5);
-                gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r * 1.012f, r * 1.012f, r * 1.012f, spin * 1.15f, 12,
-                        WHITE3, null, new float[]{0, 0, 0}, 0.95f, 0);
+                gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r * 1.012f, r * 1.012f, r * 1.012f,
+                        rotY + now * 0.4f, rotX, WHITE3, null, new float[]{0, 0, 0}, 0.95f, 0);
             }
             if (d.rings && ringTex != 0) {
+                // Anneaux dans le plan de l'équateur (inclinaison réelle)
                 gfx.useTexture(ringTex, 2);
-                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r, r, r, 20, 20,
+                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r, r, r, real != null ? 0 : 20, real != null ? 0 : 20,
                         WHITE3, null, new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
             }
+            gfx.ambient = 0.22f;
+            drawVisitMoons(d, r, z, proj);
         } else if (d.kind == Destinations.STAR) {
             gfx.useTexture(destTex, 4);
             gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin * 0.5f, 0,

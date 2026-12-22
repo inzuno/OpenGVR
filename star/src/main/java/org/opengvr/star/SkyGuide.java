@@ -9,7 +9,7 @@ import java.util.Locale;
  * astre par son nom (reconnaissance vocale), visite guidée des plus beaux objets visibles.
  */
 public final class SkyGuide {
-    public static final int K_NONE = 0, K_BODY = 1, K_STAR = 2, K_CONST = 3, K_DSO = 4;
+    public static final int K_NONE = 0, K_BODY = 1, K_STAR = 2, K_CONST = 3, K_DSO = 4, K_SHOWER = 5;
     public static final String[] CARDINALS = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
 
     private SkyGuide() {
@@ -44,6 +44,8 @@ public final class SkyGuide {
                 return scene.skyInfo().constellations.get(index).dir();
             case K_DSO:
                 return DeepSky.ALL[index].dir();
+            case K_SHOWER:
+                return Showers.ALL[index].dir();
             default:
                 return null;
         }
@@ -87,6 +89,17 @@ public final class SkyGuide {
                     + (cons >= 0 ? " · " + scene.constellationName(cons) : "") + ".");
             lines.add(o.advice);
             wiki = o.wiki;
+        } else if (kind == K_SHOWER) {
+            Showers.Shower shw = Showers.ALL[index];
+            long now = System.currentTimeMillis();
+            title = "☄ " + shw.name;
+            lines.add("Pluie d'étoiles filantes : " + Showers.status(shw, now) + ".");
+            lines.add("Active du " + shw.period() + ", pic le " + shw.peak() + " : jusqu'à ~" + shw.zhr
+                    + " météores par heure par ciel noir.");
+            lines.add("Ces poussières viennent de " + shw.parent + ".");
+            lines.add("Les étoiles filantes semblent partir de ce point (le radiant) mais traversent tout le ciel : "
+                    + "regardez à 40-50° de lui, de préférence après minuit, loin des lumières, sans instrument.");
+            wiki = shw.wiki;
         } else if (kind == K_STAR) {
             title = star.name;
             SkyInfo.Constellation c = constellation(scene, star.constellation);
@@ -226,6 +239,12 @@ public final class SkyGuide {
                     bestScore = sc; bestKind = K_DSO; bestIndex = i; bestStar = null;
                 }
             }
+            for (int i = 0; i < Showers.ALL.length; i++) {
+                int sc = score(q, qs, Showers.ALL[i].name) + 2;
+                if (sc > 2 && sc > bestScore) {
+                    bestScore = sc; bestKind = K_SHOWER; bestIndex = i; bestStar = null;
+                }
+            }
             List<SkyInfo.Constellation> cs = scene.skyInfo().constellations;
             for (int i = 0; i < cs.size(); i++) {
                 int sc = Math.max(score(q, qs, cs.get(i).fr), score(q, qs, cs.get(i).latin)) + 1;
@@ -287,6 +306,16 @@ public final class SkyGuide {
             if (la[0] > 15 && dark) {
                 tour.add(new TourItem(K_DSO, i, o.priority, o.name,
                         o.name + " · " + o.type.toLowerCase(Locale.FRANCE) + " · hauteur " + Math.round(la[0]) + "° " + cardinal(la[1])));
+            }
+        }
+        // Pluie d'étoiles filantes près de son pic, radiant levé, de nuit
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < Showers.ALL.length; i++) {
+            Showers.Shower sh = Showers.ALL[i];
+            float[] la = scene.localOf(sh.dir());
+            if (sh.active(now) && Math.abs(sh.daysFromPeak(now)) <= 3 && la[0] > 10 && sunAlt < -12) {
+                tour.add(new TourItem(K_SHOWER, i, sh.zhr >= 50 ? 10 : 7, sh.name,
+                        "☄ " + sh.name + " · étoiles filantes · radiant à " + Math.round(la[0]) + "° " + cardinal(la[1])));
             }
         }
         tour.sort((x, y) -> y.priority - x.priority);

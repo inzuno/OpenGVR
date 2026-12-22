@@ -45,6 +45,7 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
         ControllerEvents.Handler, HeadsetPad.Listener {
     public static final String EXTRA_URI = "uri";
     public static final String EXTRA_NAME = "name";
+    private org.opengvr.core.SphericalMeta.Result meta;
     public static final String EXTRA_VIDEO = "video";
     private static final String TAG = "OpenGVR";
 
@@ -82,6 +83,9 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
             isVideo = getIntent().getBooleanExtra(EXTRA_VIDEO, true);
         }
 
+        // Métadonnées sphériques du fichier (360°, 180°, stéréo) : plus fiables que le nom ou la taille
+        meta = org.opengvr.core.SphericalMeta.read(this, uri, isVideo);
+
         VrSettings settings = VrSettings.load(this);
         controller = new GearVrController(this);
         controller.applySettings(settings);
@@ -97,7 +101,7 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
                 scene.setVideoSize(mediaW, mediaH);
             }
         }
-        scene.setLayout(StereoLayout.guess(name, mediaW, mediaH));
+        scene.setLayout(StereoLayout.guess(name, mediaW, mediaH, meta));
 
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);
@@ -200,7 +204,7 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
                 mediaH = h;
                 scene.setVideoSize(w, h);
                 if (!layoutChosenByUser) {
-                    scene.setLayout(StereoLayout.guess(name, w, h));
+                    scene.setLayout(StereoLayout.guess(name, w, h, meta));
                 }
             });
             player.setOnPreparedListener(mp -> {

@@ -27,7 +27,8 @@ public class MenuPanel {
 
     public static class Tile {
         public final String title;
-        public final String subtitle;
+        /** Modifiable : complété en tâche de fond (format lu dans les métadonnées...). */
+        public volatile String subtitle;
         /** Image de la tuile (peut être chargée plus tard, depuis un autre thread). */
         public volatile Bitmap icon;
         public final int color;

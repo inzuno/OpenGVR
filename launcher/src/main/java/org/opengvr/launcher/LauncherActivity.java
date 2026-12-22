@@ -694,11 +694,12 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         page.emptyMessage = "Dossier vide";
         for (Library.Media m : items) {
             String sub = m.video ? "Vidéo " + duration(m.durationMs) : "Photo";
-            String fmt = org.opengvr.core.StereoLayout.guess(m.name, m.width, m.height).label;
+            // Le dossier compte aussi (« Gear 360 », « VR180 »...)
+            String fmt = org.opengvr.core.StereoLayout.guess(m.folder + " " + m.name, m.width, m.height).label;
             page.tiles.add(new MenuPanel.Tile(m.name, sub + " · " + fmt, null, COLOR_GAME, () -> {
                 Intent i = new Intent(this, PlayerActivity.class);
                 i.putExtra(PlayerActivity.EXTRA_URI, m.uri.toString());
-                i.putExtra(PlayerActivity.EXTRA_NAME, m.name);
+                i.putExtra(PlayerActivity.EXTRA_NAME, m.folder + " " + m.name);
                 i.putExtra(PlayerActivity.EXTRA_VIDEO, m.video);
                 launch(i);
             }));
@@ -710,6 +711,29 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             single.add(java.util.Collections.singletonList(m));
         }
         loadThumbnails(page, single, false);
+        // Format exact lu dans les métadonnées (vidéos et photos 360° marquées), en tâche de fond
+        new Thread(() -> {
+            boolean changed = false;
+            for (int i = 0; i < items.size() && i < page.tiles.size() && stack.contains(page); i++) {
+                Library.Media m = items.get(i);
+                org.opengvr.core.SphericalMeta.Result meta = org.opengvr.core.SphericalMeta.read(this, m.uri, m.video);
+                if (meta.spherical) {
+                    String fmt = org.opengvr.core.StereoLayout.guess(m.folder + " " + m.name, m.width, m.height, meta).label;
+                    String sub = (m.video ? "Vidéo " + duration(m.durationMs) : "Photo") + " · " + fmt;
+                    if (!sub.equals(page.tiles.get(i).subtitle)) {
+                        page.tiles.get(i).subtitle = sub;
+                        changed = true;
+                    }
+                }
+                if (changed && (i % 8 == 7 || i == items.size() - 1)) {
+                    changed = false;
+                    ui.post(this::redraw);
+                }
+            }
+            if (changed) {
+                ui.post(this::redraw);
+            }
+        }, "FormatMedias").start();
     }
 
     /**

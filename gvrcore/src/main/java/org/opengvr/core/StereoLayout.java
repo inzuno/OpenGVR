@@ -71,6 +71,18 @@ public enum StereoLayout {
      * Devine le format d'après le nom du fichier (conventions courantes : _360, _180,
      * _TB / _OU / _3DV pour haut/bas, _SBS / _LR / _3DH pour côte à côte) et ses dimensions.
      */
+    /** Comme guess(), mais les métadonnées sphériques du fichier passent avant les devinettes. */
+    public static StereoLayout guess(String name, int width, int height, SphericalMeta.Result meta) {
+        if (meta != null && meta.spherical) {
+            boolean tb = meta.stereo == SphericalMeta.STEREO_TB, sbs = meta.stereo == SphericalMeta.STEREO_SBS;
+            if (meta.half) {
+                return tb ? PANO180_TB : sbs ? PANO180_SBS : PANO180_MONO;
+            }
+            return tb ? PANO360_TB : sbs ? PANO360_SBS : PANO360_MONO;
+        }
+        return guess(name, width, height);
+    }
+
     public static StereoLayout guess(String name, int width, int height) {
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
         boolean tb = has(n, "tb", "ou", "3dv", "overunder", "over_under", "topbottom", "top_bottom");
@@ -80,8 +92,8 @@ public enum StereoLayout {
 
         if (!p180 && !p360 && width > 0 && height > 0) {
             float a = (float) width / height;
-            // Équirectangulaire 2:1 (mono) ou 1:1 (360° haut/bas) très fréquents
-            if (Math.abs(a - 2f) < 0.02f && width >= 3000) {
+            // Équirectangulaire 2:1 : photos et vidéos 360° (Gear 360 : vidéos 2560 x 1280 et 3840 x 1920)
+            if (Math.abs(a - 2f) < 0.02f && width >= 1900) {
                 p360 = true;
             }
         }

@@ -14,9 +14,22 @@ virtuelle, piloté avec la **manette Gear VR**, le **pavé du casque** ou le reg
 - les outils de **réglage optique** (mire) et de **diagnostic** de la manette. Le réglage optique fait dans
   OpenGVR vaut aussi pour MoonlightGVR.
 
-À venir : vidéos depuis le NAS, pilotage de toutes les applications du téléphone avec la manette.
+Le dépôt contient aussi trois applications VR, chacune avec sa tuile dans OpenGVR :
 
-Testé sur Galaxy S9 (SM-G960F, Android 10), sans root.
+- **PhotoGVR** : appareil photo et caméra dans le casque (photo 4:3 ou 16:9, vidéo jusqu'en 4K, panorama
+  en tournant la tête, flash, minuteur, objectifs grand-angle / principal / téléobjectif selon le téléphone) ;
+- **WebGVR** : navigateur internet (moteur de Firefox, GeckoView) sur un grand écran virtuel : favoris,
+  clavier virtuel, version ordinateur ou mobile, vidéos en plein écran, réalité augmentée en fond ;
+- **BlasterGVR** : jeu de tir dans l'espace, de Mercure à Neptune. Chaque planète a son danger (éruptions
+  solaires, brouillard acide, station à protéger, météorites, orages, débris de glace, drones camouflés,
+  vents) et son vaisseau lourd ; armes à ramasser (mitraillette, pompe, double pistolet, bazooka), bouclier,
+  tir chargé, radar et frappe de missiles au pad de la manette ; les ennemis hors champ sont signalés par
+  une lueur rouge sur le bord, un son placé dans l'espace et la voix robot de l'assistant.
+
+À venir : vidéos depuis le NAS, traductions (anglais, italien, espagnol, allemand).
+
+Testé sur Galaxy S9 (SM-G960F, Android 10) et Galaxy S24+ (Android 17), sans root. Sur les téléphones
+sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilisable : prévoir la manette.
 
 ## Contenu du dépôt
 
@@ -24,6 +37,9 @@ Testé sur Galaxy S9 (SM-G960F, Android 10), sans root.
   rendu stéréoscopique avec correction des lentilles Gear VR, suivi de la tête, pilote Bluetooth LE de la
   manette Gear VR, pavé du casque, écran de cinéma virtuel, mire de réglage, diagnostic.
 - `launcher/` : l'application OpenGVR.
+- `photo/` : PhotoGVR.
+- `web/` : WebGVR.
+- `blaster/` : BlasterGVR.
 
 ## Préparer le téléphone
 

@@ -1029,13 +1029,49 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     // --- Voyage ---
 
+    /**
+     * Destinations en liste hiérarchisée : chaque planète, puis ses lunes décalées vers la droite,
+     * plus petites et resserrées sous elle ; les étoiles et la galaxie dans une seconde partie.
+     */
     private void showDestinations() {
-        String[] names = new String[Destinations.ALL.length];
-        for (int i = 0; i < names.length; i++) {
-            names[i] = Destinations.ALL[i].name;
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(4), 0, dp(8));
+        AlertDialog[] dlg = new AlertDialog[1];
+        for (int i = 0; i < Destinations.ALL.length; i++) {
+            if (i == 0 || i == Destinations.SOLAR_COUNT) {
+                TextView h = new TextView(this);
+                h.setText(i == 0 ? "Système solaire" : "Étoiles et galaxie");
+                h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                h.setTextColor(Color.rgb(140, 190, 255));
+                h.setAllCaps(true);
+                h.setLetterSpacing(0.08f);
+                h.setPadding(dp(24), dp(i == 0 ? 6 : 18), dp(24), dp(4));
+                list.addView(h);
+            }
+            Destinations.Dest d = Destinations.ALL[i];
+            boolean moon = "lune".equals(d.texture) || Bodies.moonByTexture(d.texture) != null;
+            TextView t = new TextView(this);
+            t.setText(moon ? "↳  " + d.name : d.name);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, moon ? 15 : 18);
+            t.setTextColor(moon ? Color.rgb(195, 205, 225) : Color.WHITE);
+            // Lunes : en retrait, et collées à leur planète (marges réduites)
+            t.setPadding(dp(moon ? 52 : 24), dp(moon ? 5 : 12), dp(24), dp(moon ? 5 : 8));
+            android.util.TypedValue tv = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+            t.setBackgroundResource(tv.resourceId);
+            int dest = i;
+            t.setOnClickListener(v -> {
+                dlg[0].dismiss();
+                travel(dest);
+            });
+            list.addView(t);
         }
-        new AlertDialog.Builder(this).setTitle("🚀 Voyage : choisissez une destination")
-                .setItems(names, (d, w) -> travel(w)).setNegativeButton("Fermer", null).show();
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(list);
+        dlg[0] = new AlertDialog.Builder(this).setTitle("🚀 Voyage : choisissez une destination")
+                .setView(sv).setNegativeButton("Fermer", null).create();
+        dlg[0].show();
     }
 
     private void travel(int dest) {

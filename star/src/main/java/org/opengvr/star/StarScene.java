@@ -761,6 +761,32 @@ public class StarScene implements VrScene {
         p.draw(guideV, proj);
     }
 
+    private final float[] moonRot = new float[16];
+
+    /** Orientation de la Lune vue de la Terre (repère monde), d = direction de la Lune. */
+    private float[] moonOrientation(float[] d) {
+        float[] pole = mul(skyToWorld, new float[]{0, 1, 0});
+        float pd = pole[0] * d[0] + pole[1] * d[1] + pole[2] * d[2];
+        float nx = pole[0] - pd * d[0], ny = pole[1] - pd * d[1], nz = pole[2] - pd * d[2];
+        float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (l < 1e-4f) {
+            Matrix.setIdentityM(moonRot, 0);
+            return moonRot;
+        }
+        nx /= l;
+        ny /= l;
+        nz /= l;
+        // Colonnes : x local (longitude 0) → vers nous (-d), y → nord, z → n × d
+        float zx = ny * d[2] - nz * d[1], zy = nz * d[0] - nx * d[2], zz = nx * d[1] - ny * d[0];
+        float[] m = moonRot;
+        m[0] = -d[0]; m[1] = -d[1]; m[2] = -d[2]; m[3] = 0;
+        m[4] = nx; m[5] = ny; m[6] = nz; m[7] = 0;
+        m[8] = zx; m[9] = zy; m[10] = zz; m[11] = 0;
+        m[12] = m[13] = m[14] = 0;
+        m[15] = 1;
+        return m;
+    }
+
     /** Soleil, Lune et planètes à leur place réelle (taille apparente exagérée pour les voir). */
     private void drawBodies(float[] view, float[] proj, boolean ar) {
         float[] sun = bodyWorld[Ephemeris.SUN];
@@ -784,9 +810,15 @@ public class StarScene implements VrScene {
                 // Phase réelle : la face éclairée est tournée vers le Soleil, le côté nuit reste presque noir
                 // (un soupçon de lumière cendrée pour la Lune)
                 gfx.ambient = i == Ephemeris.MOON ? 0.05f : 0.03f;
+                if (i == Ephemeris.MOON) {
+                    // La Lune nous montre toujours la même face : centre de la face visible (longitude 0)
+                    // tourné vers nous, nord lunaire vers le nord céleste, mers de l'est (Crisium) côté ouest du ciel
+                    gfx.setPreRotation(moonOrientation(w));
+                }
                 gfx.useTexture(bodyTex[i], 1);
                 gfx.drawMesh(view, proj, gfx.planet, x, y, z, r, r, r, 0, 0, WHITE3, null,
                         new float[]{0, 0, 0}, 1f, 0);
+                gfx.setPreRotation(null);
                 gfx.ambient = 0.22f;
                 if (i != Ephemeris.MOON) {
                     float m = eph.magnitude[i];

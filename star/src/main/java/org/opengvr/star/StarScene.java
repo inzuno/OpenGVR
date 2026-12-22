@@ -79,6 +79,8 @@ public class StarScene implements VrScene {
     /** Écart angulaire entre le regard et l'astre recherché (degrés) ; vrai si l'astre est dans le cercle. */
     public volatile float targetOff;
     public volatile boolean targetCentered;
+    /** Téléphone (StarAR) : direction visée imposée (doigt sur l'écran), ou null pour le centre du regard. */
+    public volatile float[] aimOverride;
     private final GuidePanel ringPanel = new GuidePanel(true), arrowPanel = new GuidePanel(false);
     private final float[] guideM = new float[16], guideV = new float[16];
     public volatile String aimLabel = "";
@@ -161,6 +163,17 @@ public class StarScene implements VrScene {
         targetName = name;
         targetBody = body;
         targetSky = skyDir;
+    }
+
+    /** Téléphone : tourne l'astre visité (glissement du doigt), en degrés autour des axes vertical et horizontal. */
+    public void rotateScene(float yawDeg, float pitchDeg) {
+        if (state != VISIT) {
+            return;
+        }
+        Matrix.setRotateM(tmpRot, 0, yawDeg, 0, 1, 0);
+        Matrix.rotateM(tmpRot, 0, pitchDeg, 1, 0, 0);
+        Matrix.multiplyMM(grabT, 0, tmpRot, 0, grab, 0);
+        System.arraycopy(grabT, 0, grab, 0, 16);
     }
 
     public void clearTarget() {
@@ -339,9 +352,14 @@ public class StarScene implements VrScene {
             cs.pointingDirection(aimD);
         } else {
             aimO[0] = aimO[1] = aimO[2] = 0;
-            aimD[0] = -head[2];
-            aimD[1] = -head[5];
-            aimD[2] = -head[8];
+            float[] ov = aimOverride;
+            if (ov != null) {
+                System.arraycopy(ov, 0, aimD, 0, 3);
+            } else {
+                aimD[0] = -head[2];
+                aimD[1] = -head[5];
+                aimD[2] = -head[8];
+            }
         }
         updatePanels();
         updateGrab();

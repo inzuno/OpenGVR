@@ -29,7 +29,11 @@ Le dépôt contient aussi trois applications VR, chacune avec sa tuile dans Open
   donné par la boussole et réglable) : étoiles, constellations, Soleil, Lune et planètes calculés, en VR
   totale (sol, horizon, points cardinaux) ou sur l'image de la caméra, avec ou sans superposition. Visez une
   constellation, une étoile ou une planète pour voir son nom et sa fiche, puis partez en voyage jusqu'à elle
-  (planètes, étoiles, trou noir du centre de la galaxie, repris de BlasterGVR).
+  (planètes, étoiles, trou noir du centre de la galaxie, repris de BlasterGVR). Recherche vocale d'un astre
+  (un chevron guide le regard jusqu'à lui) et visite guidée des plus beaux objets visibles, avec des conseils
+  d'observation au télescope et la page Wikipédia ;
+- **StarAR** : StarGVR sans casque, sur l'écran du téléphone tenu vers le ciel (caméra ou ciel seul) :
+  toucher un astre pour sa fiche, pincer pour zoomer, mêmes recherche vocale, visite guidée et voyage.
 
 À venir : vidéos depuis le NAS, traductions (anglais, italien, espagnol, allemand).
 
@@ -46,6 +50,7 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `web/` : WebGVR.
 - `blaster/` : BlasterGVR.
 - `star/` : StarGVR.
+- `starar/` : StarAR (reprend le code et les données de `star/`).
 
 ## Préparer le téléphone
 

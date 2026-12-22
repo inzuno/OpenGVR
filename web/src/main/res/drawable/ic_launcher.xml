@@ -7,4 +7,12 @@
     <path android:fillColor="#5BB8FF" android:pathData="M54,26a28,28 0,1 0,0.01 0z" />
     <path android:strokeColor="#1B2236" android:strokeWidth="3" android:fillColor="#00000000"
         android:pathData="M26,54h56M54,26v56M54,26c-14,10 -14,46 0,56M54,26c14,10 14,46 0,56M31,40h46M31,68h46" />
+    <!-- Badge OpenGVR : petit casque VR en bas à droite -->
+    <path android:fillColor="#1B2236" android:strokeColor="#5BB8FF" android:strokeWidth="2.5"
+        android:pathData="M86,68a18,18 0,1 0,0.01 0z" />
+    <group android:translateX="66.6" android:translateY="66.2" android:scaleX="0.36" android:scaleY="0.36">
+        <path android:fillColor="#5BB8FF"
+            android:pathData="M22,38h64a8,8 0,0 1,8 8v18a8,8 0,0 1,-8 8h-18l-8,-10h-12l-8,10h-18a8,8 0,0 1,-8 -8v-18a8,8 0,0 1,8 -8z" />
+        <path android:fillColor="#1B2236" android:pathData="M30,48h14v12h-14zM64,48h14v12h-14z" />
+    </group>
 </vector>

@@ -456,7 +456,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     }
 
     // Objet affiché dans la fiche d'observation (et recherché)
-    private static final int K_NONE = 0, K_BODY = 1, K_STAR = 2, K_CONST = 3, K_DSO = 4;
+    private static final int K_NONE = SkyGuide.K_NONE, K_BODY = SkyGuide.K_BODY, K_STAR = SkyGuide.K_STAR,
+            K_CONST = SkyGuide.K_CONST, K_DSO = SkyGuide.K_DSO;
 
     /** Fiche de ce que l'on vise pendant l'observation. */
     private void showObserveInfo() {
@@ -483,83 +484,16 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         }
     }
 
-    /** Direction (repère ciel) d'un objet, pour le guidage et sa hauteur. */
-    private float[] dirOf(int kind, int index, SkyInfo.Star star) {
-        switch (kind) {
-            case K_BODY:
-                return scene.ephemeris().dir[index].clone();
-            case K_STAR:
-                return new float[]{star.x, star.y, star.z};
-            case K_CONST:
-                return scene.skyInfo().constellations.get(index).dir();
-            case K_DSO:
-                return DeepSky.ALL[index].dir();
-            default:
-                return null;
-        }
-    }
-
     /**
      * Fiche d'un objet : position, éclat, conseil d'observation, page Wikipédia ; guide = l'objet
      * vient d'être recherché (voix ou visite guidée) : le chevron mène jusqu'à lui.
      */
     private void showObjectInfo(int kind, int index, SkyInfo.Star star, boolean guide) {
-        float[] dir = dirOf(kind, index, star);
-        float[] altAz = scene.localOf(dir);
-        String where = "Hauteur " + Math.round(altAz[0]) + "° · direction " + cardinal(altAz[1])
-                + " (" + Math.round(altAz[1]) + "°)" + (altAz[0] < 0 ? " · sous l'horizon pour l'instant" : "");
-        List<String> lines = new ArrayList<>();
-        lines.add(where + ".");
-        String title, wiki;
-        int travel = -1;
-        int cons = scene.constellationAt(dir);
-        if (kind == K_BODY) {
-            Ephemeris e = scene.ephemeris();
-            title = Ephemeris.NAMES[index];
-            if (index == Ephemeris.MOON) {
-                lines.add("Distance : " + fmt(e.distance[index] * 6378, 0) + " km · éclairée à "
-                        + Math.round(e.moonPhase * 100) + " %.");
-            } else {
-                lines.add("Distance : " + fmt(e.distance[index], 2) + " UA (" + fmt(e.distance[index] * 149.6, 0)
-                        + " millions de km)" + (index != Ephemeris.SUN ? " · magnitude " + fmt(e.magnitude[index], 1) : "") + ".");
-            }
-            if (cons >= 0 && index != Ephemeris.SUN) {
-                lines.add("Dans la constellation : " + scene.constellationName(cons) + ".");
-            }
-            lines.add(DeepSky.bodyAdvice(index));
-            travel = StarScene.destinationOf(title);
-            wiki = DeepSky.bodyWiki(index);
-        } else if (kind == K_DSO) {
-            DeepSky.Obj o = DeepSky.ALL[index];
-            title = o.name;
-            lines.add(o.type + " · magnitude " + fmt(o.mag, 1)
-                    + (cons >= 0 ? " · " + scene.constellationName(cons) : "") + ".");
-            lines.add(o.advice);
-            wiki = o.wiki;
-        } else if (kind == K_STAR) {
-            title = star.name;
-            SkyInfo.Constellation c = constellation(star.constellation);
-            lines.add("Étoile de magnitude " + fmt(star.mag, 1)
-                    + (c != null ? " · constellation " + c.fr + " (" + c.latin + ")" : "") + ".");
-            if (star.mag < 1) {
-                lines.add("Une des étoiles les plus brillantes du ciel.");
-            }
-            travel = StarScene.destinationOf(title);
-            wiki = DeepSky.search(title + " étoile");
-        } else {
-            SkyInfo.Constellation c = scene.skyInfo().constellations.get(index);
-            title = c.fr;
-            lines.add("Nom latin : " + c.latin + " (génitif : " + c.genitive + ", abréviation " + c.abbr + ").");
-            List<SkyInfo.Star> br = scene.skyInfo().brightest(c.abbr, 4);
-            if (!br.isEmpty()) {
-                StringBuilder sb = new StringBuilder("Étoiles principales : ");
-                for (int i = 0; i < br.size(); i++) {
-                    sb.append(i > 0 ? ", " : "").append(br.get(i).name).append(" (").append(fmt(br.get(i).mag, 1)).append(")");
-                }
-                lines.add(sb.append(".").toString());
-            }
-            wiki = DeepSky.search(c.fr + " constellation");
-        }
+        SkyGuide.Sheet sh = SkyGuide.sheet(scene, kind, index, star);
+        String title = sh.title, wiki = sh.wiki;
+        int travel = sh.travel;
+        float[] dir = sh.dir;
+        List<String> lines = sh.lines;
         if (guide) {
             scene.setTarget(title, kind == K_BODY ? index : -1, kind == K_BODY ? null : dir);
         }
@@ -687,174 +621,38 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         recognizer.startListening(i);
     }
 
-    /** Minuscules, sans accents ni ponctuation, « messier 31 » → « m31 ». */
-    static String norm(String t) {
-        String n = java.text.Normalizer.normalize(t.toLowerCase(Locale.FRANCE), java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").replaceAll("[^a-z0-9αβγδεζηθικλμνξοπρστυφχψω ]", " ");
-        n = n.replaceAll("\\bmessier\\s*", "m").replaceAll("\\bm\\s+(\\d)", "m$1");
-        return n.replaceAll("\\s+", " ").trim();
-    }
-
-    private static final java.util.Set<String> FILLERS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "le", "la", "les", "l", "de", "du", "des", "d", "un", "une", "etoile", "planete", "constellation",
-            "montre", "moi", "trouve", "cherche", "ou", "est", "sont", "voir", "astre"));
-
-    private static String strip(String n) {
-        StringBuilder b = new StringBuilder();
-        for (String w : n.split(" ")) {
-            if (!FILLERS.contains(w)) {
-                b.append(b.length() > 0 ? " " : "").append(w);
-            }
-        }
-        return b.toString();
-    }
-
-    private static int levenshtein(String a, String b) {
-        int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
-        for (int j = 0; j <= b.length(); j++) {
-            prev[j] = j;
-        }
-        for (int i = 1; i <= a.length(); i++) {
-            cur[0] = i;
-            for (int j = 1; j <= b.length(); j++) {
-                int c = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
-                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + c);
-            }
-            int[] t = prev;
-            prev = cur;
-            cur = t;
-        }
-        return prev[b.length()];
-    }
-
-    /** Ressemblance entre ce qui a été dit et un nom (0 = rien à voir). */
-    private static int score(String q, String qs, String name) {
-        String n = norm(name), ns = strip(n);
-        if (n.isEmpty()) {
-            return 0;
-        }
-        if (n.equals(q)) {
-            return 100;
-        }
-        if (!ns.isEmpty() && ns.equals(qs)) {
-            return 95;
-        }
-        if (qs.length() >= 4 && (ns.contains(qs) || (ns.length() >= 4 && qs.contains(ns)))) {
-            return 70;
-        }
-        if (qs.length() >= 4 && !ns.isEmpty()) {
-            int d = levenshtein(qs, ns);
-            if (d <= Math.max(1, ns.length() / 5)) {
-                return 60 - d * 5;
-            }
-        }
-        return 0;
-    }
-
     private void voiceResult(List<String> results) {
         if (results == null || results.isEmpty()) {
             showHint("Je n'ai pas compris : glissez vers le bas pour réessayer");
             return;
         }
-        int bestScore = 0, bestKind = K_NONE, bestIndex = -1;
-        SkyInfo.Star bestStar = null;
-        for (String r : results) {
-            String q = norm(r), qs = strip(q);
-            for (int i = 0; i < Ephemeris.COUNT; i++) {
-                int sc = score(q, qs, Ephemeris.NAMES[i]) + 3;
-                if (sc > 3 && sc > bestScore) {
-                    bestScore = sc; bestKind = K_BODY; bestIndex = i; bestStar = null;
-                }
-            }
-            for (int i = 0; i < DeepSky.ALL.length; i++) {
-                DeepSky.Obj o = DeepSky.ALL[i];
-                int sc = Math.max(score(q, qs, o.name), 0) + 2;
-                for (String al : o.aliases.split(" ")) {
-                    if (al.length() >= 2 && (q.equals(al) || qs.equals(al) || (al.length() >= 3 && qs.contains(al) && al.startsWith("m")))) {
-                        sc = Math.max(sc, 90);
-                    }
-                }
-                if (sc > 2 && sc > bestScore) {
-                    bestScore = sc; bestKind = K_DSO; bestIndex = i; bestStar = null;
-                }
-            }
-            List<SkyInfo.Constellation> cs = scene.skyInfo().constellations;
-            for (int i = 0; i < cs.size(); i++) {
-                int sc = Math.max(score(q, qs, cs.get(i).fr), score(q, qs, cs.get(i).latin)) + 1;
-                if (sc > 1 && sc > bestScore) {
-                    bestScore = sc; bestKind = K_CONST; bestIndex = i; bestStar = null;
-                }
-            }
-            for (SkyInfo.Star st : scene.skyInfo().stars) {
-                int sc = score(q, qs, st.name);
-                if (sc > bestScore) {
-                    bestScore = sc; bestKind = K_STAR; bestStar = st;
-                }
-            }
-        }
-        if (bestScore < 50) {
+        SkyGuide.Hit h = SkyGuide.search(scene, results);
+        if (h == null) {
             showHint("« " + results.get(0) + " » : astre introuvable");
             return;
         }
         tourIndex = -1;
-        showObjectInfo(bestKind, bestIndex, bestStar, true);
+        showObjectInfo(h.kind, h.index, h.star, true);
         showHint("« " + results.get(0) + " » : suivez le chevron");
     }
 
     // --- Visite guidée ---
 
-    private static class TourItem {
-        final int kind, index, priority;
-        final String name, label;
-
-        TourItem(int kind, int index, int priority, String name, String label) {
-            this.kind = kind;
-            this.index = index;
-            this.priority = priority;
-            this.name = name;
-            this.label = label;
-        }
-    }
-
-    private final List<TourItem> tour = new ArrayList<>();
+    private final List<SkyGuide.TourItem> tour = new ArrayList<>();
     private int tourIndex = -1;
     private final TourPanel tourPanel = new TourPanel();
-    private static final int[] BODY_PRIORITY = {0, 9, 5, 8, 8, 10, 10, 4, 3, 0};
 
     /** Liste les plus beaux objets au-dessus de l'horizon maintenant, du plus spectaculaire au moins. */
     private void showTour() {
         scene.refreshSky();
         hideMenus();
         tour.clear();
-        float sunAlt = scene.localOf(scene.ephemeris().dir[Ephemeris.SUN])[0];
-        for (int i = Ephemeris.MOON; i <= Ephemeris.NEPTUNE; i++) {
-            float[] la = scene.localOf(scene.ephemeris().dir[i]);
-            if (la[0] > (i == Ephemeris.MERCURY ? 4 : 12) && (sunAlt < -4 || i <= Ephemeris.VENUS)) {
-                tour.add(new TourItem(K_BODY, i, BODY_PRIORITY[i], Ephemeris.NAMES[i],
-                        Ephemeris.NAMES[i] + (i == Ephemeris.MOON ? " · satellite" : " · planète") + " · hauteur " + Math.round(la[0]) + "° " + cardinal(la[1])));
-            }
-        }
-        for (int i = 0; i < DeepSky.ALL.length; i++) {
-            DeepSky.Obj o = DeepSky.ALL[i];
-            float[] la = scene.localOf(o.dir());
-            // Ciel profond : nuit noire (Soleil à -12°), ou au crépuscule pour les plus brillants
-            boolean dark = sunAlt < -12 || (sunAlt < -6 && o.mag < 4.5f);
-            if (la[0] > 15 && dark) {
-                tour.add(new TourItem(K_DSO, i, o.priority, o.name,
-                        o.name + " · " + o.type.toLowerCase(Locale.FRANCE) + " · hauteur " + Math.round(la[0]) + "° " + cardinal(la[1])));
-            }
-        }
-        tour.sort((x, y) -> y.priority - x.priority);
-        while (tour.size() > 9) {
-            tour.remove(tour.size() - 1);
-        }
+        tour.addAll(SkyGuide.tour(scene));
         List<String> labels = new ArrayList<>();
-        for (TourItem t : tour) {
+        for (SkyGuide.TourItem t : tour) {
             labels.add(t.label);
         }
-        String sub = sunAlt > -6 ? "Le ciel est encore clair : seuls les astres brillants sont proposés."
-                : tour.isEmpty() ? "Rien de remarquable au-dessus de l'horizon pour l'instant."
-                : "Choisissez un objet : un chevron vous guide jusqu'à lui.";
+        String sub = SkyGuide.tourSubtitle(scene, tour);
         tourPanel.show(sub, labels);
     }
 
@@ -864,19 +662,11 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         }
         tourIndex = i;
         hideMenus();
-        TourItem t = tour.get(i);
+        SkyGuide.TourItem t = tour.get(i);
         showObjectInfo(t.kind, t.index, null, true);
         showHint("Suivez le chevron jusqu'à " + t.name);
     }
 
-    private SkyInfo.Constellation constellation(String abbr) {
-        for (SkyInfo.Constellation c : scene.skyInfo().constellations) {
-            if (c.abbr.equals(abbr)) {
-                return c;
-            }
-        }
-        return null;
-    }
 
     @Override
     public void onStateChanged(int state) {

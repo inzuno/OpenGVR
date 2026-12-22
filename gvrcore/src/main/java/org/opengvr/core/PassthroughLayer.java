@@ -93,6 +93,16 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         wantedFormat43 = f;
     }
 
+    /** Champ horizontal de la caméra (radians), pour caler une vue plein écran dessus. */
+    public float horizontalFov() {
+        return (float) camera.horizontalFov;
+    }
+
+    /** Largeur / hauteur de l'image de la caméra. */
+    public float aspect() {
+        return (float) camera.aspect;
+    }
+
     public boolean isAvailable() {
         return size != null;
     }

@@ -1,0 +1,62 @@
+apply plugin: 'com.android.application'
+
+// StarAR : StarGVR sur l'écran du téléphone, sans casque. Les classes et les données du ciel sont
+// celles du module star (même espace de noms Java : org.opengvr.star) ; seule l'activité change.
+android {
+    namespace 'org.opengvr.star'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId "org.opengvr.starar"
+        minSdk 21
+        targetSdk 36
+        versionCode 1
+        versionName "0.1"
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += '../star/src/main/java'
+            assets.srcDirs = ['../star/src/main/assets']
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (project.hasProperty('OPENGVR_STORE_FILE')) {
+                storeFile file(OPENGVR_STORE_FILE)
+                storePassword OPENGVR_STORE_PASSWORD
+                keyAlias OPENGVR_KEY_ALIAS
+                keyPassword OPENGVR_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            resValue "string", "app_label", "StarAR (Debug)"
+        }
+        release {
+            if (project.hasProperty('OPENGVR_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+            resValue "string", "app_label", "StarAR"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+
+    compileOptions {
+        encoding "UTF-8"
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':gvrcore')
+}

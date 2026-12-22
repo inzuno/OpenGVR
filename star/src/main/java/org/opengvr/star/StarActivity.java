@@ -65,9 +65,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     private final MessagePanel menu = new MessagePanel(1400, 1500, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
-            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8;
+            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8, O_NIGHT = 9;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
-            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes");
+            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes", "Mode nuit (rouge)");
     private final DestPanel dests = new DestPanel();
     private final MessagePanel info = new MessagePanel(1400, 1500, 52);
     private final LabelPanel label = new LabelPanel();
@@ -265,6 +265,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         scene.showGround = ground;
         scene.showEcliptic = pref("star_ecliptic", 1) == 1;
         scene.showerMode = pref("star_showers", 1);
+        scene.nightMode = pref("star_night", 0) == 1;
+        options.setValue(O_NIGHT, scene.nightMode ? "Oui" : "Non", -1);
         options.setValue(O_SHOWERS, new String[]{"Masquées", "Actives", "Toutes"}[scene.showerMode], -1);
         options.setValue(O_ECLIPTIC, scene.showEcliptic ? "Oui" : "Non", -1);
         scene.compassOn = compass;
@@ -299,6 +301,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 break;
             case O_NORTH:
                 prefs.edit().putInt("star_north", Math.max(-180, Math.min(180, pref("star_north", 0) + dir * 2))).apply();
+                break;
+            case O_NIGHT:
+                prefs.edit().putInt("star_night", 1 - pref("star_night", 0)).apply();
                 break;
             case O_SHOWERS:
                 prefs.edit().putInt("star_showers", (pref("star_showers", 1) + dir + 3) % 3).apply();

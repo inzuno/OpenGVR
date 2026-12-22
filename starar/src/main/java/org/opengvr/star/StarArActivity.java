@@ -114,6 +114,59 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     // --- Interface ---
 
+    /** Mode nuit : tout en rouge sur noir, écran très sombre (les pupilles restent dilatées). */
+    private boolean night;
+
+    /** Couleur selon le mode : de jour, ou rouge sombre de nuit (même opacité). */
+    private int col(int day) {
+        if (!night) {
+            return day;
+        }
+        int a = Color.alpha(day);
+        float lum = (Color.red(day) * 0.3f + Color.green(day) * 0.59f + Color.blue(day) * 0.11f) / 255f;
+        return Color.argb(a, Math.round(40 + 150 * lum), 0, 0);
+    }
+
+    /** Retire les émojis et symboles de tête d'un libellé (« 🚀 Voyage » → « Voyage »), garde « ✕ » seul. */
+    private static String stripEmoji(String t) {
+        String r = t.replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
+        return r.isEmpty() ? t : r;
+    }
+
+    /** Boîte de dialogue au thème du mode (rouge sur noir la nuit). */
+    private AlertDialog.Builder dialog() {
+        return night ? new AlertDialog.Builder(this, R.style.NightDialog) : new AlertDialog.Builder(this);
+    }
+
+    /** Applique le mode nuit : rendu rouge, couleurs de l'interface, luminosité de l'écran au minimum. */
+    private void applyNight() {
+        scene.nightMode = night;
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = night ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lp);
+        if (root == null) {
+            return;
+        }
+        cross.setTextColor(col(Color.argb(170, 255, 255, 255)));
+        label.setTextColor(col(Color.rgb(200, 220, 255)));
+        hint.setTextColor(col(Color.rgb(200, 220, 255)));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(night ? Color.argb(235, 0, 0, 0) : Color.argb(225, 10, 16, 36));
+        bg.setStroke(dp(1), col(Color.argb(200, 120, 175, 255)));
+        bg.setCornerRadius(dp(14));
+        sheet.setBackground(bg);
+        sheetTitle.setTextColor(col(Color.rgb(150, 195, 255)));
+        sheetText.setTextColor(col(Color.rgb(225, 230, 240)));
+        sheetClose.setBackground(slant());
+        sheetClose.setTextColor(col(Color.WHITE));
+        layoutForOrientation();
+    }
+
+    private SlantDrawable slant() {
+        return new SlantDrawable(night ? Color.argb(170, 20, 0, 0) : Color.argb(160, 14, 24, 52),
+                col(Color.rgb(120, 175, 255)), dp(1.6f));
+    }
+
     private int dp(float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
@@ -121,11 +174,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     /** Bouton en parallélogramme « /____/ » (voir SlantDrawable). */
     private Button button(String text, View.OnClickListener l) {
         Button b = new Button(this);
-        b.setText(text);
+        // Mode nuit : pas d'émojis (ils restent en couleur et éblouissent), seulement le texte
+        b.setText(night ? stripEmoji(text) : text);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(col(Color.WHITE));
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setBackground(new SlantDrawable(Color.argb(160, 14, 24, 52), Color.rgb(120, 175, 255), dp(1.6f)));
+        b.setBackground(slant());
         int h = dp(40);
         int pad = Math.round(SlantDrawable.slant(h)) + dp(6);
         b.setPadding(pad, 0, pad, 0);
@@ -150,6 +204,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     private FrameLayout root;
+    private TextView cross;
+    private Button sheetClose;
     private View toolbar;
     /** Fiche (moitié droite en paysage, moitié basse en portrait). */
     private LinearLayout sheet;
@@ -169,7 +225,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         glView.setRenderer(renderer);
         root.addView(glView);
 
-        TextView cross = text(30);
+        cross = text(30);
         cross.setText("＋");
         cross.setTextColor(Color.argb(170, 255, 255, 255));
         root.addView(cross, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -203,8 +259,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         sheetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         sheetTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         head.addView(sheetTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Button close = button("✕", v -> hideSheet());
-        head.addView(close);
+        sheetClose = button("✕", v -> hideSheet());
+        head.addView(sheetClose);
         sheet.addView(head);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         LinearLayout inner = new LinearLayout(this);
@@ -224,6 +280,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         root.addView(sheet);
 
         setContentView(root);
+        applyNight();
         // Plein écran : barres du système masquées (elles reviennent d'un glissement depuis le bord)
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -608,6 +665,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         scene.showGround = pref("star_ground", 1) == 1;
         scene.showEcliptic = pref("star_ecliptic", 1) == 1;
         scene.showerMode = pref("star_showers", 1);
+        boolean n = pref("star_night", 0) == 1;
+        if (n != night) {
+            night = n;
+            applyNight();
+        }
         scene.compassOn = true;
         scene.manualYaw = prefs.getFloat("star_north_f", pref("star_north", 0));
         alignPitch = prefs.getFloat("starar_pitch", 0);
@@ -634,7 +696,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     /** Liste de choix d'un réglage (la valeur actuelle est cochée), revient ensuite aux réglages. */
     private void choose(String title, String[] options, int current, Choice c) {
-        new AlertDialog.Builder(this).setTitle(title)
+        dialog().setTitle(title)
                 .setSingleChoiceItems(options, current, (d, w) -> {
                     d.dismiss();
                     c.chosen(w);
@@ -659,8 +721,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Étoiles filantes (radiants) : " + new String[]{"masquées", "pluies actives", "toutes"}[scene.showerMode],
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
                 "Calibrer : je vise le nord (approximatif)",
-                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
-        new AlertDialog.Builder(this).setCustomTitle(settingsTitle()).setItems(items, (d, w) -> {
+                "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple"),
+                "Mode nuit (rouge, garde les yeux habitués au noir) : " + (night ? "oui" : "non")};
+        dialog().setCustomTitle(settingsTitle()).setItems(items, (d, w) -> {
             switch (w) {
                 case 0: {
                     String[] opts = new String[lenses.size() + 1];
@@ -718,6 +781,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                     });
                     break;
                 }
+                case 10:
+                    choose("Mode nuit", new String[]{"Non", "Oui : tout en rouge, écran au minimum"}, night ? 1 : 0,
+                            k -> prefs.edit().putInt("star_night", k).apply());
+                    break;
                 default:
                     choose("Trou noir", new String[]{"Simple", "Amélioré (lumière courbée)"},
                             scene.blackHoleEnhanced ? 1 : 0,
@@ -737,13 +804,20 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         t.setText("Réglages");
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        if (night) {
+            t.setTextColor(col(Color.WHITE));
+        }
         head.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         TextView v = new TextView(this);
-        v.setText("StarAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " test" : "") + "\n"
-                + BuildConfig.BUILD_ID + " · " + BuildConfig.BUILD_DATE);
+        // Version signée : le numéro suffit ; version de test : commit et date pour savoir ce qui tourne
+        v.setText(BuildConfig.DEBUG ? "StarAR " + BuildConfig.VERSION_NAME + " test\n" + BuildConfig.BUILD_ID + " · "
+                + BuildConfig.BUILD_DATE : "StarAR " + BuildConfig.VERSION_NAME);
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         v.setGravity(Gravity.END);
         v.setAlpha(0.6f);
+        if (night) {
+            v.setTextColor(col(Color.WHITE));
+        }
         head.addView(v);
         return head;
     }
@@ -822,7 +896,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 v -> { prefs.edit().putFloat("starar_roll", v).apply(); alignRoll = v; });
         addSlider(box, "Champ de la caméra", " %", 80, 120, prefs.getFloat("starar_fov", 1f) * 100, 0.5f,
                 v -> { prefs.edit().putFloat("starar_fov", v / 100f).apply(); passthrough.setFovScale(v / 100f); });
-        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Aligner les étoiles").setView(box)
+        AlertDialog dlg = dialog().setTitle("Aligner les étoiles").setView(box)
                 .setPositiveButton("OK", null)
                 .setNeutralButton("Remettre à zéro", (d, w) -> {
                     prefs.edit().putFloat("star_north_f", 0).putFloat("starar_pitch", 0).putFloat("starar_roll", 0)
@@ -951,7 +1025,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         for (int i = 0; i < labels.length; i++) {
             labels[i] = tour.get(i).label;
         }
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("🌟 Visite guidée : à voir maintenant")
+        AlertDialog.Builder b = dialog().setTitle("🌟 Visite guidée : à voir maintenant")
                 .setNegativeButton("Fermer", null);
         if (labels.length == 0) {
             b.setMessage(SkyGuide.tourSubtitle(scene, tour));
@@ -1064,7 +1138,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 TextView h = new TextView(this);
                 h.setText(i == 0 ? "Système solaire" : "Étoiles et galaxie");
                 h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                h.setTextColor(Color.rgb(140, 190, 255));
+                h.setTextColor(col(Color.rgb(140, 190, 255)));
                 h.setAllCaps(true);
                 h.setLetterSpacing(0.08f);
                 h.setPadding(dp(24), dp(i == 0 ? 6 : 18), dp(24), dp(4));
@@ -1075,7 +1149,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             TextView t = new TextView(this);
             t.setText(moon ? "↳  " + d.name : d.name);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, moon ? 15 : 18);
-            t.setTextColor(moon ? Color.rgb(195, 205, 225) : Color.WHITE);
+            t.setTextColor(col(moon ? Color.rgb(195, 205, 225) : Color.WHITE));
             // Lunes : en retrait, et collées à leur planète (marges réduites)
             t.setPadding(dp(moon ? 52 : 24), dp(moon ? 5 : 12), dp(24), dp(moon ? 5 : 8));
             android.util.TypedValue tv = new android.util.TypedValue();
@@ -1090,7 +1164,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(list);
-        dlg[0] = new AlertDialog.Builder(this).setTitle("🚀 Voyage : choisissez une destination")
+        dlg[0] = dialog().setTitle("🚀 Voyage : choisissez une destination")
                 .setView(sv).setNegativeButton("Fermer", null).create();
         dlg[0].show();
     }

@@ -1043,6 +1043,34 @@ public class StarScene implements VrScene {
 
     @Override
     public void drawEye(int eye, float[] view, float[] projection) {
+        // Mode nuit : seule la composante rouge est écrite (comme un filtre rouge devant l'écran),
+        // pour ne pas éblouir l'œil habitué au noir
+        boolean night = nightMode;
+        if (night) {
+            // Vert et bleu remis à zéro (sinon il resterait l'image d'avant le passage en mode nuit)
+            GLES20.glColorMask(true, true, true, true);
+            GLES20.glClearColor(0, 0, 0, 1);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+            GLES20.glColorMask(true, false, false, true);
+        }
+        drawEyeContent(eye, view, projection);
+        if (night) {
+            colorMaskAll();
+        }
+    }
+
+    /** Mode nuit (rouge) : voir drawEye. */
+    public volatile boolean nightMode;
+
+    private void colorMaskAll() {
+        if (nightMode) {
+            GLES20.glColorMask(true, false, false, true);
+        } else {
+            GLES20.glColorMask(true, true, true, true);
+        }
+    }
+
+    private void drawEyeContent(int eye, float[] view, float[] projection) {
         if (state == TRAVEL || state == VISIT) {
             drawVisit(eye, view, projection);
             return;

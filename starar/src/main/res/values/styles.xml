@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mode nuit : boîtes de dialogue rouge sur noir (les pupilles restent dilatées) -->
+    <style name="NightDialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">#FF000000</item>
+        <item name="android:textColorPrimary">#FFB01010</item>
+        <item name="android:textColorSecondary">#FF801010</item>
+        <item name="android:textColor">#FFB01010</item>
+        <item name="android:colorAccent">#FFB01010</item>
+        <item name="android:colorControlNormal">#FF801010</item>
+        <item name="android:colorControlActivated">#FFB01010</item>
+    </style>
+</resources>

@@ -11,11 +11,22 @@ import org.opengvr.core.ui.UiPanel;
  */
 public class HudPanel extends UiPanel {
     private volatile String line = "", weapon = "", bossName = "";
-    private volatile float hull = 1, boss = -1, station = -1;
+    private volatile float hull = 1, boss = -1, station = -1, shield = 1, special = 0, charge = 0;
 
     public HudPanel() {
-        super(1600, 300);
+        super(1600, 360);
         clickThrough = true;
+    }
+
+    /** Jauges du pad : bouclier, frappe (spécial), tir chargé (0..1). */
+    public void setPad(float shield, float special, float charge) {
+        if (Math.abs(shield - this.shield) > 0.01f || Math.abs(special - this.special) > 0.01f
+                || Math.abs(charge - this.charge) > 0.01f) {
+            this.shield = shield;
+            this.special = special;
+            this.charge = charge;
+            invalidate();
+        }
     }
 
     public void set(String line, float hull, String weapon, float bossLife, String bossName, float station) {
@@ -50,6 +61,18 @@ public class HudPanel extends UiPanel {
         canvas.drawText(label, 40, y + h * 0.78f, paint);
     }
 
+    /** Petite jauge avec son libellé dedans. */
+    private void mini(float x, float y, float w, float value, int color, String label) {
+        float h = 50;
+        paint.setColor(Color.argb(200, 40, 40, 55));
+        canvas.drawRoundRect(new RectF(x, y, x + w, y + h), 18, 18, paint);
+        paint.setColor(color);
+        canvas.drawRoundRect(new RectF(x, y, x + w * Math.max(0, Math.min(1, value)), y + h), 18, 18, paint);
+        paint.setColor(Color.WHITE);
+        paint.setTextSize(36);
+        canvas.drawText(label, x + 18, y + 37, paint);
+    }
+
     @Override
     protected void drawExtra() {
         // Coque : vert → orange → rouge
@@ -67,7 +90,16 @@ public class HudPanel extends UiPanel {
         String l = line;
         canvas.drawText(l, pxW - 40 - paint.measureText(l), 140, paint);
 
-        float y = 172;
+        // Jauges du pad : bouclier et frappe (et charge du tir quand elle monte)
+        mini(40, 166, 740, shield, Color.rgb(80, 160, 255), "🛡 Bouclier");
+        if (charge > 0) {
+            mini(820, 166, 740, charge, Color.rgb(160, 110, 255), charge >= 1f ? "⚡ Chargé !" : "⚡ Charge");
+        } else {
+            mini(820, 166, 740, special, special >= 1f ? Color.rgb(255, 220, 60) : Color.rgb(200, 160, 40),
+                    special >= 1f ? "🚀 Frappe prête ↑" : "🚀 Frappe");
+        }
+
+        float y = 232;
         if (station >= 0) {
             bar(y, 46, station, Color.rgb(90, 170, 255), "Station " + Math.round(station * 100) + " %");
             y += 62;

@@ -56,7 +56,8 @@ public class Game implements VrScene {
             V_DESTROYED = "Vaisseau détruit.", V_VICTORY = "Système solaire sécurisé. Mission accomplie.",
             V_REINF = "Renforts ennemis.", V_CLOAK = "Cible camouflée.", V_SPLIT = "Division détectée.",
             V_WIND = "Vents violents. Trajectoires déviées.", V_FOG = "Brouillard acide. Visibilité réduite.",
-            V_KAMI = "Kamikaze en approche.", V_BLIND = "Capteurs saturés.";
+            V_KAMI = "Kamikaze en approche.", V_BLIND = "Capteurs saturés.",
+            V_STRIKE = "Frappe déployée.", V_STRIKE_READY = "Frappe disponible.", V_SHIELD_LOW = "Bouclier épuisé.";
 
     static String vSector(Planets.Planet p) {
         return "Secteur " + p.name + ". Engagement.";
@@ -78,7 +79,7 @@ public class Game implements VrScene {
     public static List<String> allPhrases() {
         List<String> l = new ArrayList<>(Arrays.asList(V_BEHIND, V_LEFT, V_RIGHT, V_UP, V_DOWN, V_HULL, V_REPAIR,
                 V_RAPID, V_BOMB, V_EMPTY, V_FLARE, V_METEOR, V_STATION, V_STATION_LOST, V_DESTROYED, V_VICTORY,
-                V_REINF, V_CLOAK, V_SPLIT, V_WIND, V_FOG, V_KAMI, V_BLIND));
+                V_REINF, V_CLOAK, V_SPLIT, V_WIND, V_FOG, V_KAMI, V_BLIND, V_STRIKE, V_STRIKE_READY, V_SHIELD_LOW));
         for (Planets.Planet p : Planets.ALL) {
             l.add(vSector(p));
             l.add(vClear(p));
@@ -114,6 +115,8 @@ public class Game implements VrScene {
 
     private static class Rocket {
         float x, y, z, vx, vy, vz, life = 4f;
+        Enemy target;   // missile à tête chercheuse (frappe), sinon roquette du bazooka
+        float radius = 2.8f, dmg = 5f;
     }
 
     private static class Beam {
@@ -177,6 +180,38 @@ public class Game implements VrScene {
     private boolean stationWarned;
     private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
     private volatile boolean triggerHeld;
+
+    // Pad de la manette : bouclier (clic bas), tir chargé (clic haut), radar (pouce posé), frappe (glisser)
+    private volatile boolean shieldHeld, chargeHeld, radarOn;
+    private float shieldEnergy = 1f, shieldCooldown, charge, special;
+    private boolean shieldUp, specialAnnounced, shieldWarned;
+    /** Points du radar : x (droite), z (devant = négatif), hauteur, type ; lus par le panneau radar. */
+    public volatile float[] radar = new float[0];
+
+    public void setShield(boolean held) {
+        shieldHeld = held;
+    }
+
+    public void setCharge(boolean held) {
+        chargeHeld = held;
+    }
+
+    public void setRadar(boolean on) {
+        radarOn = on;
+    }
+
+    public boolean radarOn() {
+        return radarOn;
+    }
+
+    /** Glissement vers le haut : frappe de missiles si la jauge est pleine. */
+    public void special() {
+        post(() -> {
+            if ((state == PLAY || state == BOSS) && special >= 1f) {
+                launchStrike();
+            }
+        });
+    }
     private long lastNs;
 
     // Visée (monde)
@@ -191,7 +226,7 @@ public class Game implements VrScene {
 
     // Bandeau (lu par le thread principal)
     public volatile String hud = "", hudWeapon = "";
-    public volatile float hudHull = 1, bossBar = -1, stationBar = -1;
+    public volatile float hudHull = 1, bossBar = -1, stationBar = -1, hudShield = 1, hudSpecial = 0, hudCharge = 0;
 
     public Game(Audio audio, GearVrController controller, Listener listener) {
         this.audio = audio;
@@ -250,6 +285,10 @@ public class Game implements VrScene {
         particles.clear();
         beams.clear();
         rapidTime = blind = lightning = 0;
+        shieldEnergy = 1f;
+        charge = 0;
+        special = 0;
+        specialAnnounced = false;
         Planets.Planet p = Planets.ALL[level];
         toSpawn = p.drones;
         spawnTimer = 3.5f;
@@ -349,6 +388,9 @@ public class Game implements VrScene {
         hud = sb.toString();
         hudWeapon = WEAPONS[weapon] + (ammo >= 0 ? "  " + ammo : "  ∞");
         hudHull = hull / 100f;
+        hudShield = shieldEnergy;
+        hudSpecial = special;
+        hudCharge = charge;
         bossBar = state == BOSS ? bossLife() : -1;
         stationBar = station && playing() ? stationHp / 100f : -1;
     }
@@ -415,6 +457,7 @@ public class Game implements VrScene {
         }
         planetSpin += dt * 2f;
         computeThreats(dt);
+        updateRadar();
         updateHud();
     }
 
@@ -497,6 +540,8 @@ public class Game implements VrScene {
             default:
                 break;
         }
+
+        updatePad(dt, fighting || state == BOSS_INTRO);
 
         // Tir du joueur (gâchette maintenue = tir continu)
         if (triggerHeld && fireCooldown <= 0 && (fighting || state == BOSS_INTRO)) {
@@ -1066,6 +1111,14 @@ public class Game implements VrScene {
                 continue;
             }
             float d = len(o.x, o.y, o.z);
+            if (shieldUp && d < 1.1f && inFront(o.x, o.y, o.z)) {
+                it.remove();
+                explode(o.x, o.y, o.z, 0.4f, 0.8f, 1f, 10);
+                shieldEnergy = Math.max(0, shieldEnergy - 0.06f);
+                audio.play(Audio.HIT, 0, false, 0.3f);
+                score += 5;
+                continue;
+            }
             if (d < 0.45f) {
                 it.remove();
                 playerHit(18);
@@ -1092,6 +1145,11 @@ public class Game implements VrScene {
     private void playerHit(float dmg) {
         if (invuln > 0 || state == OVER) {
             return;
+        }
+        if (shieldUp) {
+            // Choc encaissé en partie par le bouclier
+            shieldEnergy = Math.max(0, shieldEnergy - 0.25f);
+            dmg *= 0.3f;
         }
         hull -= dmg;
         invuln = 0.8f;
@@ -1224,11 +1282,24 @@ public class Game implements VrScene {
     private void updateRockets(float dt) {
         for (Iterator<Rocket> it = rockets.iterator(); it.hasNext(); ) {
             Rocket r = it.next();
+            if (r.target != null && r.target.hp > 0) {
+                // Tête chercheuse : vire vers la cible
+                float dx = r.target.x - r.x, dy = r.target.y - r.y, dz = r.target.z - r.z;
+                float l = len(dx, dy, dz), sp = len(r.vx, r.vy, r.vz);
+                float k = Math.min(1f, dt * 4f);
+                r.vx += (dx / l * sp - r.vx) * k;
+                r.vy += (dy / l * sp - r.vy) * k;
+                r.vz += (dz / l * sp - r.vz) * k;
+            }
             r.x += r.vx * dt;
             r.y += r.vy * dt;
             r.z += r.vz * dt;
             r.life -= dt;
-            trail(r.x, r.y, r.z, 1f, 0.6f, 0.2f);
+            if (r.target != null) {
+                trail(r.x, r.y, r.z, 0.5f, 0.9f, 1f);
+            } else {
+                trail(r.x, r.y, r.z, 1f, 0.6f, 0.2f);
+            }
             boolean boom = r.life <= 0;
             for (Enemy e : enemies) {
                 if (len(e.x - r.x, e.y - r.y, e.z - r.z) < e.radius + 0.3f) {
@@ -1242,7 +1313,7 @@ public class Game implements VrScene {
             }
             if (boom) {
                 it.remove();
-                blast(r.x, r.y, r.z, 2.8f, 5f);
+                blast(r.x, r.y, r.z, r.radius, r.dmg);
             }
         }
     }
@@ -1287,6 +1358,9 @@ public class Game implements VrScene {
         }
         float[] hs = headSpace(e.x, e.y, e.z);
         audio.play(Audio.BOOM, pan(hs), hs[2] > 0, e.kind == BOSS_KIND ? 1f : 0.8f);
+        if (e.kind != ICE && e.kind != METEOR) {
+            addSpecial(e.kind == TANK ? 0.15f : e.kind == SWARM ? 0.03f : e.kind == BOSS_KIND ? 0.3f : 0.08f);
+        }
         switch (e.kind) {
             case DRONE:
             case KAMIKAZE:
@@ -1412,6 +1486,200 @@ public class Game implements VrScene {
                 flash = 0.5f;
                 audio.say(V_BOMB, 0, 0, false);
                 break;
+        }
+    }
+
+    // --- Pad : bouclier, tir chargé, frappe, radar ---
+
+    private void updatePad(float dt, boolean active) {
+        // Bouclier : se vide quand il est levé, se recharge ensuite
+        boolean want = shieldHeld && active && shieldEnergy > 0.05f && shieldCooldown <= 0;
+        if (want) {
+            shieldEnergy = Math.max(0, shieldEnergy - dt * 0.3f);
+            if (shieldEnergy <= 0.05f) {
+                shieldCooldown = 1.5f;
+                if (!shieldWarned) {
+                    shieldWarned = true;
+                    audio.say(V_SHIELD_LOW, 0, 0, false);
+                }
+            }
+        } else {
+            shieldCooldown = Math.max(0, shieldCooldown - dt);
+            if (!shieldHeld) {
+                shieldEnergy = Math.min(1f, shieldEnergy + dt * 0.18f);
+                if (shieldEnergy > 0.5f) {
+                    shieldWarned = false;
+                }
+            }
+        }
+        shieldUp = want;
+
+        // Tir chargé : la charge monte tant que le clic est tenu, le tir part au relâchement
+        if (chargeHeld && active) {
+            float before = charge;
+            charge = Math.min(1f, charge + dt / 1.3f);
+            if (before < 1f && charge >= 1f) {
+                audio.play(Audio.PING, 0, false, 1f);
+            }
+        } else if (charge > 0) {
+            if (charge > 0.2f && active) {
+                chargedShot(charge);
+            }
+            charge = 0;
+        }
+    }
+
+    private boolean inFront(float x, float y, float z) {
+        float l = len(x, y, z);
+        float dot = -(head[2] * x + head[5] * y + head[8] * z) / l;
+        return dot > 0.5f;   // à moins de 60° du regard
+    }
+
+    /** Rayon chargé : traverse tout ce qu'il rencontre, dégâts selon la charge. */
+    private void chargedShot(float c) {
+        float dmg = 2f + 6f * c;
+        float[] col = {0.6f, 0.4f, 1f};
+        List<Enemy> hit = new ArrayList<>();
+        for (Enemy e : enemies) {
+            if (e.hp > 0 && raySphere(aimO, aimD, e.x, e.y, e.z, e.radius + 0.25f) > 0) {
+                hit.add(e);
+            }
+        }
+        for (Enemy e : hit) {
+            damage(e, dmg, e.x, e.y, e.z);
+        }
+        for (Iterator<Orb> it = orbs.iterator(); it.hasNext(); ) {
+            Orb o = it.next();
+            if (raySphere(aimO, aimD, o.x, o.y, o.z, 0.5f) > 0) {
+                it.remove();
+                explode(o.x, o.y, o.z, 0.6f, 0.4f, 1f, 6);
+            }
+        }
+        for (Pickup p : new ArrayList<>(pickups)) {
+            if (raySphere(aimO, aimD, p.x, p.y, p.z, 0.5f) > 0) {
+                collect(p);
+            }
+        }
+        // Rayon épais : plusieurs traits et des lueurs tout du long
+        for (int i = 0; i < 4; i++) {
+            Beam b = new Beam();
+            float j = (i - 1.5f) * 0.02f * c;
+            b.ox = aimO[0] + j;
+            b.oy = aimO[1] + j;
+            b.oz = aimO[2];
+            b.ex = aimO[0] + aimD[0] * 45;
+            b.ey = aimO[1] + aimD[1] * 45;
+            b.ez = aimO[2] + aimD[2] * 45;
+            b.t = 0.25f;
+            b.color = col;
+            beams.add(b);
+        }
+        for (int i = 1; i < 30; i++) {
+            float t = i * 1.5f;
+            trail(aimO[0] + aimD[0] * t, aimO[1] + aimD[1] * t, aimO[2] + aimD[2] * t, 0.6f, 0.4f, 1f);
+        }
+        audio.play(Audio.BOOM, 0.2f, false, 0.6f + 0.4f * c);
+        audio.play(Audio.LASER, 0.2f, false, 1f);
+    }
+
+    private void addSpecial(float v) {
+        special = Math.min(1f, special + v);
+        if (special >= 1f && !specialAnnounced) {
+            specialAnnounced = true;
+            audio.say(V_STRIKE_READY, 0, 0, false);
+        }
+    }
+
+    /** Frappe : missiles à tête chercheuse vers les ennemis les plus proches. */
+    private void launchStrike() {
+        special = 0;
+        specialAnnounced = false;
+        List<Enemy> targets = new ArrayList<>();
+        for (Enemy e : enemies) {
+            if (e.hp > 0 && (hostile(e) || e.kind == BOSS_KIND || e.kind == METEOR || e.kind == SATELLITE)) {
+                targets.add(e);
+            }
+        }
+        targets.sort((a, b) -> Float.compare(len(a.x, a.y, a.z), len(b.x, b.y, b.z)));
+        for (int i = 0; i < 8; i++) {
+            Rocket r = new Rocket();
+            r.x = aimO[0];
+            r.y = aimO[1] + 0.2f;
+            r.z = aimO[2];
+            double a = i * Math.PI / 4;
+            // Départ en gerbe, puis virage vers la cible
+            r.vx = aimD[0] * 6 + (float) Math.cos(a) * 4;
+            r.vy = aimD[1] * 6 + 3 + (float) Math.sin(a) * 2;
+            r.vz = aimD[2] * 6 + (float) Math.sin(a) * 4;
+            r.life = 5f;
+            r.radius = 1.6f;
+            r.dmg = 3f;
+            r.target = targets.isEmpty() ? null : targets.get(i % targets.size());
+            rockets.add(r);
+        }
+        audio.play(Audio.POWER);
+        audio.say(V_STRIKE, 0, 0, true);
+    }
+
+    private void updateRadar() {
+        if (!radarOn || !playing()) {
+            radar = new float[0];
+            return;
+        }
+        // Repère « boussole » : devant le regard = haut du radar (lacet seulement)
+        float fx = -head[2], fz = -head[8];
+        float fl = (float) Math.sqrt(fx * fx + fz * fz);
+        if (fl < 0.01f) {
+            fx = 0;
+            fz = -1;
+            fl = 1;
+        }
+        fx /= fl;
+        fz /= fl;
+        float rx = -fz, rz = fx;   // droite
+        List<float[]> pts = new ArrayList<>();
+        for (Enemy e : enemies) {
+            if (e.hp <= 0 || e.kind == ICE) {
+                continue;
+            }
+            int type = e.kind == BOSS_KIND ? 2 : e.kind == SATELLITE ? 3 : e.kind == METEOR ? 4 : 1;
+            pts.add(new float[]{e.x * rx + e.z * rz, e.x * fx + e.z * fz, e.y, type});
+        }
+        for (Orb o : orbs) {
+            pts.add(new float[]{o.x * rx + o.z * rz, o.x * fx + o.z * fz, o.y, 5});
+        }
+        for (Pickup p : pickups) {
+            pts.add(new float[]{p.x * rx + p.z * rz, p.x * fx + p.z * fz, p.y, 6});
+        }
+        if (station) {
+            pts.add(new float[]{stationX * rx + stationZ * rz, stationX * fx + stationZ * fz, stationY, 7});
+        }
+        float[] out = new float[pts.size() * 4];
+        for (int i = 0; i < pts.size(); i++) {
+            System.arraycopy(pts.get(i), 0, out, i * 4, 4);
+        }
+        radar = out;
+    }
+
+    private void drawShieldAndCharge(float[] view, float[] proj) {
+        if (shieldUp) {
+            // Bouclier : disque d'énergie à 0,9 m devant le regard
+            float fx = -head[2], fy = -head[5], fz = -head[8];
+            float yaw = (float) Math.toDegrees(Math.atan2(fx, fz)) + 180;
+            float pitch = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, fy))));
+            float a = 0.18f + 0.1f * shieldEnergy;
+            gfx.drawMesh(view, proj, gfx.sphere, fx * 0.9f, fy * 0.9f, fz * 0.9f, 0.75f, 0.6f, 0.06f, yaw, pitch,
+                    new float[]{0.2f, 0.5f, 1f}, null, new float[]{0.1f, 0.35f, 0.8f}, a, 0);
+            gfx.drawMesh(view, proj, gfx.ring, fx * 0.9f, fy * 0.9f, fz * 0.9f, 0.75f, 0.75f, 0.75f, yaw, pitch + 90,
+                    new float[]{0.4f, 0.8f, 1f}, null, new float[]{0.3f, 0.6f, 1f}, 0.5f, 0);
+        }
+        if (charge > 0) {
+            // Charge : boule d'énergie qui grossit au bout du canon
+            float s = 0.05f + 0.25f * charge;
+            float px = aimO[0] + aimD[0] * 0.6f, py = aimO[1] + aimD[1] * 0.6f, pz = aimO[2] + aimD[2] * 0.6f;
+            float pulse = charge >= 1f ? 0.8f + 0.2f * (float) Math.sin(SystemClock.uptimeMillis() / 50.0) : 1f;
+            gfx.glow(px, py, pz, 0.6f, 0.4f, 1f, pulse, s);
+            gfx.glow(px, py, pz, 1f, 1f, 1f, pulse, s * 0.4f);
         }
     }
 
@@ -1679,6 +1947,7 @@ public class Game implements VrScene {
             gfx.glow(o.x, o.y, o.z, 1f, 0.35f, 0.1f, a, 0.32f);
             gfx.glow(o.x, o.y, o.z, 1f, 0.9f, 0.6f, a, 0.12f);
         }
+        drawShieldAndCharge(view, projection);
         for (Rocket r : rockets) {
             gfx.drawMesh(view, projection, gfx.smallSphere, r.x, r.y, r.z, 0.09f, 0.09f, 0.09f, 0, 0,
                     new float[]{0.8f, 0.8f, 0.8f}, null, new float[]{0.6f, 0.2f, 0.1f}, 1f, 0);

@@ -42,6 +42,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private SharedPreferences prefs;
 
     private final HudPanel hud = new HudPanel();
+    private final RadarPanel radar = new RadarPanel();
     private final MessagePanel banner = new MessagePanel();
     private final MessagePanel menu = new MessagePanel();
     private boolean triggerOnMenu;
@@ -66,7 +67,10 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         banner.setPlacement(1.3f, 2.3f, 0.15f);
         banner.setVisible(false);
         menu.setPlacement(1.6f, 2.2f, 0.05f);
+        radar.setPlacement(0.55f, 1.9f, -0.12f);
+        radar.setVisible(false);
         game.addPanel(hud, true);
+        game.addPanel(radar, true);
         game.addPanel(banner, true);
         game.addPanel(menu, false);
 
@@ -110,7 +114,13 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         public void run() {
             hud.set(game.hud, game.hudHull, game.hudWeapon, game.bossBar, "Classe " + Planets.ALL[game.level].boss,
                     game.stationBar);
-            ui.postDelayed(this, 120);
+            hud.setPad(game.hudShield, game.hudSpecial, game.hudCharge);
+            boolean showRadar = game.radarOn() && game.playing();
+            radar.setVisible(showRadar);
+            if (showRadar) {
+                radar.set(game.radar);
+            }
+            ui.postDelayed(this, 60);
         }
     };
 
@@ -128,6 +138,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private void showMenu() {
         int u = unlocked();
         String[] lines = {"Libérez le système solaire des drones aliens, de Mercure à Neptune.",
+                "Gâchette : tir · pad : pouce posé = radar, clic bas = bouclier, clic haut = tir chargé,"
+                        + " glisser vers le haut = frappe",
                 "Meilleur score : " + prefs.getInt("blaster_best", 0)};
         if (u > 0) {
             menu.show("BlasterGVR", ACCENT, lines, "▶ Continuer : " + Planets.ALL[u].name,
@@ -306,10 +318,43 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     public void onControllerStatus(GearVrController.Status status, String message) {
     }
 
+    /** Clic du pad tenu : moitié haute = tir chargé, moitié basse = bouclier. */
+    private volatile boolean padCharge, padShield;
+
     @Override
     public void onButtonDown(int button) {
-        if (button == GearVrController.BTN_TRIGGER || button == GearVrController.BTN_TOUCHPAD) {
+        if (button == GearVrController.BTN_TRIGGER) {
             ui.post(this::pressDown);
+        } else if (button == GearVrController.BTN_TOUCHPAD) {
+            ui.post(() -> {
+                if (menu.isVisible()) {
+                    pressDown();   // dans les menus, le clic du pad choisit aussi
+                    return;
+                }
+                ControllerState s = controller.getState();
+                boolean top = s != null && s.touching && s.touchNormY() < 0.5f;
+                padCharge = top;
+                padShield = !top;
+                game.setCharge(top);
+                game.setShield(!top);
+            });
+        }
+    }
+
+    @Override
+    public void onTouchStart(float x, float y) {
+        game.setRadar(true);
+    }
+
+    @Override
+    public void onTouchEnd() {
+        game.setRadar(false);
+    }
+
+    @Override
+    public void onSwipe(int direction) {
+        if (direction == ControllerEvents.SWIPE_UP) {
+            game.special();
         }
     }
 
@@ -318,8 +363,16 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         ui.post(() -> {
             switch (button) {
                 case GearVrController.BTN_TRIGGER:
-                case GearVrController.BTN_TOUCHPAD:
                     pressUp();
+                    break;
+                case GearVrController.BTN_TOUCHPAD:
+                    if (padCharge || padShield) {
+                        padCharge = padShield = false;
+                        game.setCharge(false);
+                        game.setShield(false);
+                    } else {
+                        pressUp();
+                    }
                     break;
                 case GearVrController.BTN_BACK:
                     if (!longPress) {
@@ -350,6 +403,13 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             pressDown();
             ui.postDelayed(this::pressUp, 90);
         });
+    }
+
+    @Override
+    public void onHeadsetSwipe(int direction) {
+        if (direction == HeadsetPad.SWIPE_UP) {
+            game.special();
+        }
     }
 
     @Override

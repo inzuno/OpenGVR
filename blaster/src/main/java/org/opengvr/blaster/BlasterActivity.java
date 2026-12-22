@@ -28,7 +28,7 @@ import org.opengvr.core.ui.UiPanel;
  * quitter), Home = recentrer. Sans manette : viser au regard, tape sur le casque = tirer.
  */
 public class BlasterActivity extends Activity implements Game.Listener, GearVrController.Listener,
-        ControllerEvents.Handler, HeadsetPad.Listener, SoundPanel.Listener {
+        ControllerEvents.Handler, HeadsetPad.Listener, OptionsPanel.Listener {
     private static final int ACCENT = Color.rgb(90, 170, 255), DANGER = Color.rgb(255, 90, 80),
             GOLD = Color.rgb(255, 200, 80);
 
@@ -45,7 +45,16 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     private final RadarPanel radar = new RadarPanel();
     private final MessagePanel banner = new MessagePanel();
     private final MessagePanel menu = new MessagePanel();
-    private final SoundPanel sound = new SoundPanel(this);
+    // Réglages : volumes, difficulté, bord rouge, constellations
+    private static final int O_GUIDE = 0, O_EFFECTS = 1, O_ANNOUNCE = 2, O_DIFF = 3, O_EDGE = 4, O_CONST = 5,
+            O_CONST_LIGHT = 6;
+    private final OptionsPanel options = new OptionsPanel(this, "Voix de guidage", "Effets (tirs, explosions)",
+            "Annonces", "Difficulté", "Bord rouge (alerte)", "Constellations", "Luminosité des lignes");
+    private final DestPanel dests = new DestPanel();
+    private final MessagePanel info = new MessagePanel();
+    private final LabelPanel label = new LabelPanel();
+    /** Page du menu principal : accueil ou « Jouer ». */
+    private boolean playPage;
     private boolean triggerOnMenu;
 
     @Override
@@ -68,7 +77,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         // Voix robot de l'assistant : enregistrée une fois, puis prête instantanément
         audio.prepareVoice(Game.allPhrases());
         audio.setGuidePhrases(Game.guidePhrases());
-        applyVolumes();
+        applyOptions();
 
         hud.setPlacement(1.5f, 2.0f, -0.66f);
         hud.setVisible(false);
@@ -81,9 +90,20 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         game.addPanel(radar, true);
         game.addPanel(banner, true);
         game.addPanel(menu, false);
-        sound.setPlacement(1.5f, 2.1f, 0.05f);
-        sound.setVisible(false);
-        game.addPanel(sound, false);
+        options.setPlacement(1.5f, 2.1f, 0.05f);
+        options.setVisible(false);
+        game.addPanel(options, false);
+        dests.setPlacement(1.7f, 2.2f, 0.05f);
+        dests.setVisible(false);
+        game.addPanel(dests, false);
+        // Fiche de la destination, sur la gauche pour laisser l'astre au centre
+        info.setPlacement(1.3f, 2.2f, 0.05f);
+        info.yawDeg = 42;
+        info.setVisible(false);
+        game.addPanel(info, false);
+        label.setPlacement(0.7f, 2.0f, 0.42f);
+        label.setVisible(false);
+        game.addPanel(label, true);
 
         vrView = new VrView(this, game, settings);
         setContentView(vrView);
@@ -94,6 +114,12 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         if (BuildConfig.DEBUG && getIntent().hasExtra("start_level")) {
             // Essai à distance (version de test) : démarre directement une planète
             start(getIntent().getIntExtra("start_level", 0), true);
+        }
+        if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
+            // Essai à distance : voyage direct vers une destination de la visite
+            int d = getIntent().getIntExtra("visit", 0);
+            hideMenus();
+            game.post(() -> game.travelTo(d));
         }
     }
 
@@ -127,6 +153,11 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             hud.set(game.hud, game.hudHull, game.hudWeapon, game.bossBar, "Classe " + Planets.ALL[game.level].boss,
                     game.stationBar);
             hud.setPad(game.hudShield, game.hudSpecial, game.hudCharge);
+            String c = game.constellationName;
+            label.setVisible(c != null);
+            if (c != null) {
+                label.setText(c);
+            }
             boolean showRadar = game.radarOn() && game.playing();
             radar.setVisible(showRadar);
             if (showRadar) {
@@ -147,22 +178,52 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         controller.recenter();
     }
 
+    private void hideMenus() {
+        menu.setVisible(false);
+        options.setVisible(false);
+        dests.setVisible(false);
+        info.setVisible(false);
+    }
+
     private void showMenu() {
-        int u = unlocked();
-        String[] lines = {"Libérez le système solaire des drones aliens, de Mercure à Neptune.",
-                "Gâchette : tir · pad : pouce posé = radar, clic bas = bouclier, clic haut = tir chargé,"
-                        + " glisser vers le haut = frappe",
-                "Meilleur score : " + prefs.getInt("blaster_best", 0),
-                "Textures des planètes : Solar System Scope (CC BY 4.0), d'après la NASA"};
-        if (u > 0) {
-            menu.show("BlasterGVR", ACCENT, lines, "▶ Continuer : " + Planets.ALL[u].name,
-                    "▶ Nouvelle partie (Mercure)", "🔊 Son", "✕ Quitter");
+        hideMenus();
+        if (playPage) {
+            int u = unlocked();
+            String[] lines = {"Libérez le système solaire des drones aliens, de Mercure à Neptune.",
+                    "Gâchette : tir · pad : pouce posé = radar, clic bas = bouclier, clic haut = tir chargé,"
+                            + " glisser vers le haut = frappe",
+                    "Meilleur score : " + prefs.getInt("blaster_best", 0)};
+            String diff = "Difficulté : " + Game.DIFFICULTIES[game.difficulty] + " ›";
+            if (u > 0) {
+                menu.show("Jouer", ACCENT, lines, "▶ Continuer : " + Planets.ALL[u].name,
+                        "▶ Nouvelle partie (Mercure)", diff, "← Retour");
+            } else {
+                menu.show("Jouer", ACCENT, lines, "▶ Nouvelle partie", diff, "← Retour");
+            }
         } else {
-            menu.show("BlasterGVR", ACCENT, lines, "▶ Jouer", "🔊 Son", "✕ Quitter");
+            menu.show("BlasterGVR", ACCENT, new String[]{"Combat dans l'espace et voyage dans le système solaire.",
+                            "Textures : Solar System Scope (CC BY 4.0), NASA, USGS · ciel : d3-celestial (BSD)"},
+                    "▶ Jouer", "🌌 Visite du système solaire et des étoiles", "⚙ Réglages", "✕ Quitter");
         }
         hud.setVisible(false);
         banner.setVisible(false);
         recenter();
+    }
+
+    private void showDestinations() {
+        hideMenus();
+        hud.setVisible(false);
+        banner.setVisible(false);
+        dests.showTab(dests.starsTab());
+        recenter();
+    }
+
+    private void showInfo() {
+        Destinations.Dest d = Destinations.ALL[game.destination];
+        String[] lines = new String[d.facts.length + 1];
+        lines[0] = d.distance.substring(0, 1).toUpperCase() + d.distance.substring(1) + ".";
+        System.arraycopy(d.facts, 0, lines, 1, d.facts.length);
+        info.show(d.name, Color.rgb(140, 190, 255), lines, "◀ Autres destinations", "⌂ Menu principal");
     }
 
     @Override
@@ -175,6 +236,16 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         switch (state) {
             case Game.MENU:
                 showMenu();
+                break;
+            case Game.VISIT_MENU:
+                showDestinations();
+                break;
+            case Game.TRAVEL:
+                hideMenus();
+                break;
+            case Game.VISIT:
+                hideMenus();
+                showInfo();
                 break;
             case Game.INTRO:
                 menu.setVisible(false);
@@ -222,52 +293,87 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             case Game.PAUSE:
                 recenter();
                 menu.show("Pause", ACCENT, new String[]{"Planète " + p.name + " · " + game.score + " pts"},
-                        "▶ Reprendre", "🔊 Son", "Menu", "✕ Quitter");
+                        "▶ Reprendre", "⚙ Réglages", "Menu", "✕ Quitter");
                 break;
             default:
                 break;
         }
     }
 
-    // --- Son ---
+    // --- Réglages ---
+
+    private int pref(String key, int def) {
+        return prefs.getInt(key, def);
+    }
 
     private static final String[] VOL_KEYS = {"blaster_vol_guide", "blaster_vol_effects", "blaster_vol_announce"};
+    private static final String[] CONST_NAMES = {"Non", "Oui, toutes", "Oui, visée"};
 
-    private int volume(int row) {
-        return prefs.getInt(VOL_KEYS[row], 100);
+    /** Applique les réglages enregistrés au jeu et au son, et met à jour le panneau. */
+    private void applyOptions() {
+        int g = pref(VOL_KEYS[0], 100), e = pref(VOL_KEYS[1], 100), a = pref(VOL_KEYS[2], 100);
+        audio.volGuide = g / 100f;
+        audio.volEffects = e / 100f;
+        audio.volAnnounce = a / 100f;
+        game.difficulty = Math.max(0, Math.min(2, pref("blaster_difficulty", 1)));
+        int edge = pref("blaster_edge", 100), cm = pref("blaster_constellations", 0), cl = pref("blaster_const_light", 60);
+        game.edgeLight = edge / 100f;
+        game.constellationMode = cm;
+        game.constellationLight = cl / 100f;
+        options.setValue(O_GUIDE, g + " %", g / 100f);
+        options.setValue(O_EFFECTS, e + " %", e / 100f);
+        options.setValue(O_ANNOUNCE, a + " %", a / 100f);
+        options.setValue(O_DIFF, Game.DIFFICULTIES[game.difficulty], -1);
+        options.setValue(O_EDGE, edge + " %", edge / 100f);
+        options.setValue(O_CONST, CONST_NAMES[cm], -1);
+        options.setValue(O_CONST_LIGHT, cl + " %", cl / 100f);
     }
 
-    private void applyVolumes() {
-        audio.volGuide = volume(SoundPanel.GUIDE) / 100f;
-        audio.volEffects = volume(SoundPanel.EFFECTS) / 100f;
-        audio.volAnnounce = volume(SoundPanel.ANNOUNCE) / 100f;
-        sound.setValues(volume(0), volume(1), volume(2));
+    private void openOptions() {
+        hideMenus();
+        applyOptions();
+        options.setVisible(true);
     }
 
-    private void openSound() {
-        menu.setVisible(false);
-        applyVolumes();
-        sound.setVisible(true);
+    private void step(String key, int def, int dir, int stepSize, int min, int max) {
+        prefs.edit().putInt(key, Math.max(min, Math.min(max, pref(key, def) + dir * stepSize))).apply();
     }
 
     @Override
-    public void onVolume(int row, int dir) {
-        int v = Math.max(0, Math.min(100, volume(row) + dir * 10));
-        prefs.edit().putInt(VOL_KEYS[row], v).apply();
-        applyVolumes();
+    public void onOption(int row, int dir) {
+        switch (row) {
+            case O_GUIDE:
+            case O_EFFECTS:
+            case O_ANNOUNCE:
+                step(VOL_KEYS[row], 100, dir, 10, 0, 100);
+                break;
+            case O_DIFF:
+                prefs.edit().putInt("blaster_difficulty", (pref("blaster_difficulty", 1) + dir + 3) % 3).apply();
+                break;
+            case O_EDGE:
+                step("blaster_edge", 100, dir, 10, 0, 100);
+                break;
+            case O_CONST:
+                prefs.edit().putInt("blaster_constellations", (pref("blaster_constellations", 0) + dir + 3) % 3).apply();
+                break;
+            default:
+                step("blaster_const_light", 60, dir, 10, 10, 100);
+                break;
+        }
+        applyOptions();
         // Échantillon pour entendre le nouveau niveau
-        if (row == SoundPanel.GUIDE) {
+        if (row == O_GUIDE) {
             audio.say(Game.V_LEFT, -0.8f, 0, true);
-        } else if (row == SoundPanel.EFFECTS) {
+        } else if (row == O_EFFECTS) {
             audio.play(Audio.LASER, 0.3f, false, 0.6f);
-        } else {
+        } else if (row == O_ANNOUNCE) {
             audio.say(Game.V_REINF, 0, 0, true);
         }
     }
 
     @Override
-    public void onSoundClose() {
-        sound.setVisible(false);
+    public void onOptionsClose() {
+        options.setVisible(false);
         show(game.getState());   // revient au menu d'où l'on vient
     }
 
@@ -282,16 +388,33 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
         int state = game.getState();
         switch (state) {
             case Game.MENU:
+                if (!playPage) {
+                    if (b == 0) {
+                        playPage = true;
+                        showMenu();
+                    } else if (b == 1) {
+                        hideMenus();
+                        game.post(game::startVisit);
+                    } else if (b == 2) {
+                        openOptions();
+                    } else {
+                        finish();
+                    }
+                    break;
+                }
                 int u = unlocked();
-                if (u > 0) {
-                    if (b == 0) start(u, true);
-                    else if (b == 1) start(0, true);
-                    else if (b == 2) openSound();
-                    else finish();
+                int k = u > 0 ? b : b + 1;   // sans « Continuer », les boutons sont décalés
+                if (k == 0) {
+                    start(u, true);
+                } else if (k == 1) {
+                    start(0, true);
+                } else if (k == 2) {
+                    prefs.edit().putInt("blaster_difficulty", (game.difficulty + 1) % 3).apply();
+                    applyOptions();
+                    showMenu();
                 } else {
-                    if (b == 0) start(0, true);
-                    else if (b == 1) openSound();
-                    else finish();
+                    playPage = false;
+                    showMenu();
                 }
                 break;
             case Game.CLEAR:
@@ -310,7 +433,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                     menu.setVisible(false);
                     game.post(game::resume);
                 } else if (b == 1) {
-                    openSound();
+                    openOptions();
                 } else if (b == 2) {
                     game.post(game::toMenu);
                 } else {
@@ -323,7 +446,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     }
 
     private void start(int level, boolean newGame) {
-        menu.setVisible(false);
+        hideMenus();
+        playPage = false;
         game.post(() -> game.startLevel(level, newGame));
     }
 
@@ -333,7 +457,16 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             return;
         }
         int s = game.getState();
-        if (s == Game.PAUSE) {
+        if (options.isVisible()) {
+            onOptionsClose();
+        } else if (s == Game.VISIT) {
+            game.post(game::startVisit);
+        } else if (s == Game.VISIT_MENU || s == Game.TRAVEL) {
+            game.post(game::toMenu);
+        } else if (s == Game.MENU && playPage) {
+            playPage = false;
+            showMenu();
+        } else if (s == Game.PAUSE) {
             menu.setVisible(false);
             game.post(game::resume);
         } else if (game.playing()) {
@@ -348,7 +481,8 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
     /** Gâchette (ou tape) : bouton du menu visé, sinon tir. */
     private void pressDown() {
         UiPanel p = game.getPointerPanel();
-        if ((p == menu && menu.isVisible()) || (p == sound && sound.isVisible())) {
+        if ((p == menu && menu.isVisible()) || (p == options && options.isVisible())
+                || (p == dests && dests.isVisible()) || (p == info && info.isVisible())) {
             triggerOnMenu = true;
         } else {
             triggerOnMenu = false;
@@ -364,8 +498,23 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             int b = game.getPointerButton();
             if (p == menu && b != UiPanel.NONE) {
                 menuButton(b);
-            } else if (p == sound && b != UiPanel.NONE) {
-                sound.press(b);
+            } else if (p == options && b != UiPanel.NONE) {
+                options.press(b);
+            } else if (p == dests && b != UiPanel.NONE) {
+                if (b == DestPanel.ID_TAB_SOLAR || b == DestPanel.ID_TAB_STARS) {
+                    dests.showTab(b == DestPanel.ID_TAB_STARS);
+                } else if (b == DestPanel.ID_MENU) {
+                    game.post(game::toMenu);
+                } else {
+                    hideMenus();
+                    game.post(() -> game.travelTo(b));
+                }
+            } else if (p == info && b != UiPanel.NONE) {
+                if (b == 0) {
+                    game.post(game::startVisit);
+                } else {
+                    game.post(game::toMenu);
+                }
             }
         }
     }
@@ -390,7 +539,7 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
             ui.post(this::pressDown);
         } else if (button == GearVrController.BTN_TOUCHPAD) {
             ui.post(() -> {
-                if (menu.isVisible() || sound.isVisible()) {
+                if (menu.isVisible() || options.isVisible() || dests.isVisible() || info.isVisible()) {
                     pressDown();   // dans les menus, le clic du pad choisit aussi
                     return;
                 }

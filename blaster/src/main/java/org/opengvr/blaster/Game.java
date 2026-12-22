@@ -27,7 +27,85 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class Game implements VrScene {
     public static final int MENU = 0, INTRO = 1, PLAY = 2, BOSS_INTRO = 3, BOSS = 4, CLEAR = 5, OVER = 6, VICTORY = 7,
-            PAUSE = 8;
+            PAUSE = 8, VISIT_MENU = 9, TRAVEL = 10, VISIT = 11;
+
+    // --- Options (réglages) ---
+    public static final String[] DIFFICULTIES = {"Facile", "Normal", "Difficile"};
+    private static final float[] D_FIRE = {1.5f, 1f, 0.72f}, D_SPEED = {0.8f, 1f, 1.2f}, D_DAMAGE = {0.6f, 1f, 1.4f},
+            D_COUNT = {0.7f, 1f, 1.3f};
+    private static final int[] D_ALIVE = {-1, 0, 1};
+    public volatile int difficulty = 1;
+    /** Constellations : 0 non, 1 toutes, 2 seulement celle visée ; luminosité des lignes (0..1). */
+    public volatile int constellationMode;
+    public volatile float constellationLight = 0.6f, edgeLight = 1f;
+    /** Nom de la constellation visée (mode 2), ou null. */
+    public volatile String constellationName;
+    private int visibleConstellation = -1;
+
+    // --- Mode visite ---
+    public volatile int destination;
+    private float travelTime, travelTotal;
+    private int destTex, destTexIndex = -1;
+    private final float[] streaks = new float[160 * 4];
+    private final java.nio.FloatBuffer streakBuf = org.opengvr.core.gl.GlUtil.floats(new float[160 * 6]);
+
+    static String vDestination(Destinations.Dest d) {
+        return "Destination : " + d.name + ".";
+    }
+
+    static String vArrival(Destinations.Dest d) {
+        return "Arrivée : " + d.name + ".";
+    }
+
+    /** Ouvre la liste des destinations de la visite. */
+    public void startVisit() {
+        enemies.clear();
+        orbs.clear();
+        pickups.clear();
+        rockets.clear();
+        setState(VISIT_MENU);
+    }
+
+    /** Voyage vers une destination (index dans Destinations.ALL). */
+    public void travelTo(int index) {
+        destination = Math.max(0, Math.min(index, Destinations.ALL.length - 1));
+        Destinations.Dest d = Destinations.ALL[destination];
+        travelTotal = travelTime = d.travel;
+        for (int i = 0; i < 160; i++) {
+            resetStreak(i, true);
+        }
+        audio.say(vDestination(d), 0, 0, true);
+        setState(TRAVEL);
+    }
+
+    private void resetStreak(int i, boolean anywhere) {
+        double a = rnd.nextDouble() * 2 * Math.PI;
+        float r = 1.5f + rnd.nextFloat() * 9f;
+        streaks[i * 4] = (float) Math.cos(a) * r;
+        streaks[i * 4 + 1] = (float) Math.sin(a) * r;
+        streaks[i * 4 + 2] = anywhere ? -rnd.nextFloat() * 90 : -90;
+        streaks[i * 4 + 3] = 0.6f + rnd.nextFloat() * 0.8f;
+    }
+
+    private void updateVisit(float dt) {
+        if (state != TRAVEL) {
+            return;
+        }
+        travelTime -= dt;
+        float p = 1 - travelTime / travelTotal;
+        // Vitesse : accélère, file, puis freine à l'approche
+        float speed = p < 0.2f ? p / 0.2f : p > 0.75f ? Math.max(0.05f, (1 - p) / 0.25f) : 1f;
+        for (int i = 0; i < 160; i++) {
+            streaks[i * 4 + 2] += streaks[i * 4 + 3] * speed * 110 * dt;
+            if (streaks[i * 4 + 2] > 4) {
+                resetStreak(i, false);
+            }
+        }
+        if (travelTime <= 0) {
+            setState(VISIT);
+            audio.say(vArrival(Destinations.ALL[destination]), 0, 0, true);
+        }
+    }
 
     public interface Listener {
         /** Changement d'étape (thread GL : à reposter sur le thread principal). */
@@ -92,6 +170,10 @@ public class Game implements VrScene {
         }
         for (int w = 1; w < WEAPONS.length; w++) {
             l.add(vWeapon(w));
+        }
+        for (Destinations.Dest d : Destinations.ALL) {
+            l.add(vDestination(d));
+            l.add(vArrival(d));
         }
         return l;
     }
@@ -268,7 +350,8 @@ public class Game implements VrScene {
     /** Menus à l'écran : la pièce réelle en fond, pour bouger sans enlever le casque. */
     private boolean arBackground() {
         return passthrough != null && passthrough.isAvailable()
-                && (state == MENU || state == PAUSE || state == OVER || state == CLEAR || state == VICTORY);
+                && (state == MENU || state == PAUSE || state == OVER || state == CLEAR || state == VICTORY
+                || state == VISIT_MENU);
     }
 
     /** Coupe la caméra (mise en pause de l'appli). */
@@ -340,7 +423,7 @@ public class Game implements VrScene {
         special = 0;
         specialAnnounced = false;
         Planets.Planet p = Planets.ALL[level];
-        toSpawn = p.drones;
+        toSpawn = Math.max(4, Math.round(p.drones * D_COUNT[difficulty]));
         spawnTimer = 3.5f;
         crateTimer = 14f;
         repairTimer = 30f;
@@ -456,6 +539,11 @@ public class Game implements VrScene {
         }
         planetTex = ringTex = 0;   // nouveau contexte GL : textures à recharger
         texLevel = -1;
+        destTex = 0;
+        destTexIndex = -1;
+        if (context != null) {
+            gfx.loadSky(context);
+        }
         for (UiPanel p : headPanels) {
             pendingInit.addIfAbsent(p);
         }
@@ -502,7 +590,10 @@ public class Game implements VrScene {
         }
         updatePanels();
 
-        if (state != PAUSE && state != MENU && state != OVER && state != VICTORY) {
+        if (state == TRAVEL || state == VISIT || state == VISIT_MENU) {
+            updateVisit(dt);
+            updateParticles(dt);
+        } else if (state != PAUSE && state != MENU && state != OVER && state != VICTORY) {
             update(dt);
         } else {
             updateParticles(dt);
@@ -512,13 +603,21 @@ public class Game implements VrScene {
         }
         planetSpin += dt * 2f;
         if (passthrough != null) {
-            boolean want = state == MENU || state == PAUSE || state == OVER || state == CLEAR || state == VICTORY;
+            boolean want = state == MENU || state == PAUSE || state == OVER || state == CLEAR || state == VICTORY
+                    || state == VISIT_MENU;
             if (want != passthrough.isEnabled()) {
                 passthrough.setEnabled(want);
             }
             passthrough.update();
         }
         computeThreats(dt);
+        if (constellationMode == 2) {
+            visibleConstellation = gfx.constellationAt(-head[2], -head[5], -head[8]);
+            constellationName = visibleConstellation >= 0 ? gfx.constNames[visibleConstellation] : null;
+        } else {
+            visibleConstellation = -1;
+            constellationName = null;
+        }
         updateRadar();
         updateHud();
     }
@@ -529,7 +628,13 @@ public class Game implements VrScene {
         float[] h = new float[3];
         for (int i = worldPanels.size() - 1; i >= 0; i--) {
             UiPanel p = worldPanels.get(i);
-            Integer b = p.hit(aimO, aimD, h);
+            // Panneau tourné : le rayon est ramené dans son repère
+            float[] o = aimO, d = aimD;
+            if (p.yawDeg != 0) {
+                o = rotY(aimO, -p.yawDeg);
+                d = rotY(aimD, -p.yawDeg);
+            }
+            Integer b = p.hit(o, d, h);
             if (b != null && hitP == null) {
                 hitP = p;
                 hitB = b;
@@ -537,6 +642,32 @@ public class Game implements VrScene {
         }
         pointerPanel = hitP;
         pointerButton = hitB;
+    }
+
+    private static float[] rotY(float[] v, float deg) {
+        double a = Math.toRadians(deg);
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        return new float[]{c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]};
+    }
+
+    private final float[] panelView = new float[16];
+
+    /** Panneaux : menus dans l'espace (éventuellement tournés), bandeau et étiquettes fixés à la tête. */
+    private void drawPanels(int eye, float[] view, float[] proj) {
+        for (UiPanel p : worldPanels) {
+            if (p.yawDeg != 0) {
+                Matrix.setRotateM(panelView, 0, p.yawDeg, 0, 1, 0);
+                Matrix.multiplyMM(panelView, 0, view, 0, panelView, 0);
+                p.draw(panelView, proj);
+            } else {
+                p.draw(view, proj);
+            }
+        }
+        Matrix.setIdentityM(eyeView, 0);
+        Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+        for (UiPanel p : headPanels) {
+            p.draw(eyeView, proj);
+        }
     }
 
     // --- Mise à jour ---
@@ -561,7 +692,8 @@ public class Game implements VrScene {
                 break;
             case PLAY:
                 spawnTimer -= dt;
-                int maxAlive = Math.min(7, (level == 0 ? 2 : 3) + level / 3 + (int) (stateTime / 60));
+                int maxAlive = Math.max(1, Math.min(8, (level == 0 ? 2 : 3) + level / 3 + (int) (stateTime / 60)
+                        + D_ALIVE[difficulty]));
                 if (toSpawn > 0 && spawnTimer <= 0 && countHostiles() < maxAlive) {
                     spawnWaveUnit();
                     toSpawn--;
@@ -1013,7 +1145,7 @@ public class Game implements VrScene {
             if (e.kind == DRONE) {
                 if (e.fireTimer <= 0 && d < e.targetDist + 3) {
                     shoot(e, 0, 0, station && rnd.nextBoolean());
-                    e.fireTimer = Math.max(1.6f, 5f - level * 0.4f) * (0.7f + rnd.nextFloat() * 0.6f);
+                    e.fireTimer = Math.max(1.6f, 5f - level * 0.4f) * (0.7f + rnd.nextFloat() * 0.6f) * D_FIRE[difficulty];
                 }
             } else if (e.kind == TANK) {
                 if (e.fireTimer <= 0 && d < e.targetDist + 3) {
@@ -1144,7 +1276,7 @@ public class Game implements VrScene {
         dz += pz * spreadX;
         dy += spreadY;
         float l = len(dx, dy, dz);
-        float speed = 1.7f + level * 0.18f;
+        float speed = (1.7f + level * 0.18f) * D_SPEED[difficulty];
         o.vx = dx / l * speed;
         o.vy = dy / l * speed;
         o.vz = dz / l * speed;
@@ -1213,7 +1345,7 @@ public class Game implements VrScene {
             shieldEnergy = Math.max(0, shieldEnergy - 0.25f);
             dmg *= 0.3f;
         }
-        hull -= dmg;
+        hull -= dmg * D_DAMAGE[difficulty];
         invuln = 0.8f;
         flash = 1f;
         audio.play(Audio.HIT);
@@ -1880,7 +2012,7 @@ public class Game implements VrScene {
             edge[i * 3] = dx;
             edge[i * 3 + 1] = dy;
             float pulse = 0.65f + 0.35f * (float) Math.sin(SystemClock.uptimeMillis() / 1000.0 * (4 + t[3] * 6));
-            edge[i * 3 + 2] = Math.min(1f, t[3]) * pulse;
+            edge[i * 3 + 2] = Math.min(1f, t[3]) * pulse * edgeLight;
         }
 
         pingTimer -= dt;
@@ -1928,14 +2060,17 @@ public class Game implements VrScene {
 
     @Override
     public void drawEye(int eye, float[] view, float[] projection) {
+        if (state == TRAVEL || state == VISIT) {
+            drawVisit(eye, view, projection);
+            return;
+        }
         if (arBackground() && passthrough.isEnabled()) {
             // Menu : la pièce réelle (caméra) dans une fenêtre, l'espace tout autour
             GLES20.glClearColor(0.005f, 0.006f, 0.02f, 1f);
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
             System.arraycopy(view, 0, rotView, 0, 16);
             rotView[12] = rotView[13] = rotView[14] = 0;
-            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-            gfx.drawStars(rotView, projection);
+            drawCelestial(projection);
             drawSky(projection);
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
@@ -1950,14 +2085,7 @@ public class Game implements VrScene {
                 shapes.drawLine(view, projection, aimO, end, AIM);
             }
             shapes.drawPoint(view, projection, end, 10f, DOT);
-            for (UiPanel p : worldPanels) {
-                p.draw(view, projection);
-            }
-            Matrix.setIdentityM(eyeView, 0);
-            Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
-            for (UiPanel p : headPanels) {
-                p.draw(eyeView, projection);
-            }
+            drawPanels(eye, view, projection);
             return;
         }
         boolean venus = level == 1;
@@ -1969,9 +2097,8 @@ public class Game implements VrScene {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         System.arraycopy(view, 0, rotView, 0, 16);
         rotView[12] = rotView[13] = rotView[14] = 0;
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         if (!venus) {
-            gfx.drawStars(rotView, projection);
+            drawCelestial(projection);
         }
         drawSky(projection);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
@@ -2068,15 +2195,104 @@ public class Game implements VrScene {
         }
         shapes.drawPoint(view, projection, end, 10f, DOT);
 
-        for (UiPanel p : worldPanels) {
-            p.draw(view, projection);
-        }
-        Matrix.setIdentityM(eyeView, 0);
-        Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
-        for (UiPanel p : headPanels) {
-            p.draw(eyeView, projection);
-        }
+        drawPanels(eye, view, projection);
         gfx.drawEdge(edge, flashColor, blindColor);
+    }
+
+    private void ensureDestTexture() {
+        if (context == null || destTexIndex == destination) {
+            return;
+        }
+        Gfx.deleteTexture(destTex);
+        Destinations.Dest d = Destinations.ALL[destination];
+        destTex = d.texture != null ? Gfx.loadTexture(context, "planetes/" + d.texture + ".jpg") : 0;
+        if ((d.rings || d.kind == Destinations.BLACK_HOLE) && ringTex == 0) {
+            ringTex = Gfx.loadTexture(context, "planetes/saturne_anneaux.png");
+        }
+        destTexIndex = destination;
+    }
+
+    /** Visite : ciel, destination devant soi (qui grossit à l'arrivée), traînées pendant le voyage. */
+    private void drawVisit(int eye, float[] view, float[] proj) {
+        GLES20.glClearColor(0.003f, 0.004f, 0.012f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        System.arraycopy(view, 0, rotView, 0, 16);
+        rotView[12] = rotView[13] = rotView[14] = 0;
+        drawCelestial(proj);
+        ensureDestTexture();
+        Destinations.Dest d = Destinations.ALL[destination];
+        float now = SystemClock.uptimeMillis() / 1000f;
+        float grow = 1f;
+        if (state == TRAVEL) {
+            float p = 1 - travelTime / travelTotal;
+            grow = p < 0.7f ? 0.01f : 0.01f + 0.99f * (float) Math.pow((p - 0.7f) / 0.3f, 2);
+            // Traînées d'étoiles (hyperespace)
+            streakBuf.position(0);
+            float speed = p < 0.2f ? p / 0.2f : p > 0.75f ? Math.max(0.05f, (1 - p) / 0.25f) : 1f;
+            for (int i = 0; i < 160; i++) {
+                float x = streaks[i * 4], y = streaks[i * 4 + 1], z = streaks[i * 4 + 2];
+                float len = 0.5f + streaks[i * 4 + 3] * speed * 9f;
+                streakBuf.put(x).put(y).put(z).put(x).put(y).put(z - len);
+            }
+            gfx.drawLines(rotView, proj, streakBuf, 0, 320, 0.6f, 0.75f, 1f, 0.35f + 0.5f * speed);
+        }
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+        float r = d.radius * grow, z = -14f;
+        float spin = now * 6;
+        gfx.clearBatch();
+        if (d.kind == Destinations.PLANET) {
+            gfx.useTexture(destTex, 1);
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin, 12, d.color, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+            if (d.rings && ringTex != 0) {
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r, r, r, 20, 20,
+                        WHITE3, null, new float[]{0.05f, 0.04f, 0.03f}, 1f, 0);
+            }
+        } else if (d.kind == Destinations.STAR) {
+            gfx.useTexture(destTex, 4);
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, spin * 0.5f, 0,
+                    new float[]{d.color[0] * 1.25f, d.color[1] * 1.25f, d.color[2] * 1.25f}, null,
+                    new float[]{d.color[0] * 0.15f, d.color[1] * 0.15f, d.color[2] * 0.15f}, 1f, 0);
+            gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.7f, r * 1.5f);
+            gfx.glow(0, 0, z, d.color[0], d.color[1], d.color[2], 0.35f, r * 2.8f);
+        } else {
+            // Trou noir : sphère noire d'abord (elle cache l'arrière du disque), puis disque
+            // d'accrétion strié et transparent, anneau de lumière et halo
+            gfx.drawMesh(rotView, proj, gfx.planet, 0, 0, z, r, r, r, 0, 0, new float[]{0, 0, 0}, null,
+                    new float[]{0, 0, 0}, 1f, 0);
+            if (ringTex != 0) {
+                gfx.useTexture(ringTex, 2);
+                gfx.drawMesh(rotView, proj, gfx.annulus, 0, 0, z, r * 1.5f, r * 1.5f, r * 1.5f, spin * 6, 14,
+                        new float[]{1.6f, 0.75f, 0.25f}, null, new float[]{0.35f, 0.12f, 0.02f}, 1f, 0);
+            }
+            gfx.drawMesh(rotView, proj, gfx.thinRing, 0, 0, z, r * 1.08f, r * 1.08f, r * 1.08f, 0, 90,
+                    new float[]{1f, 0.8f, 0.5f}, null, new float[]{0.9f, 0.6f, 0.3f}, 0.6f, 0);
+            gfx.glow(0, 0, z, 1f, 0.6f, 0.3f, 0.35f, r * 3.2f);
+        }
+        gfx.drawBatch(rotView, proj);
+
+        float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};
+        if (usingController) {
+            shapes.drawLine(view, proj, aimO, end, AIM);
+        }
+        shapes.drawPoint(view, proj, end, 10f, DOT);
+        drawPanels(eye, view, proj);
+    }
+
+    private static final float[] WHITE3 = {1, 1, 1};
+
+    /** Fond céleste : Voie lactée, vraies étoiles, lignes des constellations selon l'option. */
+    private void drawCelestial(float[] proj) {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        gfx.drawMilkyWay(rotView, proj, 1.5f);
+        gfx.drawStars(rotView, proj);
+        if (constellationMode == 1) {
+            gfx.drawConstellations(rotView, proj, constellationLight, -1);
+        } else if (constellationMode == 2 && visibleConstellation >= 0) {
+            gfx.drawConstellations(rotView, proj, constellationLight, visibleConstellation);
+        }
     }
 
     /** Planète du niveau (et ses anneaux), soleil (énorme sur Mercure). */
@@ -2089,7 +2305,8 @@ public class Game implements VrScene {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
         gfx.useTexture(planetTex, 1);
-        gfx.drawMesh(rotView, proj, gfx.planet, px, py, pz, r, r, r, planetSpin, 12, p.color, p.color2,
+        gfx.drawMesh(rotView, proj, gfx.planet, px, py, pz, r, r, r, planetSpin, 12,
+                planetTex != 0 ? WHITE3 : p.color, p.color2,
                 new float[]{0, 0, 0}, fade, p.bands);
         if (p.rings) {
             if (ringTex != 0) {

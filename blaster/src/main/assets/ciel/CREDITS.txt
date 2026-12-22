@@ -1,0 +1,4 @@
+Carte des étoiles (5 044 étoiles jusqu'à la magnitude 6) et des constellations : d3-celestial
+d'Olaf Frohn (https://github.com/ofrohn/d3-celestial), licence BSD 3 clauses, d'après le
+catalogue Hipparcos (ESA). Converties par tools/make_sky.py.
+Voie lactée : Solar System Scope, licence CC BY 4.0 (voir planetes/CREDITS.txt).

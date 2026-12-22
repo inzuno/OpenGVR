@@ -57,17 +57,35 @@ public class Gfx {
             "  }\n" +
             "  float alpha = uAlpha;\n" +
             "  float d = max(dot(normalize(vN), uLight), 0.0);\n" +
+            "  if (uTexMode > 3.5) {\n" +
+            "    vec3 n = normalize(vP);\n" +
+            "    float u = atan(n.z, n.x) / 6.2831853 + 0.5;\n" +
+            "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
+            "    gl_FragColor = vec4(texture2D(uTex, vec2(u, v)).rgb * uColor + uEmit, 1.0);\n" +
+            "    return;\n" +
+            "  }\n" +
+            "  if (uTexMode > 2.5) {\n" +
+            "    vec3 n = normalize(vP);\n" +
+            "    vec3 e = vec3(n.x, -n.z, n.y);\n" +
+            "    float gx = dot(vec3(-0.0548756, -0.8734371, -0.4838350), e);\n" +
+            "    float gy = dot(vec3(0.4941094, -0.4448296, 0.7469822), e);\n" +
+            "    float gz = dot(vec3(-0.8676661, -0.1980764, 0.4559838), e);\n" +
+            "    float u = fract(0.5 - atan(gy, gx) / 6.2831853);\n" +
+            "    float v = 0.5 + asin(clamp(gz, -1.0, 1.0)) / 3.1415927;\n" +
+            "    gl_FragColor = vec4(texture2D(uTex, vec2(u, v)).rgb * uColor, 1.0);\n" +
+            "    return;\n" +
+            "  }\n" +
             "  if (uTexMode > 1.5) {\n" +
             "    float u = (length(vP.xz) - 1.24) / (2.27 - 1.24);\n" +
             "    vec4 t = texture2D(uTex, vec2(clamp(u, 0.0, 1.0), 0.5));\n" +
-            "    base = t.rgb;\n" +
+            "    base = t.rgb * uColor;\n" +
             "    alpha *= t.a;\n" +
             "    d = abs(dot(normalize(vN), uLight));\n" +
             "  } else if (uTexMode > 0.5) {\n" +
             "    vec3 n = normalize(vP);\n" +
             "    float u = atan(n.z, n.x) / 6.2831853 + 0.5;\n" +
             "    float v = acos(clamp(n.y, -1.0, 1.0)) / 3.1415927;\n" +
-            "    base = texture2D(uTex, vec2(u, v)).rgb;\n" +
+            "    base = texture2D(uTex, vec2(u, v)).rgb * uColor;\n" +
             "  }\n" +
             "  gl_FragColor = vec4(base * (0.22 + 0.78 * d) + uEmit, alpha);\n" +
             "}\n";
@@ -94,6 +112,16 @@ public class Gfx {
             "  float a = clamp(1.0 - d, 0.0, 1.0);\n" +
             "  gl_FragColor = vec4(vCol.rgb * vCol.a * a * a * 1.6, 1.0);\n" +
             "}\n";
+
+    // --- Lignes de couleur unie (constellations, traînées du voyage) ---
+    private static final String LINE_VS =
+            "uniform mat4 uMvp;\n" +
+            "attribute vec3 aPos;\n" +
+            "void main() { gl_Position = uMvp * vec4(aPos, 1.0); }\n";
+    private static final String LINE_FS =
+            "precision mediump float;\n" +
+            "uniform vec4 uColor;\n" +
+            "void main() { gl_FragColor = vec4(uColor.rgb * uColor.a, 1.0); }\n";
 
     // --- Lueur rouge sur le bord de la vue (dans la direction des menaces) ---
     private static final String EDGE_VS =
@@ -135,6 +163,14 @@ public class Gfx {
     private int nextTex, nextTexMode;
     private int pts, pPos, pCol, pSize, pMvp, pScale;
     private int edge, ePos, eDir, eFlash, eBlind;
+    private int line, lPos, lMvp, lColor;
+    private FloatBuffer constellations;
+    private float[] constellationPts = new float[0];
+    private int constellationVerts;
+    /** Constellations : premier segment, nombre de segments, nom (français). */
+    private int[] constStart = new int[0], constCount = new int[0];
+    public String[] constNames = new String[0];
+    public int milkyWay;
     public Mesh sphere, smallSphere, ring, thinRing, planet, cube, annulus;
     private FloatBuffer stars;
     private int starCount;
@@ -170,6 +206,11 @@ public class Gfx {
         pSize = GLES20.glGetAttribLocation(pts, "aSize");
         pMvp = GLES20.glGetUniformLocation(pts, "uMvp");
         pScale = GLES20.glGetUniformLocation(pts, "uScale");
+
+        line = GlUtil.program(LINE_VS, LINE_FS);
+        lPos = GLES20.glGetAttribLocation(line, "aPos");
+        lMvp = GLES20.glGetUniformLocation(line, "uMvp");
+        lColor = GLES20.glGetUniformLocation(line, "uColor");
 
         edge = GlUtil.program(EDGE_VS, EDGE_FS);
         ePos = GLES20.glGetAttribLocation(edge, "aPos");
@@ -375,6 +416,119 @@ public class Gfx {
             }
         }
         return new Mesh(data, idx);
+    }
+
+    /** Vrai ciel : étoiles et constellations du catalogue, Voie lactée (thread GL, après init). */
+    public void loadSky(android.content.Context c) {
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(
+                c.getAssets().open("ciel/etoiles.bin")))) {
+            int n = in.readInt();
+            float[] s = new float[n * 8];
+            for (int i = 0; i < n; i++) {
+                for (int k = 0; k < 8; k++) {
+                    s[i * 8 + k] = in.readFloat();
+                }
+                // Position à 90 m ; taille en pixels fixe (négative = taille fixe pour le shader)
+                s[i * 8] *= 90;
+                s[i * 8 + 1] *= 90;
+                s[i * 8 + 2] *= 90;
+                s[i * 8 + 7] = -s[i * 8 + 7];
+            }
+            stars = GlUtil.floats(s);
+            starCount = n;
+        } catch (Exception ignored) {
+        }
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(
+                c.getAssets().open("ciel/constellations.bin")))) {
+            int groups = in.readInt(), n = in.readInt();
+            constStart = new int[groups];
+            constCount = new int[groups];
+            constNames = new String[groups];
+            for (int g = 0; g < groups; g++) {
+                constStart[g] = in.readInt();
+                constCount[g] = in.readInt();
+                in.readFloat();
+                in.readFloat();
+                in.readFloat();
+                constNames[g] = in.readUTF();
+            }
+            float[] s = new float[n * 6];
+            for (int i = 0; i < n * 6; i++) {
+                s[i] = in.readFloat();
+            }
+            constellationPts = s.clone();
+            for (int i = 0; i < s.length; i++) {
+                s[i] *= 89;
+            }
+            constellations = GlUtil.floats(s);
+            constellationVerts = n * 2;
+        } catch (Exception ignored) {
+        }
+        milkyWay = loadTexture(c, "ciel/voie_lactee.jpg");
+    }
+
+    /** Voie lactée en fond (sphère vue de l'intérieur, à l'infini). */
+    public void drawMilkyWay(float[] rotationOnlyView, float[] proj, float brightness) {
+        if (milkyWay == 0) {
+            return;
+        }
+        useTexture(milkyWay, 3);
+        drawMesh(rotationOnlyView, proj, planet, 0, 0, 0, 95, 95, 95, 0, 0,
+                new float[]{brightness, brightness, brightness}, null, new float[]{0, 0, 0}, 1f, 0);
+    }
+
+    /** Lignes des constellations (à l'infini) : toutes (only = -1) ou une seule. */
+    public void drawConstellations(float[] rotationOnlyView, float[] proj, float alpha, int only) {
+        if (constellations == null || alpha <= 0.001f) {
+            return;
+        }
+        if (only < 0) {
+            drawLines(rotationOnlyView, proj, constellations, 0, constellationVerts, 0.35f, 0.55f, 1f, alpha);
+        } else if (only < constStart.length) {
+            drawLines(rotationOnlyView, proj, constellations, constStart[only] * 2, constCount[only] * 2,
+                    0.45f, 0.7f, 1f, alpha);
+        }
+    }
+
+    /** Constellation dont une étoile est la plus proche de la direction (à moins de 12°), ou -1. */
+    public int constellationAt(float dx, float dy, float dz) {
+        float best = (float) Math.cos(Math.toRadians(12));
+        int bestPt = -1;
+        float[] p = constellationPts;
+        for (int i = 0; i + 2 < p.length; i += 3) {
+            float d = p[i] * dx + p[i + 1] * dy + p[i + 2] * dz;
+            if (d > best) {
+                best = d;
+                bestPt = i / 6;   // segment
+            }
+        }
+        if (bestPt < 0) {
+            return -1;
+        }
+        for (int g = 0; g < constStart.length; g++) {
+            if (bestPt >= constStart[g] && bestPt < constStart[g] + constCount[g]) {
+                return g;
+            }
+        }
+        return -1;
+    }
+
+    /** Segments (paires de points) d'une couleur, en un seul appel. */
+    public void drawLines(float[] view, float[] proj, FloatBuffer pts, int first, int vertexCount,
+                          float r, float g, float b, float a) {
+        Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
+        GLES20.glUseProgram(line);
+        GLES20.glUniformMatrix4fv(lMvp, 1, false, mvp, 0);
+        GLES20.glUniform4f(lColor, r, g, b, a);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE);
+        pts.position(0);
+        GLES20.glVertexAttribPointer(lPos, 3, GLES20.GL_FLOAT, false, 12, pts);
+        GLES20.glEnableVertexAttribArray(lPos);
+        GLES20.glLineWidth(2f);
+        GLES20.glDrawArrays(GLES20.GL_LINES, first, vertexCount);
+        GLES20.glDisableVertexAttribArray(lPos);
+        GLES20.glDisable(GLES20.GL_BLEND);
     }
 
     private void buildStars() {

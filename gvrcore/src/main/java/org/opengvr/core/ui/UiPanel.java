@@ -50,6 +50,8 @@ public class UiPanel {
     protected boolean clickThrough;
     /** Panneau fixé à la tête (dessiné devant les yeux, jamais visé), ex. grille sur l'image caméra. */
     public boolean headLocked;
+    /** Rotation du panneau autour de la verticale (degrés, + = vers la gauche), si la scène la gère. */
+    public volatile float yawDeg;
 
     // Position dans le monde (devant l'utilisateur, plan perpendiculaire à -z)
     private float width, height, distance, centerY;

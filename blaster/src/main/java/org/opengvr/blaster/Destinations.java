@@ -125,7 +125,7 @@ public final class Destinations {
             new Dest("Pluton", PLANET, "pluton", 4.5f, WHITE, false, 10f, "à 5,9 milliards de km du Soleil",
                     "Planète naine de la ceinture de Kuiper.",
                     "Son « cœur » blanc, Tombaugh Regio, est un glacier d'azote.",
-                    "Survolée par New Horizons en 2015 : on n'a vu de près qu'un seul côté.",
+                    "Survolée par New Horizons en 2015 : on n'a vu de près qu'un seul côté (l'autre est ici imaginé).",
                     "Une année y dure 248 ans."),
             new Dest("Charon", PLANET, "charon", 4f, c(0xD0CCC8), false, 10f, "lune de Pluton, à 19 600 km d'elle",
                     "Presque moitié moins grande que Pluton :",

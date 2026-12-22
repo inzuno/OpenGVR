@@ -10,7 +10,12 @@ public class LabelPanel extends UiPanel {
     private volatile String text = "";
 
     public LabelPanel() {
-        super(800, 120);
+        this(800);
+    }
+
+    /** Largeur en pixels (les messages d'aide sont plus longs que les noms d'astres). */
+    public LabelPanel(int pxW) {
+        super(pxW, 120);
         clickThrough = true;
     }
 

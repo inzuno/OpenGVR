@@ -70,6 +70,17 @@ public class StarScene implements VrScene {
     public volatile int aimedBody = -1;
     public volatile SkyInfo.Star aimedStar;
     public volatile int aimedConstellation = -1;
+    public volatile int aimedDso = -1;
+
+    // Astre recherché (voix, visite guidée) : guidage par chevron puis cercle
+    private volatile float[] targetSky;
+    private volatile int targetBody = -1;
+    public volatile String targetName;
+    /** Écart angulaire entre le regard et l'astre recherché (degrés) ; vrai si l'astre est dans le cercle. */
+    public volatile float targetOff;
+    public volatile boolean targetCentered;
+    private final GuidePanel ringPanel = new GuidePanel(true), arrowPanel = new GuidePanel(false);
+    private final float[] guideM = new float[16], guideV = new float[16];
     public volatile String aimLabel = "";
     /** Hauteur / azimut (degrés) du point visé. */
     public volatile float aimAlt, aimAz;
@@ -139,6 +150,42 @@ public class StarScene implements VrScene {
         this.listener = listener;
         Matrix.setIdentityM(grab, 0);
         Matrix.setIdentityM(compass, 0);
+        ringPanel.setPlacement(0.5f, 6f, 0);
+        arrowPanel.setPlacement(0.22f, 2f, 0);
+        pendingInit.add(ringPanel);
+        pendingInit.add(arrowPanel);
+    }
+
+    /** Guide vers un astre : planète (index Ephemeris, suit son mouvement) ou direction fixe du ciel. */
+    public void setTarget(String name, int body, float[] skyDir) {
+        targetName = name;
+        targetBody = body;
+        targetSky = skyDir;
+    }
+
+    public void clearTarget() {
+        targetName = null;
+        targetSky = null;
+        targetBody = -1;
+    }
+
+    /** Hauteur et azimut (degrés) d'une direction du ciel, pour le lieu et l'heure actuels. */
+    public float[] localOf(float[] sky) {
+        float[] l = mul(skyToLocal, sky);
+        return new float[]{(float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, l[1])))),
+                (float) ((Math.toDegrees(Math.atan2(l[0], -l[2])) + 360) % 360)};
+    }
+
+    /** Calcule positions et repère local tout de suite (avant l'observation, pour la visite guidée). */
+    public void refreshSky() {
+        long nowMs = System.currentTimeMillis();
+        eph.compute(nowMs);
+        Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal);
+        lastEphMs = nowMs;
+    }
+
+    public int constellationAt(float[] sky) {
+        return gfx.constellationAt(sky[0], sky[1], sky[2]);
     }
 
     public void setContext(Context c) {
@@ -256,6 +303,8 @@ public class StarScene implements VrScene {
         for (UiPanel p : worldPanels) {
             pendingInit.addIfAbsent(p);
         }
+        pendingInit.addIfAbsent(ringPanel);
+        pendingInit.addIfAbsent(arrowPanel);
         lastNs = 0;
     }
 
@@ -279,6 +328,8 @@ public class StarScene implements VrScene {
         for (UiPanel p : worldPanels) {
             p.glUpdate();
         }
+        ringPanel.glUpdate();
+        arrowPanel.glUpdate();
         ControllerState cs = controller.getState();
         usingController = aimSource.useController(cs);
         if (usingController) {
@@ -380,7 +431,20 @@ public class StarScene implements VrScene {
             }
         }
         aimedBody = body;
-        aimedStar = body < 0 && sky != null ? sky.starAt(sd[0], sd[1], sd[2], 1.5f) : null;
+        int dso = -1;
+        if (body < 0) {
+            float bd = (float) Math.cos(Math.toRadians(2.5));
+            for (int i = 0; i < DeepSky.ALL.length; i++) {
+                float[] v = DeepSky.ALL[i].dir();
+                float d = v[0] * sd[0] + v[1] * sd[1] + v[2] * sd[2];
+                if (d > bd) {
+                    bd = d;
+                    dso = i;
+                }
+            }
+        }
+        aimedDso = dso;
+        aimedStar = body < 0 && dso < 0 && sky != null ? sky.starAt(sd[0], sd[1], sd[2], 1.5f) : null;
         aimedConstellation = gfx.constellationAt(sd[0], sd[1], sd[2]);
         visibleConstellation = aimedConstellation;
         // Hauteur et azimut réels du point visé
@@ -390,6 +454,8 @@ public class StarScene implements VrScene {
         String label = "";
         if (body >= 0) {
             label = Ephemeris.NAMES[body];
+        } else if (dso >= 0) {
+            label = DeepSky.ALL[dso].name;
         } else if (aimedStar != null) {
             label = aimedStar.name;
         }
@@ -487,6 +553,13 @@ public class StarScene implements VrScene {
             gfx.drawConstellations(skyView, proj, constellationLight * 0.8f, visibleConstellation);
         }
         if (overlay) {
+            // Objets du ciel profond : petites taches laiteuses
+            gfx.clearBatch();
+            for (DeepSky.Obj o : DeepSky.ALL) {
+                float[] w = mul(skyToWorld, o.dir());
+                gfx.glow(w[0] * 50, w[1] * 50, w[2] * 50, 0.75f, 0.8f, 1f, 0.35f, 0.9f);
+            }
+            gfx.drawBatch(rotView, proj);
             drawBodies(rotView, proj, ar);
         }
         if (!ar && showGround) {
@@ -506,6 +579,49 @@ public class StarScene implements VrScene {
         }
         shapes.drawPoint(view, proj, end, 10f, DOT);
         drawPanels(eye, view, proj);
+        drawGuide(eye, proj);
+    }
+
+    /** Chevron au bord de la vue vers l'astre recherché, ou cercle autour quand on le regarde. */
+    private void drawGuide(int eye, float[] proj) {
+        float[] ts = targetSky;
+        if (targetName == null || (ts == null && targetBody < 0)) {
+            return;
+        }
+        float[] t = targetBody >= 0 ? bodyWorld[targetBody] : mul(skyToWorld, ts);
+        // Direction dans le repère de la tête (transposée de la rotation tête → monde)
+        float hx = head[0] * t[0] + head[3] * t[1] + head[6] * t[2];
+        float hy = head[1] * t[0] + head[4] * t[1] + head[7] * t[2];
+        float hz = head[2] * t[0] + head[5] * t[1] + head[8] * t[2];
+        float off = (float) Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, -hz))));
+        targetOff = off;
+        targetCentered = off < 14;
+        Matrix.setIdentityM(eyeView, 0);
+        Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+        UiPanel p;
+        float ex, ey, ez, roll = 0;
+        if (targetCentered) {
+            ex = hx;
+            ey = hy;
+            ez = hz;
+            p = ringPanel;
+        } else {
+            float l = (float) Math.sqrt(hx * hx + hy * hy);
+            float ax = l > 1e-4f ? hx / l : 1, ay = l > 1e-4f ? hy / l : 0;
+            float s16 = (float) Math.sin(Math.toRadians(16)), c16 = (float) Math.cos(Math.toRadians(16));
+            ex = s16 * ax;
+            ey = s16 * ay;
+            ez = -c16;
+            roll = (float) Math.toDegrees(Math.atan2(ay, ax));
+            p = arrowPanel;
+        }
+        float yaw = (float) Math.toDegrees(Math.atan2(-ex, -ez));
+        float pitch = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, ey))));
+        Matrix.setRotateM(guideM, 0, yaw, 0, 1, 0);
+        Matrix.rotateM(guideM, 0, pitch, 1, 0, 0);
+        Matrix.rotateM(guideM, 0, roll, 0, 0, 1);
+        Matrix.multiplyMM(guideV, 0, eyeView, 0, guideM, 0);
+        p.draw(guideV, proj);
     }
 
     /** Soleil, Lune et planètes à leur place réelle (taille apparente exagérée pour les voir). */

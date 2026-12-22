@@ -29,12 +29,22 @@ public final class SkyInfo {
 
     public static class Constellation {
         public final String abbr, fr, latin, genitive;
+        /** Centre approximatif (degrés). */
+        public final double ra, dec;
 
         Constellation(String[] f) {
             abbr = f[0];
             fr = f.length > 1 ? f[1] : f[0];
             latin = f.length > 2 ? f[2] : "";
             genitive = f.length > 3 ? f[3] : "";
+            ra = f.length > 9 ? Double.parseDouble(f[8]) : 0;
+            dec = f.length > 9 ? Double.parseDouble(f[9]) : 0;
+        }
+
+        public float[] dir() {
+            double r = Math.toRadians(ra), d = Math.toRadians(dec);
+            return new float[]{(float) (Math.cos(d) * Math.cos(r)), (float) Math.sin(d),
+                    (float) (-Math.cos(d) * Math.sin(r))};
         }
     }
 

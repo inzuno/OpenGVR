@@ -63,21 +63,20 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     private SensorManager sensors;
     private final float[] rotMatrix = new float[9];
 
-    private final MessagePanel menu = new MessagePanel(1400, 1150, 46);
+    private final MessagePanel menu = new MessagePanel(1400, 1500, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
             O_NORTH = 5, O_BLACK_HOLE = 6;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
             "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir");
     private final DestPanel dests = new DestPanel();
-    private final MessagePanel info = new MessagePanel(1400, 1150, 58);
+    private final MessagePanel info = new MessagePanel(1400, 1500, 52);
     private final LabelPanel label = new LabelPanel();
-    private final LabelPanel hint = new LabelPanel();
+    private final LabelPanel hint = new LabelPanel(1800);
     /** Menu : accueil, ou menu de l'observation (Retour pendant l'observation). */
     private boolean observeMenu;
     private boolean triggerOnMenu;
     /** Fiche ouverte en observation : astre que l'on peut rejoindre en voyage (index de destination), ou -1. */
-    private int infoTravel = -1;
-    private boolean infoObserve;
+
     /** Calibration en cours : la prochaine gâchette indique où est le pôle céleste réel. */
     private boolean calibrating;
     /** Calibration sur le nord approximatif (sinon sur le pôle céleste). */
@@ -110,7 +109,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         loadLocation();
         applyOptions();
 
-        menu.setPlacement(1.5f, 2.2f, 0.05f);
+        menu.setPlacement(1.4f, 2.2f, 0.05f);
         scene.addPanel(menu, false);
         options.setPlacement(1.5f, 2.1f, 0.05f);
         options.setVisible(false);
@@ -118,7 +117,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         dests.setPlacement(1.7f, 2.2f, 0.05f);
         dests.setVisible(false);
         scene.addPanel(dests, false);
-        info.setPlacement(1.3f, 2.2f, 0.05f);
+        info.setPlacement(1.25f, 2.2f, 0.05f);
         info.yawDeg = 42;
         info.setClosable(true);
         info.setVisible(false);
@@ -126,10 +125,13 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         label.setPlacement(0.9f, 2.0f, 0.42f);
         label.setVisible(false);
         scene.addPanel(label, true);
-        hint.setPlacement(1.3f, 2.0f, -0.55f);
+        hint.setPlacement(1.8f, 2.0f, -0.55f);
         hint.setVisible(false);
         scene.addPanel(hint, true);
         scene.addCardinals(HORIZON_LETTERS);
+        tourPanel.setPlacement(1.7f, 2.2f, 0.05f);
+        tourPanel.setVisible(false);
+        scene.addPanel(tourPanel, false);
 
         vrView = new VrView(this, scene, settings);
         setContentView(vrView);
@@ -143,6 +145,14 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             prefs.edit().putInt("star_view", v).apply();
             applyOptions();
             startObserve();
+        }
+        if (BuildConfig.DEBUG && getIntent().hasExtra("search")) {
+            // Essai à distance : comme si l'on avait dit ce nom
+            String q = getIntent().getStringExtra("search");
+            ui.postDelayed(() -> voiceResult(java.util.Collections.singletonList(q)), 7000);
+        }
+        if (BuildConfig.DEBUG && getIntent().hasExtra("tour")) {
+            ui.postDelayed(this::showTour, 7000);
         }
         if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
             int d = getIntent().getIntExtra("visit", 0);
@@ -178,7 +188,13 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         @Override
         public void run() {
             String t = scene.aimLabel;
-            boolean show = t != null && !t.isEmpty() && !info.isVisible() && !options.isVisible() && !menu.isVisible();
+            String target = scene.targetName;
+            if (target != null && scene.getState() == StarScene.OBSERVE) {
+                // Astre recherché : son nom et l'écart restant, jusqu'à ce qu'on le regarde
+                t = scene.targetCentered ? "🎯 " + target : "› " + target + " · " + Math.round(scene.targetOff) + "°";
+            }
+            boolean show = t != null && !t.isEmpty() && !info.isVisible() && !options.isVisible() && !menu.isVisible()
+                    && !tourPanel.isVisible();
             label.setVisible(show);
             if (show) {
                 label.setText(t);
@@ -309,6 +325,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     }
 
     private void hideMenus() {
+        tourPanel.setVisible(false);
         menu.setVisible(false);
         options.setVisible(false);
         dests.setVisible(false);
@@ -330,11 +347,11 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         hideMenus();
         observeMenu = true;
         menu.show("🔭 Observation", ACCENT, new String[]{
-                        "Vue : " + StarScene.VIEW_NAMES[scene.viewMode] + ".",
-                        "Gâchette : fiche de l'astre visé · glisser vers le haut : changer de vue,",
-                        "à gauche / à droite : régler le nord (si les étoiles ne tombent pas juste)."},
-                "▶ Reprendre", "👁 Changer de vue", "🧭 Calibrer sur l'étoile Polaire",
-                "🧭 Calibrer en visant le nord (approximatif)", "⚙ Réglages", "⌂ Menu principal");
+                        "Vue : " + StarScene.VIEW_NAMES[scene.viewMode] + " · gâchette : fiche de l'astre visé.",
+                        "Glisser vers le haut : vue · vers le bas : recherche vocale · à gauche / à droite : nord."},
+                "▶ Reprendre", "🌟 Visite guidée", "🎤 Rechercher un astre (voix)", "👁 Changer de vue",
+                "🧭 Calibrer sur l'étoile Polaire", "🧭 Calibrer en visant le nord (approximatif)", "⚙ Réglages",
+                "⌂ Menu principal");
     }
 
     private void startObserve() {
@@ -404,14 +421,30 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         recenter();
     }
 
+    /** Actions des boutons de la fiche ouverte (dans l'ordre des boutons). */
+    private final List<Runnable> infoActions = new ArrayList<>();
+
+    private void showInfo(String title, List<String> lines, List<String> buttons, List<Runnable> actions) {
+        infoActions.clear();
+        infoActions.addAll(actions);
+        info.show(title, ACCENT, lines.toArray(new String[0]), buttons.toArray(new String[0]));
+    }
+
     /** Fiche de la destination du voyage. */
     private void showVisitInfo() {
         Destinations.Dest d = Destinations.ALL[scene.destination];
-        String[] lines = new String[d.facts.length + 1];
-        lines[0] = d.distance.substring(0, 1).toUpperCase() + d.distance.substring(1) + ".";
-        System.arraycopy(d.facts, 0, lines, 1, d.facts.length);
-        infoObserve = false;
-        info.show(d.name, ACCENT, lines, "◀ Autres destinations", "⌂ Menu principal");
+        List<String> lines = new ArrayList<>();
+        lines.add(d.distance.substring(0, 1).toUpperCase() + d.distance.substring(1) + ".");
+        java.util.Collections.addAll(lines, d.facts);
+        List<String> b = new ArrayList<>();
+        List<Runnable> a = new ArrayList<>();
+        b.add("◀ Autres destinations");
+        a.add(() -> scene.post(scene::startVisit));
+        b.add("🔭 Retour à l'observation");
+        a.add(this::startObserve);
+        b.add("⌂ Menu principal");
+        a.add(() -> scene.post(scene::toHome));
+        showInfo(d.name, lines, b, a);
     }
 
     private static String cardinal(float az) {
@@ -422,74 +455,418 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         return String.format(Locale.FRANCE, "%." + decimals + "f", v);
     }
 
+    // Objet affiché dans la fiche d'observation (et recherché)
+    private static final int K_NONE = 0, K_BODY = 1, K_STAR = 2, K_CONST = 3, K_DSO = 4;
+
     /** Fiche de ce que l'on vise pendant l'observation. */
     private void showObserveInfo() {
-        int body = scene.aimedBody;
-        SkyInfo.Star star = scene.aimedStar;
-        int cons = scene.aimedConstellation;
-        String where = "Hauteur " + Math.round(scene.aimAlt) + "° · direction " + cardinal(scene.aimAz)
-                + " (" + Math.round(scene.aimAz) + "°)" + (scene.aimAlt < 0 ? " · sous l'horizon" : "");
+        if (scene.aimedBody >= 0) {
+            showObjectInfo(K_BODY, scene.aimedBody, null, false);
+        } else if (scene.aimedDso >= 0) {
+            showObjectInfo(K_DSO, scene.aimedDso, null, false);
+        } else if (scene.aimedStar != null) {
+            showObjectInfo(K_STAR, 0, scene.aimedStar, false);
+        } else if (scene.aimedConstellation >= 0) {
+            showObjectInfo(K_CONST, scene.aimedConstellation, null, false);
+        } else {
+            List<String> lines = new ArrayList<>();
+            lines.add("Hauteur " + Math.round(scene.aimAlt) + "° · direction " + cardinal(scene.aimAz) + ".");
+            lines.add("Visez une étoile, une planète ou une constellation, puis appuyez sur la gâchette.");
+            lines.add("Glisser vers le bas : recherche vocale d'un astre.");
+            List<String> b = new ArrayList<>();
+            List<Runnable> a = new ArrayList<>();
+            b.add("🌟 Visite guidée");
+            a.add(this::showTour);
+            b.add("▶ Continuer l'observation");
+            a.add(() -> { });
+            showInfo("Ciel", lines, b, a);
+        }
+    }
+
+    /** Direction (repère ciel) d'un objet, pour le guidage et sa hauteur. */
+    private float[] dirOf(int kind, int index, SkyInfo.Star star) {
+        switch (kind) {
+            case K_BODY:
+                return scene.ephemeris().dir[index].clone();
+            case K_STAR:
+                return new float[]{star.x, star.y, star.z};
+            case K_CONST:
+                return scene.skyInfo().constellations.get(index).dir();
+            case K_DSO:
+                return DeepSky.ALL[index].dir();
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Fiche d'un objet : position, éclat, conseil d'observation, page Wikipédia ; guide = l'objet
+     * vient d'être recherché (voix ou visite guidée) : le chevron mène jusqu'à lui.
+     */
+    private void showObjectInfo(int kind, int index, SkyInfo.Star star, boolean guide) {
+        float[] dir = dirOf(kind, index, star);
+        float[] altAz = scene.localOf(dir);
+        String where = "Hauteur " + Math.round(altAz[0]) + "° · direction " + cardinal(altAz[1])
+                + " (" + Math.round(altAz[1]) + "°)" + (altAz[0] < 0 ? " · sous l'horizon pour l'instant" : "");
         List<String> lines = new ArrayList<>();
-        String title;
-        infoTravel = -1;
-        if (body >= 0) {
+        lines.add(where + ".");
+        String title, wiki;
+        int travel = -1;
+        int cons = scene.constellationAt(dir);
+        if (kind == K_BODY) {
             Ephemeris e = scene.ephemeris();
-            title = Ephemeris.NAMES[body];
-            lines.add(where + ".");
-            if (body == Ephemeris.MOON) {
-                lines.add("Distance : " + fmt(e.distance[body] * 6378, 0) + " km · éclairée à "
+            title = Ephemeris.NAMES[index];
+            if (index == Ephemeris.MOON) {
+                lines.add("Distance : " + fmt(e.distance[index] * 6378, 0) + " km · éclairée à "
                         + Math.round(e.moonPhase * 100) + " %.");
             } else {
-                lines.add("Distance : " + fmt(e.distance[body], 2) + " UA (" + fmt(e.distance[body] * 149.6, 0)
-                        + " millions de km).");
+                lines.add("Distance : " + fmt(e.distance[index], 2) + " UA (" + fmt(e.distance[index] * 149.6, 0)
+                        + " millions de km)" + (index != Ephemeris.SUN ? " · magnitude " + fmt(e.magnitude[index], 1) : "") + ".");
             }
-            if (body != Ephemeris.SUN) {
-                lines.add("Magnitude : " + fmt(e.magnitude[body], 1) + ".");
-            }
-            if (cons >= 0) {
+            if (cons >= 0 && index != Ephemeris.SUN) {
                 lines.add("Dans la constellation : " + scene.constellationName(cons) + ".");
             }
-            infoTravel = StarScene.destinationOf(title);
-            if (infoTravel >= 0) {
-                lines.add(Destinations.ALL[infoTravel].facts[0]);
-            }
-        } else if (star != null) {
+            lines.add(DeepSky.bodyAdvice(index));
+            travel = StarScene.destinationOf(title);
+            wiki = DeepSky.bodyWiki(index);
+        } else if (kind == K_DSO) {
+            DeepSky.Obj o = DeepSky.ALL[index];
+            title = o.name;
+            lines.add(o.type + " · magnitude " + fmt(o.mag, 1)
+                    + (cons >= 0 ? " · " + scene.constellationName(cons) : "") + ".");
+            lines.add(o.advice);
+            wiki = o.wiki;
+        } else if (kind == K_STAR) {
             title = star.name;
-            lines.add(where + ".");
-            lines.add("Magnitude : " + fmt(star.mag, 1) + (star.mag < 1 ? " : une des plus brillantes du ciel." : "."));
             SkyInfo.Constellation c = constellation(star.constellation);
-            if (c != null) {
-                lines.add("Constellation : " + c.fr + " (" + c.latin + ").");
+            lines.add("Étoile de magnitude " + fmt(star.mag, 1)
+                    + (c != null ? " · constellation " + c.fr + " (" + c.latin + ")" : "") + ".");
+            if (star.mag < 1) {
+                lines.add("Une des étoiles les plus brillantes du ciel.");
             }
-            infoTravel = StarScene.destinationOf(title);
-        } else if (cons >= 0) {
-            SkyInfo.Constellation c = cons < scene.skyInfo().constellations.size()
-                    ? scene.skyInfo().constellations.get(cons) : null;
-            title = scene.constellationName(cons);
-            lines.add(where + ".");
-            if (c != null) {
-                lines.add("Nom latin : " + c.latin + " (génitif : " + c.genitive + ", abréviation " + c.abbr + ").");
-                List<SkyInfo.Star> b = scene.skyInfo().brightest(c.abbr, 4);
-                if (!b.isEmpty()) {
-                    StringBuilder sb = new StringBuilder("Étoiles principales : ");
-                    for (int i = 0; i < b.size(); i++) {
-                        sb.append(i > 0 ? ", " : "").append(b.get(i).name).append(" (").append(fmt(b.get(i).mag, 1)).append(")");
-                    }
-                    lines.add(sb.append(".").toString());
+            travel = StarScene.destinationOf(title);
+            wiki = DeepSky.search(title + " étoile");
+        } else {
+            SkyInfo.Constellation c = scene.skyInfo().constellations.get(index);
+            title = c.fr;
+            lines.add("Nom latin : " + c.latin + " (génitif : " + c.genitive + ", abréviation " + c.abbr + ").");
+            List<SkyInfo.Star> br = scene.skyInfo().brightest(c.abbr, 4);
+            if (!br.isEmpty()) {
+                StringBuilder sb = new StringBuilder("Étoiles principales : ");
+                for (int i = 0; i < br.size(); i++) {
+                    sb.append(i > 0 ? ", " : "").append(br.get(i).name).append(" (").append(fmt(br.get(i).mag, 1)).append(")");
+                }
+                lines.add(sb.append(".").toString());
+            }
+            wiki = DeepSky.search(c.fr + " constellation");
+        }
+        if (guide) {
+            scene.setTarget(title, kind == K_BODY ? index : -1, kind == K_BODY ? null : dir);
+        }
+        List<String> b = new ArrayList<>();
+        List<Runnable> a = new ArrayList<>();
+        if (!guide) {
+            b.add("🎯 Me guider vers " + title);
+            String t = title;
+            int k = kind, idx = index;
+            a.add(() -> scene.setTarget(t, k == K_BODY ? idx : -1, k == K_BODY ? null : dir));
+        }
+        if (tourIndex >= 0 && tourIndex + 1 < tour.size()) {
+            b.add("▶ Suivant de la visite (" + (tourIndex + 2) + "/" + tour.size() + ")");
+            a.add(() -> startTourItem(tourIndex + 1));
+        }
+        String w = wiki;
+        b.add("📖 Page Wikipédia (WebGVR)");
+        a.add(() -> openWeb(w));
+        if (travel >= 0) {
+            b.add("🚀 Voyager vers " + Destinations.ALL[travel].name);
+            int d = travel;
+            a.add(() -> scene.post(() -> scene.travelTo(d)));
+        }
+        if (guide || scene.targetName != null) {
+            b.add("✕ Arrêter le guidage");
+            a.add(() -> {
+                scene.clearTarget();
+                tourIndex = -1;
+            });
+        }
+        b.add("▶ Continuer l'observation");
+        a.add(() -> { });
+        showInfo(title, lines, b, a);
+    }
+
+    /** Ouvre une page dans WebGVR (dans le casque), sinon dans le navigateur du téléphone. */
+    private void openWeb(String url) {
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        for (String pkg : VrSettings.variants(this, "org.opengvr.web")) {
+            if (getPackageManager().getLaunchIntentForPackage(pkg) != null) {
+                i.setPackage(pkg);
+                break;
+            }
+        }
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            showHint("Page : " + url);
+        }
+    }
+
+    // --- Recherche vocale ---
+
+    private android.speech.SpeechRecognizer recognizer;
+
+    /** Écoute un nom d'astre (reconnaissance vocale d'Android, sans fenêtre : invisible dans le casque). */
+    private void startVoiceSearch() {
+        if (scene.getState() != StarScene.OBSERVE) {
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 8);
+            showHint("Autorisez le micro (hors du casque) puis réessayez");
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            showHint("Reconnaissance vocale indisponible sur ce téléphone");
+            return;
+        }
+        if (recognizer == null) {
+            recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                @Override
+                public void onResults(Bundle results) {
+                    List<String> r = results.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    voiceResult(r);
+                }
+
+                @Override
+                public void onError(int error) {
+                    showHint(error == android.speech.SpeechRecognizer.ERROR_NO_MATCH
+                            || error == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                            ? "Je n'ai pas compris : glissez vers le bas pour réessayer"
+                            : "Reconnaissance vocale impossible (erreur " + error + ")");
+                }
+
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                    ui.removeCallbacks(hideHint);
+                    hint.setText("🎤 Dites le nom d'un astre…");
+                    hint.setVisible(true);
+                }
+
+                @Override
+                public void onBeginningOfSpeech() {
+                }
+
+                @Override
+                public void onRmsChanged(float rmsdB) {
+                }
+
+                @Override
+                public void onBufferReceived(byte[] buffer) {
+                }
+
+                @Override
+                public void onEndOfSpeech() {
+                    hint.setText("🎤 Recherche…");
+                }
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                }
+
+                @Override
+                public void onEvent(int eventType, Bundle params) {
+                }
+            });
+        }
+        android.content.Intent i = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        recognizer.startListening(i);
+    }
+
+    /** Minuscules, sans accents ni ponctuation, « messier 31 » → « m31 ». */
+    static String norm(String t) {
+        String n = java.text.Normalizer.normalize(t.toLowerCase(Locale.FRANCE), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^a-z0-9αβγδεζηθικλμνξοπρστυφχψω ]", " ");
+        n = n.replaceAll("\\bmessier\\s*", "m").replaceAll("\\bm\\s+(\\d)", "m$1");
+        return n.replaceAll("\\s+", " ").trim();
+    }
+
+    private static final java.util.Set<String> FILLERS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "le", "la", "les", "l", "de", "du", "des", "d", "un", "une", "etoile", "planete", "constellation",
+            "montre", "moi", "trouve", "cherche", "ou", "est", "sont", "voir", "astre"));
+
+    private static String strip(String n) {
+        StringBuilder b = new StringBuilder();
+        for (String w : n.split(" ")) {
+            if (!FILLERS.contains(w)) {
+                b.append(b.length() > 0 ? " " : "").append(w);
+            }
+        }
+        return b.toString();
+    }
+
+    private static int levenshtein(String a, String b) {
+        int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int c = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + c);
+            }
+            int[] t = prev;
+            prev = cur;
+            cur = t;
+        }
+        return prev[b.length()];
+    }
+
+    /** Ressemblance entre ce qui a été dit et un nom (0 = rien à voir). */
+    private static int score(String q, String qs, String name) {
+        String n = norm(name), ns = strip(n);
+        if (n.isEmpty()) {
+            return 0;
+        }
+        if (n.equals(q)) {
+            return 100;
+        }
+        if (!ns.isEmpty() && ns.equals(qs)) {
+            return 95;
+        }
+        if (qs.length() >= 4 && (ns.contains(qs) || (ns.length() >= 4 && qs.contains(ns)))) {
+            return 70;
+        }
+        if (qs.length() >= 4 && !ns.isEmpty()) {
+            int d = levenshtein(qs, ns);
+            if (d <= Math.max(1, ns.length() / 5)) {
+                return 60 - d * 5;
+            }
+        }
+        return 0;
+    }
+
+    private void voiceResult(List<String> results) {
+        if (results == null || results.isEmpty()) {
+            showHint("Je n'ai pas compris : glissez vers le bas pour réessayer");
+            return;
+        }
+        int bestScore = 0, bestKind = K_NONE, bestIndex = -1;
+        SkyInfo.Star bestStar = null;
+        for (String r : results) {
+            String q = norm(r), qs = strip(q);
+            for (int i = 0; i < Ephemeris.COUNT; i++) {
+                int sc = score(q, qs, Ephemeris.NAMES[i]) + 3;
+                if (sc > 3 && sc > bestScore) {
+                    bestScore = sc; bestKind = K_BODY; bestIndex = i; bestStar = null;
                 }
             }
-        } else {
-            title = "Ciel";
-            lines.add(where + ".");
-            lines.add("Visez une étoile, une planète ou une constellation, puis appuyez sur la gâchette.");
+            for (int i = 0; i < DeepSky.ALL.length; i++) {
+                DeepSky.Obj o = DeepSky.ALL[i];
+                int sc = Math.max(score(q, qs, o.name), 0) + 2;
+                for (String al : o.aliases.split(" ")) {
+                    if (al.length() >= 2 && (q.equals(al) || qs.equals(al) || (al.length() >= 3 && qs.contains(al) && al.startsWith("m")))) {
+                        sc = Math.max(sc, 90);
+                    }
+                }
+                if (sc > 2 && sc > bestScore) {
+                    bestScore = sc; bestKind = K_DSO; bestIndex = i; bestStar = null;
+                }
+            }
+            List<SkyInfo.Constellation> cs = scene.skyInfo().constellations;
+            for (int i = 0; i < cs.size(); i++) {
+                int sc = Math.max(score(q, qs, cs.get(i).fr), score(q, qs, cs.get(i).latin)) + 1;
+                if (sc > 1 && sc > bestScore) {
+                    bestScore = sc; bestKind = K_CONST; bestIndex = i; bestStar = null;
+                }
+            }
+            for (SkyInfo.Star st : scene.skyInfo().stars) {
+                int sc = score(q, qs, st.name);
+                if (sc > bestScore) {
+                    bestScore = sc; bestKind = K_STAR; bestStar = st;
+                }
+            }
         }
-        infoObserve = true;
-        if (infoTravel >= 0) {
-            info.show(title, ACCENT, lines.toArray(new String[0]), "🚀 Voyager vers " + Destinations.ALL[infoTravel].name,
-                    "▶ Continuer l'observation");
-        } else {
-            info.show(title, ACCENT, lines.toArray(new String[0]), "▶ Continuer l'observation");
+        if (bestScore < 50) {
+            showHint("« " + results.get(0) + " » : astre introuvable");
+            return;
         }
+        tourIndex = -1;
+        showObjectInfo(bestKind, bestIndex, bestStar, true);
+        showHint("« " + results.get(0) + " » : suivez le chevron");
+    }
+
+    // --- Visite guidée ---
+
+    private static class TourItem {
+        final int kind, index, priority;
+        final String name, label;
+
+        TourItem(int kind, int index, int priority, String name, String label) {
+            this.kind = kind;
+            this.index = index;
+            this.priority = priority;
+            this.name = name;
+            this.label = label;
+        }
+    }
+
+    private final List<TourItem> tour = new ArrayList<>();
+    private int tourIndex = -1;
+    private final TourPanel tourPanel = new TourPanel();
+    private static final int[] BODY_PRIORITY = {0, 9, 5, 8, 8, 10, 10, 4, 3, 0};
+
+    /** Liste les plus beaux objets au-dessus de l'horizon maintenant, du plus spectaculaire au moins. */
+    private void showTour() {
+        scene.refreshSky();
+        hideMenus();
+        tour.clear();
+        float sunAlt = scene.localOf(scene.ephemeris().dir[Ephemeris.SUN])[0];
+        for (int i = Ephemeris.MOON; i <= Ephemeris.NEPTUNE; i++) {
+            float[] la = scene.localOf(scene.ephemeris().dir[i]);
+            if (la[0] > (i == Ephemeris.MERCURY ? 4 : 12) && (sunAlt < -4 || i <= Ephemeris.VENUS)) {
+                tour.add(new TourItem(K_BODY, i, BODY_PRIORITY[i], Ephemeris.NAMES[i],
+                        Ephemeris.NAMES[i] + (i == Ephemeris.MOON ? " · satellite" : " · planète") + " · hauteur " + Math.round(la[0]) + "° " + cardinal(la[1])));
+            }
+        }
+        for (int i = 0; i < DeepSky.ALL.length; i++) {
+            DeepSky.Obj o = DeepSky.ALL[i];
+            float[] la = scene.localOf(o.dir());
+            // Ciel profond : nuit noire (Soleil à -12°), ou au crépuscule pour les plus brillants
+            boolean dark = sunAlt < -12 || (sunAlt < -6 && o.mag < 4.5f);
+            if (la[0] > 15 && dark) {
+                tour.add(new TourItem(K_DSO, i, o.priority, o.name,
+                        o.name + " · " + o.type.toLowerCase(Locale.FRANCE) + " · hauteur " + Math.round(la[0]) + "° " + cardinal(la[1])));
+            }
+        }
+        tour.sort((x, y) -> y.priority - x.priority);
+        while (tour.size() > 9) {
+            tour.remove(tour.size() - 1);
+        }
+        List<String> labels = new ArrayList<>();
+        for (TourItem t : tour) {
+            labels.add(t.label);
+        }
+        String sub = sunAlt > -6 ? "Le ciel est encore clair : seuls les astres brillants sont proposés."
+                : tour.isEmpty() ? "Rien de remarquable au-dessus de l'horizon pour l'instant."
+                : "Choisissez un objet : un chevron vous guide jusqu'à lui.";
+        tourPanel.show(sub, labels);
+    }
+
+    private void startTourItem(int i) {
+        if (i < 0 || i >= tour.size()) {
+            return;
+        }
+        tourIndex = i;
+        hideMenus();
+        TourItem t = tour.get(i);
+        showObjectInfo(t.kind, t.index, null, true);
+        showHint("Suivez le chevron jusqu'à " + t.name);
     }
 
     private SkyInfo.Constellation constellation(String abbr) {
@@ -531,13 +908,18 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             if (b == 0) {
                 hideMenus();
             } else if (b == 1) {
+                showTour();
+            } else if (b == 2) {
+                hideMenus();
+                startVoiceSearch();
+            } else if (b == 3) {
                 hideMenus();
                 cycleView();
-            } else if (b == 2) {
-                startCalibration(false);
-            } else if (b == 3) {
-                startCalibration(true);
             } else if (b == 4) {
+                startCalibration(false);
+            } else if (b == 5) {
+                startCalibration(true);
+            } else if (b == 6) {
                 openOptions();
             } else {
                 scene.post(scene::toHome);
@@ -588,7 +970,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     private void pressDown() {
         UiPanel p = scene.getPointerPanel();
         if ((p == menu && menu.isVisible()) || (p == options && options.isVisible())
-                || (p == dests && dests.isVisible()) || (p == info && info.isVisible())) {
+                || (p == dests && dests.isVisible()) || (p == info && info.isVisible())
+                || (p == tourPanel && tourPanel.isVisible())) {
             triggerOnMenu = true;
         } else {
             triggerOnMenu = false;
@@ -629,18 +1012,14 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 scene.post(() -> scene.travelTo(b));
             }
         } else if (p == info) {
-            if (b == MessagePanel.ID_CLOSE) {
-                info.setVisible(false);
-            } else if (infoObserve) {
-                info.setVisible(false);
-                if (b == 0 && infoTravel >= 0) {
-                    int d = infoTravel;
-                    scene.post(() -> scene.travelTo(d));
-                }
-            } else if (b == 0) {
-                scene.post(scene::startVisit);
-            } else {
-                scene.post(scene::toHome);
+            info.setVisible(false);
+            if (b != MessagePanel.ID_CLOSE && b < infoActions.size()) {
+                infoActions.get(b).run();
+            }
+        } else if (p == tourPanel) {
+            tourPanel.setVisible(false);
+            if (b != TourPanel.ID_CLOSE) {
+                startTourItem(b);
             }
         }
     }
@@ -698,13 +1077,15 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 : direction == ControllerEvents.SWIPE_RIGHT ? 1 : 2));
     }
 
-    /** Glissement : 0 haut (vue), -1 / 1 gauche / droite (nord), 2 bas (rien). */
+    /** Glissement : 0 haut (vue), -1 / 1 gauche / droite (nord), 2 bas (recherche vocale). */
     private void swipe(int what) {
         if (scene.getState() != StarScene.OBSERVE || menu.isVisible() || options.isVisible()) {
             return;
         }
         if (what == 0) {
             cycleView();
+        } else if (what == 2) {
+            startVoiceSearch();
         } else if (what == -1) {
             nudgeNorth(-2);
         } else if (what == 1) {

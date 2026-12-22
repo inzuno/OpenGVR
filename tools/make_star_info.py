@@ -8,7 +8,8 @@ Sorties (dossier assets/ciel) :
 - etoiles_noms.bin : étoiles jusqu'à la magnitude 4,5 : direction (repère du jeu), magnitude,
   nom (français si connu, sinon désignation de Bayer + génitif latin) et constellation ;
 - constellations_info.tsv : une ligne par constellation, dans l'ordre de constellations.bin :
-  abréviation, nom français, nom latin, génitif, noms anglais / allemand / italien / espagnol.
+  abréviation, nom français, nom latin, génitif, noms anglais / allemand / italien / espagnol,
+  ascension droite et déclinaison du centre (degrés).
 Usage : make_star_info.py <dossier json> <dossier assets/ciel>
 """
 import json
@@ -51,8 +52,10 @@ def main(src, out):
     with open(f"{out}/constellations_info.tsv", "w", encoding="utf-8") as o:
         for f in json.load(open(f"{src}/constellations.lines.json"))["features"]:
             p = cons.get(f["id"], {})
+            disp = p.get("display", [0, 0])
             o.write("\t".join([f["id"], p.get("fr", ""), p.get("la", p.get("name", "")), p.get("gen", ""),
-                               p.get("en", ""), p.get("de", ""), p.get("it", ""), p.get("es", "")]) + "\n")
+                               p.get("en", ""), p.get("de", ""), p.get("it", ""), p.get("es", ""),
+                               str(disp[0] % 360), str(disp[1])]) + "\n")
     print(len(rows), "étoiles nommées")
 
 

@@ -10,5 +10,7 @@
         <item name="android:colorAccent">#FFB01010</item>
         <item name="android:colorControlNormal">#FF801010</item>
         <item name="android:colorControlActivated">#FFB01010</item>
+        <item name="android:textColorAlertDialogListItem">#FFB01010</item>
+        <item name="android:colorButtonNormal">#FF200000</item>
     </style>
 </resources>

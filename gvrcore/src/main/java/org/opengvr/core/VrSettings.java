@@ -83,12 +83,23 @@ public class VrSettings {
     /** Applications dont les réglages optiques font référence (le lanceur OpenGVR). */
     public static final String[] MASTER_PACKAGES = {"org.opengvr.launcher.debug", "org.opengvr.launcher"};
 
+    /**
+     * Noms de paquet d'une appli OpenGVR, la variante du même type que l'appli courante en
+     * premier : une version signée cherche les versions signées, une version de test (.debug) les
+     * versions de test (seules celles signées avec la même clé peuvent partager leurs réglages).
+     */
+    public static String[] variants(Context context, String basePackage) {
+        boolean debug = context.getPackageName().endsWith(".debug");
+        return debug ? new String[]{basePackage + ".debug", basePackage}
+                : new String[]{basePackage, basePackage + ".debug"};
+    }
+
     /** Paquet de référence installé (autre que l'application courante), ou null. */
     public static String masterPackage(Context context) {
-        for (String pkg : MASTER_PACKAGES) {
-            if (pkg.equals(context.getPackageName())) {
-                return null;
-            }
+        if (context.getPackageName().startsWith("org.opengvr.launcher")) {
+            return null;   // le lanceur est lui-même la référence
+        }
+        for (String pkg : variants(context, "org.opengvr.launcher")) {
             try {
                 context.getPackageManager().getPackageInfo(pkg, 0);
                 return pkg;

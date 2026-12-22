@@ -219,7 +219,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             tiles.put("media", new MenuPanel.Tile("Vidéos et photos", "360°, 180°, 3D, films", null, COLOR_MEDIA,
                     this::openMediaFolders));
             // PhotoGVR, s'il est installé
-            for (String pkg : new String[]{"org.opengvr.photo.debug", "org.opengvr.photo"}) {
+            for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.photo")) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
                 if (li != null) {
                     tiles.put("photo", new MenuPanel.Tile("PhotoGVR", "Photos, vidéos, panorama",
@@ -228,7 +228,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 }
             }
             // BlasterGVR (jeu), s'il est installé
-            for (String pkg : new String[]{"org.opengvr.blaster.debug", "org.opengvr.blaster"}) {
+            for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.blaster")) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
                 if (li != null) {
                     tiles.put("blaster", new MenuPanel.Tile("BlasterGVR", "Jeu : drones aliens, de Mercure à Neptune",
@@ -237,7 +237,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 }
             }
             // WebGVR (navigateur), s'il est installé
-            for (String pkg : new String[]{"org.opengvr.web.debug", "org.opengvr.web"}) {
+            for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.web")) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
                 if (li != null) {
                     tiles.put("web", new MenuPanel.Tile("WebGVR", "Navigateur internet",

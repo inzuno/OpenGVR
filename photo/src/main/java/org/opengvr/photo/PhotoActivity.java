@@ -476,7 +476,7 @@ public class PhotoActivity extends Activity implements CinemaScene.Callbacks, Ge
         i.setDataAndType(lastUri, lastIsVideo ? "video/mp4" : "image/jpeg");
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         // Lecteur VR d'OpenGVR s'il est installé
-        for (String pkg : new String[]{"org.opengvr.launcher.debug", "org.opengvr.launcher"}) {
+        for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.launcher")) {
             try {
                 getPackageManager().getPackageInfo(pkg, 0);
                 i.setComponent(new ComponentName(pkg, "org.opengvr.launcher.PlayerActivity"));

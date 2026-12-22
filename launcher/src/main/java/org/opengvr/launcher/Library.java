@@ -22,6 +22,11 @@ public class Library {
     private static final String TAG = "OpenGVR";
     static final String[] MOONLIGHT_PACKAGES = {"org.opengvr.moonlight.debug", "org.opengvr.moonlight"};
 
+    /** Paquets MoonlightGVR, la variante du même type que le lanceur (signée / test) en premier. */
+    String[] moonlightPackages() {
+        return org.opengvr.core.VrSettings.variants(context, "org.opengvr.moonlight");
+    }
+
     public static class Computer {
         public String uuid, name;
     }
@@ -60,7 +65,7 @@ public class Library {
     /** Paquet MoonlightGVR installé, ou null. */
     public String moonlightPackage() {
         PackageManager pm = context.getPackageManager();
-        for (String p : MOONLIGHT_PACKAGES) {
+        for (String p : moonlightPackages()) {
             try {
                 pm.getPackageInfo(p, 0);
                 return p;

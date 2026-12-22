@@ -122,6 +122,11 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         return (float) camera.horizontalFov * fovScale;
     }
 
+    /** Facteur de l'objectif réellement ouvert (0,6 grand-angle, 1 principal, 3 téléobjectif...). */
+    public float activeZoomRatio() {
+        return camera.zoomRatio;
+    }
+
     /** Largeur / hauteur de l'image de la caméra. */
     public float aspect() {
         return (float) camera.aspect;

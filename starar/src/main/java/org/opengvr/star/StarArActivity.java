@@ -339,7 +339,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         public void onSurfaceCreated(GL10 gl, EGLConfig config) {
             scene.onGlInit();
             // Les réglages de l'appli priment sur ceux du casque (lus par la caméra à l'initialisation)
-            passthrough.setLens(pref("starar_lens", org.opengvr.core.CameraLenses.MAIN));
+            currentLens = -2;
+            updateLens();
             passthrough.setFovScale(prefs.getFloat("starar_fov", 1f));
         }
 
@@ -377,8 +378,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 fy = aspect < 1 ? (float) Math.toDegrees(hf)
                         : (float) Math.toDegrees(2 * Math.atan(Math.tan(hf / 2) / aspect));
             }
-            // Zoom : même grossissement pour la caméra (dessinée avec cette projection) et le ciel
-            fy = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fy) / 2) / zoom));
+            // Zoom : même grossissement pour la caméra (dessinée avec cette projection) et le ciel.
+            // En AR, l'objectif ouvert donne déjà son facteur ; le reste est un agrandissement numérique.
+            boolean arView = scene.getState() == StarScene.OBSERVE && scene.viewMode != StarScene.VIEW_VR
+                    && passthrough.isAvailable();
+            float mag = arView ? zoom / passthrough.activeZoomRatio() : zoom;
+            fy = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fy) / 2) / mag));
             Matrix.perspectiveM(proj, 0, fy, aspect, 0.1f, 100f);
             // Décalage progressif (l'astre visité glisse vers la moitié libre de l'écran)
             shiftX += (shiftTargetX - shiftX) * 0.15f;
@@ -452,8 +457,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             scaler = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override
                 public boolean onScale(ScaleGestureDetector d) {
-                    zoom = Math.max(1f, Math.min(10f, zoom * d.getScaleFactor()));
-                    showHint("Zoom ×" + SkyGuide.fmt(zoom, 1));
+                    zoom = Math.max(minZoom(), Math.min(10f, zoom * d.getScaleFactor()));
+                    updateLens();
+                    showHint("Zoom ×" + SkyGuide.fmt(zoom, 1) + (lensChoice() < 0
+                            ? " · " + org.opengvr.core.CameraLenses.NAMES[Math.max(0, currentLens)].toLowerCase(java.util.Locale.FRANCE) : ""));
                     return true;
                 }
             });
@@ -604,7 +611,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         alignPitch = prefs.getFloat("starar_pitch", 0);
         alignRoll = prefs.getFloat("starar_roll", 0);
         passthrough.setFovScale(prefs.getFloat("starar_fov", 1f));
-        passthrough.setLens(pref("starar_lens", org.opengvr.core.CameraLenses.MAIN));
+        updateLens();
         scene.blackHoleEnhanced = pref("star_black_hole", 1) == 1;
     }
 
@@ -614,14 +621,36 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         updateViewButton();
     }
 
+    /** Objectif choisi : -1 = automatique (suit le zoom), sinon CameraLenses.MAIN / WIDE / TELE. */
+    private int lensChoice() {
+        return pref("starar_lens_choice", -1);
+    }
+
+    private interface Choice {
+        void chosen(int which);
+    }
+
+    /** Liste de choix d'un réglage (la valeur actuelle est cochée), revient ensuite aux réglages. */
+    private void choose(String title, String[] options, int current, Choice c) {
+        new AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(options, current, (d, w) -> {
+                    d.dismiss();
+                    c.chosen(w);
+                    applyOptions();
+                    ui.post(this::showOptions);
+                })
+                .setNegativeButton("Retour", (d, w) -> ui.post(this::showOptions)).show();
+    }
+
     private void showOptions() {
         List<org.opengvr.core.CameraLenses.Lens> lenses = org.opengvr.core.CameraLenses.available(this);
-        int lensKind = pref("starar_lens", org.opengvr.core.CameraLenses.MAIN);
-        org.opengvr.core.CameraLenses.Lens lens = org.opengvr.core.CameraLenses.find(lenses, lensKind);
+        int lc = lensChoice();
+        org.opengvr.core.CameraLenses.Lens lens = lc >= 0 ? org.opengvr.core.CameraLenses.find(lenses, lc) : null;
+        String[] consNames = {"Non", "Toutes", "Seulement la visée"};
         String[] items = {
-                "Objectif de la caméra : " + (lens != null ? lens.name() + " (" + lens.label() + ")" : org.opengvr.core.CameraLenses.NAMES[lensKind]),
+                "Objectif de la caméra : " + (lc < 0 ? "automatique (selon le zoom)" : lens != null ? lens.name() : "principal"),
                 "Aligner les étoiles sur l'image réelle…",
-                "Constellations : " + new String[]{"non", "toutes", "seulement la visée"}[scene.constellationMode],
+                "Constellations : " + consNames[scene.constellationMode].toLowerCase(java.util.Locale.FRANCE),
                 "Luminosité des lignes : " + Math.round(scene.constellationLight * 100) + " %",
                 "Sol (vue ciel seul) : " + (scene.showGround ? "oui" : "non"),
                 "Calibrer : je vise l'étoile Polaire (centre de l'écran)",
@@ -629,34 +658,43 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 "Trou noir : " + (scene.blackHoleEnhanced ? "amélioré" : "simple")};
         new AlertDialog.Builder(this).setTitle("Réglages").setItems(items, (d, w) -> {
             switch (w) {
-                case 0:
-                    // Objectif suivant parmi ceux du téléphone (grand-angle, principal, téléobjectif)
-                    if (!lenses.isEmpty()) {
-                        int idx = 0;
-                        for (int i = 0; i < lenses.size(); i++) {
-                            if (lenses.get(i).kind == lensKind) {
-                                idx = i;
-                            }
+                case 0: {
+                    String[] opts = new String[lenses.size() + 1];
+                    opts[0] = "Automatique (selon le zoom)";
+                    int cur = 0;
+                    for (int i = 0; i < lenses.size(); i++) {
+                        opts[i + 1] = lenses.get(i).name();
+                        if (lenses.get(i).kind == lc) {
+                            cur = i + 1;
                         }
-                        prefs.edit().putInt("starar_lens", lenses.get((idx + 1) % lenses.size()).kind).apply();
                     }
+                    choose("Objectif de la caméra", opts, cur, k -> {
+                        prefs.edit().putInt("starar_lens_choice", k == 0 ? -1 : lenses.get(k - 1).kind).apply();
+                        currentLens = -2;
+                        zoom = Math.max(zoom, minZoom());
+                    });
                     break;
+                }
                 case 1:
-                    applyOptions();
                     showAlignment();
-                    return;
+                    break;
                 case 2:
-                    prefs.edit().putInt("star_constellations", (pref("star_constellations", 1) + 1) % 3).apply();
+                    choose("Lignes des constellations", consNames, scene.constellationMode,
+                            k -> prefs.edit().putInt("star_constellations", k).apply());
                     break;
-                case 3:
-                    int l = pref("star_const_light", 60) + 20;
-                    prefs.edit().putInt("star_const_light", l > 100 ? 20 : l).apply();
+                case 3: {
+                    String[] opts = {"20 %", "40 %", "60 %", "80 %", "100 %"};
+                    int cur = Math.max(0, Math.min(4, Math.round(scene.constellationLight * 5) - 1));
+                    choose("Luminosité des lignes", opts, cur,
+                            k -> prefs.edit().putInt("star_const_light", (k + 1) * 20).apply());
                     break;
+                }
                 case 4:
-                    prefs.edit().putInt("star_ground", 1 - pref("star_ground", 1)).apply();
+                    choose("Sol dans la vue « ciel seul »", new String[]{"Oui", "Non"}, scene.showGround ? 0 : 1,
+                            k -> prefs.edit().putInt("star_ground", k == 0 ? 1 : 0).apply());
                     break;
                 case 5:
-                case 6:
+                case 6: {
                     boolean north = w == 6;
                     scene.post(() -> {
                         float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
@@ -666,15 +704,68 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                         });
                     });
                     break;
+                }
                 default:
-                    prefs.edit().putInt("star_black_hole", 1 - pref("star_black_hole", 1)).apply();
+                    choose("Trou noir", new String[]{"Simple", "Amélioré (lumière courbée)"},
+                            scene.blackHoleEnhanced ? 1 : 0,
+                            k -> prefs.edit().putInt("star_black_hole", k).apply());
                     break;
             }
-            applyOptions();
-            if (w < 5 || w == 7) {
-                ui.post(this::showOptions);
-            }
         }).setNegativeButton("Fermer", null).show();
+    }
+
+    // --- Objectif automatique ---
+
+    /** Objectif demandé à la caméra (-2 = rien encore). */
+    private volatile int currentLens = -2;
+
+    /**
+     * Choisit l'objectif selon le zoom (mode automatique) : grand-angle en dessous de ×1, principal,
+     * puis téléobjectif dès que le zoom atteint son facteur ; le reste du grossissement est numérique.
+     * Petite marge pour ne pas basculer sans cesse d'un objectif à l'autre près d'un seuil.
+     */
+    private void updateLens() {
+        int choice = lensChoice();
+        int want;
+        List<org.opengvr.core.CameraLenses.Lens> lenses = org.opengvr.core.CameraLenses.available(this);
+        if (choice >= 0) {
+            want = choice;
+        } else {
+            want = org.opengvr.core.CameraLenses.MAIN;
+            float best = 0;
+            for (org.opengvr.core.CameraLenses.Lens l : lenses) {
+                float margin = l.kind == currentLens ? 0.92f : 1.05f;
+                if (zoom >= l.ratio * margin && l.ratio > best) {
+                    best = l.ratio;
+                    want = l.kind;
+                }
+            }
+            if (best == 0) {
+                float min = 99;
+                for (org.opengvr.core.CameraLenses.Lens l : lenses) {
+                    if (l.ratio < min) {
+                        min = l.ratio;
+                        want = l.kind;
+                    }
+                }
+            }
+        }
+        if (want != currentLens) {
+            currentLens = want;
+            passthrough.setLens(want);
+        }
+    }
+
+    /** Zoom minimal : celui du plus grand-angle (0,6 sur S24+) en automatique, 1 sinon. */
+    private float minZoom() {
+        if (lensChoice() >= 0) {
+            return 1f;
+        }
+        float min = 1f;
+        for (org.opengvr.core.CameraLenses.Lens l : org.opengvr.core.CameraLenses.available(this)) {
+            min = Math.min(min, l.ratio);
+        }
+        return min;
     }
 
     /**

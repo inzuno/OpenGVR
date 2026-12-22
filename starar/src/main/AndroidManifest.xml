@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Appli hors casque : rien à partager avec les applis OpenGVR (l'autorisation « signature »
+         LIBRARY empêcherait l'installation à côté de versions signées d'une autre clé) -->
+    <permission android:name="org.opengvr.permission.LIBRARY" tools:node="remove" />
+    <uses-permission android:name="org.opengvr.permission.LIBRARY" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
 
     <!-- Caméra : le ciel sur l'image réelle ; lieu : ciel local ; micro : recherche vocale -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -17,6 +24,8 @@
         android:label="@string/app_label"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="true">
+        <provider android:name="org.opengvr.core.OpticsProvider" tools:node="remove" />
+        <service android:name="org.opengvr.core.VrListener" tools:node="remove" />
         <activity
             android:name=".StarArActivity"
             android:screenOrientation="landscape"

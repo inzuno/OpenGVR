@@ -233,40 +233,38 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         if (toolbar != null) {
             root.removeView(toolbar);
         }
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(port ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        bar.setGravity(port ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        // Boutons toujours en haut : une rangée en paysage, deux rangées en portrait (tout reste visible)
         viewButton = button("", v -> cycleView());
-        bar.addView(viewButton);
-        bar.addView(button("🎤 Rechercher", v -> startVoiceSearch()));
-        bar.addView(button("🌟 Visite guidée", v -> showTour()));
-        bar.addView(button("🚀 Voyage", v -> showDestinations()));
-        bar.addView(button("⚙ Réglages", v -> showOptions()));
-        if (!port) {
-            // En colonne : tous les boutons à la même largeur
-            for (int i = 0; i < bar.getChildCount(); i++) {
-                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) bar.getChildAt(i).getLayoutParams();
-                p.width = LinearLayout.LayoutParams.MATCH_PARENT;
+        // Portrait : libellés courts pour que tout tienne sans être coupé
+        Button[] all = {viewButton, button(port ? "🎤 Voix" : "🎤 Rechercher", v -> startVoiceSearch()),
+                button(port ? "🌟 Visite" : "🌟 Visite guidée", v -> showTour()), button("🚀 Voyage", v -> showDestinations()),
+                button("⚙ Réglages", v -> showOptions())};
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setPadding(dp(4), dp(4), dp(4), 0);
+        int[][] rows = port ? new int[][]{{0, 1, 2}, {3, 4}} : new int[][]{{0, 1, 2, 3, 4}};
+        for (int[] row : rows) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_HORIZONTAL);
+            for (int i : row) {
+                Button bt = all[i];
+                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) bt.getLayoutParams();
+                if (port) {
+                    // Portrait : les boutons d'une rangée se partagent la largeur
+                    p.width = 0;
+                    p.weight = 1;
+                }
+                bt.setSingleLine(true);
+                bt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                r.addView(bt);
             }
+            bar.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
         }
-        View tb;
-        FrameLayout.LayoutParams lp;
-        if (port) {
-            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-            hs.setHorizontalScrollBarEnabled(false);
-            hs.addView(bar);
-            tb = hs;
-            lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-        } else {
-            android.widget.ScrollView vs = new android.widget.ScrollView(this);
-            vs.setVerticalScrollBarEnabled(false);
-            vs.addView(bar);
-            tb = vs;
-            lp = new FrameLayout.LayoutParams(dp(190), FrameLayout.LayoutParams.MATCH_PARENT,
-                    Gravity.START | Gravity.CENTER_VERTICAL);
-        }
+        View tb = bar;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
         root.addView(tb, lp);
         toolbar = tb;
         // Fiche : moitié droite (paysage) ou moitié basse (portrait)
@@ -274,7 +272,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         FrameLayout.LayoutParams sp = port
                 ? new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dm.heightPixels / 2, Gravity.BOTTOM)
                 : new FrameLayout.LayoutParams(dm.widthPixels / 2, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END);
-        sp.setMargins(dp(6), dp(6), dp(6), dp(6));
+        // Sous la barre de boutons en paysage
+        sp.setMargins(dp(6), port ? dp(6) : dp(58), dp(6), dp(6));
         sheet.setLayoutParams(sp);
         updateViewButton();
         updateShift();
@@ -304,7 +303,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     private void updateViewButton() {
-        viewButton.setText("👁 " + StarScene.VIEW_NAMES[scene.viewMode].replace("VR totale", "Ciel seul"));
+        viewButton.setText(portrait() ? "👁 " + new String[]{"Ciel", "AR+", "AR"}[scene.viewMode]
+                : "👁 " + new String[]{"Ciel seul", "AR + lignes", "AR seule"}[scene.viewMode]);
     }
 
     private final Runnable refresh = new Runnable() {

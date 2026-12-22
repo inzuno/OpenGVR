@@ -1,0 +1,392 @@
+package org.opengvr.blaster;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.preference.PreferenceManager;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+
+import org.opengvr.core.ControllerEvents;
+import org.opengvr.core.ControllerState;
+import org.opengvr.core.GearVrController;
+import org.opengvr.core.HeadsetPad;
+import org.opengvr.core.VrPermissions;
+import org.opengvr.core.VrSettings;
+import org.opengvr.core.VrView;
+import org.opengvr.core.ui.UiPanel;
+
+/**
+ * BlasterGVR : défendre le système solaire contre des drones aliens, planète par planète.
+ *
+ * Manette : viser, gâchette = tirer (maintenir = tir continu), Retour = pause (appui long =
+ * quitter), Home = recentrer. Sans manette : viser au regard, tape sur le casque = tirer.
+ */
+public class BlasterActivity extends Activity implements Game.Listener, GearVrController.Listener,
+        ControllerEvents.Handler, HeadsetPad.Listener {
+    private static final int ACCENT = Color.rgb(90, 170, 255), DANGER = Color.rgb(255, 90, 80),
+            GOLD = Color.rgb(255, 200, 80);
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private VrView vrView;
+    private Game game;
+    private Audio audio;
+    private GearVrController controller;
+    private final ControllerEvents events = new ControllerEvents(this);
+    private final HeadsetPad headsetPad = new HeadsetPad(this);
+    private SharedPreferences prefs;
+
+    private final HudPanel hud = new HudPanel();
+    private final MessagePanel banner = new MessagePanel();
+    private final MessagePanel menu = new MessagePanel();
+    private boolean triggerOnMenu;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        VrPermissions.check(this);
+        prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        VrSettings settings = VrSettings.load(this);
+        controller = new GearVrController(this);
+        controller.applySettings(settings);
+        controller.setListener(this);
+        audio = new Audio(this);
+        game = new Game(audio, controller, this);
+
+        hud.setPlacement(1.5f, 2.0f, -0.62f);
+        hud.setVisible(false);
+        banner.setPlacement(1.3f, 2.3f, 0.15f);
+        banner.setVisible(false);
+        menu.setPlacement(1.6f, 2.2f, 0.05f);
+        game.addPanel(hud, true);
+        game.addPanel(banner, true);
+        game.addPanel(menu, false);
+
+        vrView = new VrView(this, game, settings);
+        setContentView(vrView);
+        vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        showMenu();
+        if (BuildConfig.DEBUG && getIntent().hasExtra("start_level")) {
+            // Essai à distance (version de test) : démarre directement une planète
+            start(getIntent().getIntExtra("start_level", 0), true);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        vrView.onResume();
+        controller.connect();
+        ui.post(refresh);
+    }
+
+    @Override
+    protected void onPause() {
+        game.post(game::pause);
+        ui.removeCallbacks(refresh);
+        controller.disconnect();
+        vrView.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        audio.release();
+        super.onDestroy();
+    }
+
+    private final Runnable refresh = new Runnable() {
+        @Override
+        public void run() {
+            hud.set(game.hud, game.bossBar, Planets.ALL[game.level].boss);
+            ui.postDelayed(this, 120);
+        }
+    };
+
+    // --- Écrans ---
+
+    private int unlocked() {
+        return prefs.getInt("blaster_level", 0);
+    }
+
+    private void recenter() {
+        vrView.getTracker().recenter();
+        controller.recenter();
+    }
+
+    private void showMenu() {
+        int u = unlocked();
+        String[] lines = {"Libérez le système solaire des drones aliens, de Mercure à Neptune.",
+                "Meilleur score : " + prefs.getInt("blaster_best", 0)};
+        if (u > 0) {
+            menu.show("BlasterGVR", ACCENT, lines, "▶ Continuer : " + Planets.ALL[u].name,
+                    "▶ Nouvelle partie (Mercure)", "✕ Quitter");
+        } else {
+            menu.show("BlasterGVR", ACCENT, lines, "▶ Jouer", "✕ Quitter");
+        }
+        hud.setVisible(false);
+        banner.setVisible(false);
+        recenter();
+    }
+
+    @Override
+    public void onGameState(int state) {
+        ui.post(() -> show(state));
+    }
+
+    private void show(int state) {
+        Planets.Planet p = Planets.ALL[game.level];
+        switch (state) {
+            case Game.MENU:
+                showMenu();
+                break;
+            case Game.INTRO:
+                menu.setVisible(false);
+                hud.setVisible(true);
+                recenter();
+                banner.show("Planète " + p.name, ACCENT, new String[]{"Niveau " + (game.level + 1) + " sur "
+                        + Planets.ALL.length, p.drones + " drones, puis le boss " + p.boss + "."});
+                break;
+            case Game.PLAY:
+            case Game.BOSS:
+                menu.setVisible(false);
+                banner.setVisible(false);
+                hud.setVisible(true);
+                break;
+            case Game.BOSS_INTRO:
+                banner.show("⚠ " + p.boss, DANGER, new String[]{"Il " + p.ability + ".", p.tip});
+                break;
+            case Game.CLEAR: {
+                banner.setVisible(false);
+                int next = game.level + 1;
+                prefs.edit().putInt("blaster_level", Math.max(unlocked(), next)).apply();
+                saveBest();
+                recenter();
+                menu.show(p.name + " libérée !", GOLD, new String[]{"Score : " + game.score,
+                        "Prochaine étape : " + Planets.ALL[next].name + "."}, "▶ Cap sur " + Planets.ALL[next].name, "Menu");
+                break;
+            }
+            case Game.OVER:
+                banner.setVisible(false);
+                saveBest();
+                recenter();
+                menu.show("Vaisseau détruit", DANGER, new String[]{"Score : " + game.score,
+                        "Planète " + p.name + "."}, "↻ Recommencer " + p.name, "Menu");
+                break;
+            case Game.VICTORY:
+                banner.setVisible(false);
+                saveBest();
+                prefs.edit().putInt("blaster_level", 0).apply();
+                recenter();
+                menu.show("Victoire !", GOLD, new String[]{"Le système solaire est libéré.",
+                        "Score final : " + game.score}, "Menu");
+                break;
+            case Game.PAUSE:
+                recenter();
+                menu.show("Pause", ACCENT, new String[]{"Planète " + p.name + " · " + game.score + " pts"},
+                        "▶ Reprendre", "Menu", "✕ Quitter");
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void saveBest() {
+        if (game.score > prefs.getInt("blaster_best", 0)) {
+            prefs.edit().putInt("blaster_best", game.score).apply();
+        }
+    }
+
+    /** Bouton du menu choisi. */
+    private void menuButton(int b) {
+        int state = game.getState();
+        switch (state) {
+            case Game.MENU:
+                int u = unlocked();
+                if (u > 0) {
+                    if (b == 0) start(u, true);
+                    else if (b == 1) start(0, true);
+                    else finish();
+                } else {
+                    if (b == 0) start(0, true);
+                    else finish();
+                }
+                break;
+            case Game.CLEAR:
+                if (b == 0) start(game.level + 1, false);
+                else game.post(game::toMenu);
+                break;
+            case Game.OVER:
+                if (b == 0) start(game.level, false);
+                else game.post(game::toMenu);
+                break;
+            case Game.VICTORY:
+                game.post(game::toMenu);
+                break;
+            case Game.PAUSE:
+                if (b == 0) {
+                    menu.setVisible(false);
+                    game.post(game::resume);
+                } else if (b == 1) {
+                    game.post(game::toMenu);
+                } else {
+                    finish();
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void start(int level, boolean newGame) {
+        menu.setVisible(false);
+        game.post(() -> game.startLevel(level, newGame));
+    }
+
+    private void back(boolean longPress) {
+        if (longPress) {
+            finish();
+            return;
+        }
+        int s = game.getState();
+        if (s == Game.PAUSE) {
+            menu.setVisible(false);
+            game.post(game::resume);
+        } else if (game.playing()) {
+            game.post(game::pause);
+        } else if (s == Game.MENU) {
+            finish();
+        } else {
+            game.post(game::toMenu);
+        }
+    }
+
+    /** Gâchette (ou tape) : bouton du menu visé, sinon tir. */
+    private void pressDown() {
+        UiPanel p = game.getPointerPanel();
+        if (p == menu && menu.isVisible()) {
+            triggerOnMenu = true;
+        } else {
+            triggerOnMenu = false;
+            game.setTrigger(true);
+        }
+    }
+
+    private void pressUp() {
+        game.setTrigger(false);
+        if (triggerOnMenu) {
+            triggerOnMenu = false;
+            if (game.getPointerPanel() == menu && game.getPointerButton() != UiPanel.NONE) {
+                menuButton(game.getPointerButton());
+            }
+        }
+    }
+
+    // --- Manette ---
+
+    @Override
+    public void onControllerState(ControllerState state) {
+        events.feed(state);
+    }
+
+    @Override
+    public void onControllerStatus(GearVrController.Status status, String message) {
+    }
+
+    @Override
+    public void onButtonDown(int button) {
+        if (button == GearVrController.BTN_TRIGGER || button == GearVrController.BTN_TOUCHPAD) {
+            ui.post(this::pressDown);
+        }
+    }
+
+    @Override
+    public void onButtonUp(int button, boolean longPress) {
+        ui.post(() -> {
+            switch (button) {
+                case GearVrController.BTN_TRIGGER:
+                case GearVrController.BTN_TOUCHPAD:
+                    pressUp();
+                    break;
+                case GearVrController.BTN_BACK:
+                    if (!longPress) {
+                        back(false);
+                    }
+                    break;
+                case GearVrController.BTN_HOME:
+                    recenter();
+                    break;
+                default:
+                    break;
+            }
+        });
+    }
+
+    @Override
+    public void onLongPress(int button) {
+        if (button == GearVrController.BTN_BACK) {
+            ui.post(this::finish);
+        }
+    }
+
+    // --- Casque ---
+
+    @Override
+    public void onHeadsetTap() {
+        ui.post(() -> {
+            pressDown();
+            ui.postDelayed(this::pressUp, 90);
+        });
+    }
+
+    @Override
+    public void onHeadsetLongTouch() {
+        ui.post(this::recenter);
+    }
+
+    @Override
+    public void onHeadsetBack(boolean longPress) {
+        ui.post(() -> back(longPress));
+    }
+
+    @Override
+    public void onHeadsetHome(boolean longPress) {
+        ui.post(this::recenter);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        return headsetPad.onMotionEvent(ev) || super.dispatchGenericMotionEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (!headsetPad.onMotionEvent(ev) && ev.getActionMasked() == MotionEvent.ACTION_UP) {
+            onHeadsetTap();   // hors du casque : toucher l'écran = comme une tape
+        }
+        return true;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (headsetPad.onKeyEvent(e)) {
+            return true;
+        }
+        int code = e.getKeyCode();
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return super.dispatchKeyEvent(e);
+        }
+        if (e.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_BACK) {
+            back(e.getEventTime() - e.getDownTime() > 700);
+        }
+        return true;
+    }
+}

@@ -227,6 +227,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     break;
                 }
             }
+            // BlasterGVR (jeu), s'il est installé
+            for (String pkg : new String[]{"org.opengvr.blaster.debug", "org.opengvr.blaster"}) {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null) {
+                    tiles.put("blaster", new MenuPanel.Tile("BlasterGVR", "Jeu : drones aliens, de Mercure à Neptune",
+                            library.appIcon(li.getComponent()), COLOR_MEDIA, () -> launch(li)));
+                    break;
+                }
+            }
             // WebGVR (navigateur), s'il est installé
             for (String pkg : new String[]{"org.opengvr.web.debug", "org.opengvr.web"}) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);

@@ -1,0 +1,39 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.opengvr.blaster'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId "org.opengvr.blaster"
+        minSdk 21
+        targetSdk 36
+        versionCode 1
+        versionName "0.1"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            resValue "string", "app_label", "BlasterGVR (Debug)"
+        }
+        release {
+            resValue "string", "app_label", "BlasterGVR"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+
+    compileOptions {
+        encoding "UTF-8"
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':gvrcore')
+}

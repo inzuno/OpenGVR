@@ -255,7 +255,12 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
 
     @Override
     public int samples() {
-        return 4;
+        return BodyGl.OLD ? 2 : 4;
+    }
+
+    @Override
+    public float renderScale() {
+        return BodyGl.OLD ? 0.9f : 1f;
     }
 
     @Override
@@ -329,7 +334,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         }
         gl.set(model);
         gl.update(dt);
-        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(vrView.getRenderer().fps) + " images/s");
+        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(vrView.getRenderer().fps) + " images/s, " + gl.triangles / 1000 + " k triangles");
     }
 
     @Override
@@ -362,6 +367,11 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         Matrix.scaleM(m4, 0, scale, scale, scale);
         Matrix.translateM(m4, 0, -cx, -cy, -cz);
         Matrix.multiplyMM(pv, 0, vp, 0, m4, 0);
+        if (eye == 0) {
+            int[] vpt = new int[4];
+            glGetIntegerv(GL_VIEWPORT, vpt, 0);
+            gl.cull(pv, toBody(new float[]{0, 0, 0}, true), vpt[3] / 2f * proj[5], 0.07f / scale);
+        }
         gl.draw(pv, toBody(new float[]{0, 0, 0}, true), unit(toBody(new float[]{-0.45f, 0.6f, 0.66f}, false)), unit(toBody(new float[]{0.85f, 0, 0.5f}, false)));
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);

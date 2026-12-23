@@ -25,6 +25,9 @@ final class Body {
         int side, sys, layer;            // côté 0 / 1 gauche / 2 droite ; strate 1 à 4 des muscles
         String mat;
         int v0, vn, i0, tn;
+        /** Versions allégées (mêmes sommets) : premier indice, triangles, écart au modèle complet (m). */
+        int[] lodStart = {}, lodCount = {};
+        float[] lodError = {};
         final float[] lo = new float[3], hi = new float[3], axis = new float[3];
         int index;
         float[] rgb;
@@ -85,6 +88,18 @@ final class Body {
                     p.hi[k] = (float) hi.getDouble(k);
                     p.axis[k] = (float) ax.getDouble(k);
                 }
+                JSONArray l = o.optJSONArray("l");
+                if (l != null) {
+                    int q = l.length();
+                    p.lodStart = new int[q];
+                    p.lodCount = new int[q];
+                    p.lodError = new float[q];
+                    for (int k = 0; k < q; k++) {
+                        p.lodStart[k] = l.getJSONArray(k).getInt(0);
+                        p.lodCount[k] = l.getJSONArray(k).getInt(1);
+                        p.lodError[k] = (float) l.getJSONArray(k).getDouble(2) / 1000f;
+                    }
+                }
                 Look.paint(p);
                 parts[i] = p;
             }
@@ -112,16 +127,20 @@ final class Body {
             byte[][] z = planes(in, ni);
             int x = 0;
             int[] row = new int[8192];
-            for (Part p : parts) {
-                int end = p.i0 + p.tn * 3;
-                for (int i = p.i0; i < end; ) {
-                    int m = Math.min(row.length, end - i);
-                    for (int q = 0; q < m; q++) {
-                        x += delta(z, i + q);
-                        row[q] = x + p.v0;
+            // Maillages complets, puis les deux niveaux allégés, dans l'ordre du fichier
+            for (int level = -1; level < 2; level++) {
+                for (Part p : parts) {
+                    if (level >= p.lodStart.length) continue;
+                    int start = level < 0 ? p.i0 : p.lodStart[level], end = start + 3 * (level < 0 ? p.tn : p.lodCount[level]);
+                    for (int i = start; i < end; ) {
+                        int m = Math.min(row.length, end - i);
+                        for (int q = 0; q < m; q++) {
+                            x += delta(z, i + q);
+                            row[q] = x + p.v0;
+                        }
+                        ib.put(row, 0, m);
+                        i += m;
                     }
-                    ib.put(row, 0, m);
-                    i += m;
                 }
             }
             ib.position(0);

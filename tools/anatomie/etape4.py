@@ -150,24 +150,40 @@ def octa(n):
     x2 = (1 - np.abs(y)) * np.where(x >= 0, 1, -1); y2 = (1 - np.abs(x)) * np.where(y >= 0, 1, -1); x[m], y[m] = x2[m], y2[m]; return np.round(np.stack([x, y], 1) * 127).astype(np.int8)
 def write(out, sex, wiki, trad):
     # Sommets et indices rangés par composante, en différences successives : bien plus compressible
-    L = []; Q = []; O = []; Z_ = []; I = []; nv = 0; ni = 0
+    L = []; Q = []; O = []; Z_ = []; I = []; LX = []; nv = 0; ni = 0
     ctr = np.array([-.007 if sex == 'f' else 0, min(x['V'][:, 1].min() for x in out if x['en'] == 'HRA:skin'), -.05 if sex == 'f' else 0])
     for x in sorted(out, key=lambda x: (x['sys'], x.get('str', 0), x['en'], x['side'])):
         V, F = x['V'] - ctr, x['F']; V, F, Nn = (V, F, normals(V, F)) if x['en'] == 'HRA:skin' else split(V, F)
-        F = F[np.lexsort((F.min(1),))]; u, first = np.unique(F.ravel(), return_index=True); order = u[np.argsort(first)]; re_ = np.zeros(len(V), int); re_[order] = np.arange(len(order)); V, Nn, F = V[order], Nn[order], re_[F]
+        import meshoptimizer as mo
+        F = F.astype(np.uint32); G_ = np.zeros_like(F.ravel()); mo.optimize_vertex_cache(G_, F.ravel().copy(), len(F) * 3, len(V)); F = G_.reshape(-1, 3).astype(np.int64)
+        u, first = np.unique(F.ravel(), return_index=True); order = u[np.argsort(first)]; re_ = np.zeros(len(V), int); re_[order] = np.arange(len(order)); V, Nn, F = V[order], Nn[order], re_[F]
         if len(V) > 65535: raise SystemExit('trop de sommets ' + x['en'])
+        # Deux versions allégées : mêmes sommets, moins de triangles ; e = écart en millimètres
+        lods = []; Vf = np.ascontiguousarray(V.astype(np.float32)); prev = len(F)
+        for ratio in (.28, .07):
+            if prev < 90: break
+            D = np.zeros(len(F) * 3, np.uint32); er = np.zeros(1, np.float32); m = mo.simplify(D, F.ravel().astype(np.uint32), Vf, target_index_count=max(36, int(len(F) * ratio) * 3), target_error=.02 if ratio > .1 else .06, result_error=er, options=0)
+            if m < 30 or m / 3 > prev * .75: break
+            D = D[:m].copy(); G_ = np.zeros_like(D); mo.optimize_vertex_cache(G_, D, m, len(V)); lods.append((G_.astype(np.int64), float(er[0]) * float(np.ptp(V, axis=0).max()) * 1000)); prev = m // 3
         lo, hi = V.min(0), V.max(0); ext = np.maximum(hi - lo, 1e-6); Q.append(np.round((V - lo) / ext * 65535).astype(np.int64)); O.append(octa(Nn).astype(np.int64)); Z_.append(x['W'][cKDTree(x['V0'] - ctr).query(V)[1]] if x.get('W') is not None else np.zeros(len(V), np.uint8)); I.append(F.ravel().astype(np.int64))
         c = V - V.mean(0); w, U = np.linalg.eigh(c.T @ c); ax = U[:, 2]
         d = dict(e=x['en'], c=x['side'], s=x['sys'], m=x['mat'], o=nv, n=len(V), i=ni, t=len(F), lo=lo.round(5).tolist(), hi=(lo + ext).round(5).tolist(), ax=ax.round(3).tolist()); nv += len(V); ni += len(F) * 3
+        LX.append((d, lods))
         if 'str' in x: d['k'] = x['str']
         L.append(d)
+    # Indices allégés à la suite des autres, regroupés par niveau
+    full = ni
+    for k in (0, 1):
+        for d, l in LX:
+            if len(l) > k: d.setdefault('l', []).append([ni, len(l[k][0]) // 3, round(l[k][1], 3)]); I.append(l[k][0]); ni += len(l[k][0])
+    print('niveaux', [sum(d['l'][k][1] for d, _ in LX if len(d.get('l', [])) > k) for k in (0, 1)])
     def zz(a): a = np.diff(a, prepend=0); a = ((a << 1) ^ (a >> 63)) & 0x1FFFF; return (a & 255).astype(np.uint8).tobytes(), ((a >> 8) & 255).astype(np.uint8).tobytes(), np.packbits((a >> 16).astype(np.uint8), bitorder='little').tobytes()
     Q, O, I = np.concatenate(Q), np.concatenate(O), np.concatenate(I); parts = []
     for k in range(3): parts += zz(Q[:, k])
     for k in range(2): parts.append(np.diff(O[:, k], prepend=0).astype(np.int8).tobytes())
     parts.append(np.diff(np.concatenate(Z_).astype(np.int64), prepend=0).astype(np.int8).tobytes())
     parts += zz(I)
-    h = json.dumps(L, ensure_ascii=False, separators=(',', ':')).encode(); raw = struct.pack('<4sIII', b'ANA3', len(h), nv, ni) + h + b''.join(parts); z_ = gzip.compress(raw, 9); print(sex, len(L), 'structures', ni // 3, 'triangles', nv, 'sommets', len(raw) / 1e6, '->', len(z_) / 1e6, 'Mo')
+    h = json.dumps(L, ensure_ascii=False, separators=(',', ':')).encode(); raw = struct.pack('<4sIII', b'ANA4', len(h), nv, ni) + h + b''.join(parts); z_ = gzip.compress(raw, 9); print(sex, len(L), 'structures', full // 3, 'triangles', nv, 'sommets', len(raw) / 1e6, '->', len(z_) / 1e6, 'Mo')
     open(f'{S}/build/{"femme" if sex == "f" else "homme"}.ana', 'wb').write(z_); return L
 if __name__ == '__main__':
     A = {}

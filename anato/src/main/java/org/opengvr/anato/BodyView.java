@@ -48,6 +48,10 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         });
         setPreserveEGLContextOnPause(true);
         setRenderer(this);
+        // Écran très fin et téléphone ancien : image calculée un peu moins finement, boutons inchangés
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        ((android.app.Activity) c).getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        shrink = BodyGl.OLD && Math.min(dm.widthPixels, dm.heightPixels) > 1100 ? 0.72f : 1;
         gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
@@ -61,6 +65,14 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
                 return true;
             }
         });
+    }
+
+    private final float shrink;
+
+    @Override
+    protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+        super.onSizeChanged(nw, nh, ow, oh);
+        if (shrink < 1) getHolder().setFixedSize(Math.round(nw * shrink), Math.round(nh * shrink));
     }
 
     void setModel(Model m) {
@@ -123,14 +135,14 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         cy /= m;
         for (int i = 0; i < n; i++) if (i != up) d += Math.hypot(e.getX(i) - cx, e.getY(i) - cy) / m;
         if (act == MotionEvent.ACTION_MOVE && m == count) {
-            float dx = cx - lx, dy = cy - ly, u = Math.min(w, h);
+            float dx = cx - lx, dy = cy - ly, u = Math.min(getWidth(), getHeight());
             if (m == 1 && !multi) {
                 float k = 3.4f / u * Math.min(1, 0.35f + dist * 0.4f);
                 gYaw = yaw = yaw - dx * k;
                 gPitch = pitch = clamp(pitch + dy * k, -1.45f, 1.45f);
                 spinV = -dx * k * 20;
             } else if (m >= 2) {
-                float s = 2 * dist * (float) Math.tan(FOV / 2) / h, c = (float) Math.cos(yaw), sn = (float) Math.sin(yaw);
+                float s = 2 * dist * (float) Math.tan(FOV / 2) / getHeight(), c = (float) Math.cos(yaw), sn = (float) Math.sin(yaw);
                 gx = tx = clamp(tx - dx * s * c, -0.6f, 0.6f);
                 gz = tz = clamp(tz + dx * s * sn, -0.4f, 0.4f);
                 gy = ty = clamp(ty + dy * s, -0.05f, 1.8f);
@@ -151,11 +163,12 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         return Math.max(a, Math.min(b, v));
     }
 
-    private void tap(float x, float y, boolean twice) {
+    private void tap(float px, float py, boolean twice) {
+        float x = 2 * px / getWidth() - 1, y = 1 - 2 * py / getHeight();
         queueEvent(() -> {
             Model m = model;
             if (m == null || !Matrix.invertM(inv, 0, vp, 0)) return;
-            float[] a = new float[4], in = {2 * x / w - 1, 1 - 2 * y / h, 1, 1};
+            float[] a = new float[4], in = {x, y, 1, 1};
             Matrix.multiplyMV(a, 0, inv, 0, in, 0);
             float dx = a[0] / a[3] - eye[0], dy = a[1] / a[3] - eye[1], dz = a[2] / a[3] - eye[2], l = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
             int hit = m.pick(eye.clone(), new float[]{dx / l, dy / l, dz / l});
@@ -187,7 +200,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         float dt = last == 0 ? 0.016f : Math.min(0.08f, (now - last) / 1e9f);
         last = now;
         fps += (1 / dt - fps) * 0.05f;
-        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(fps) + " images/s");
+        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(fps) + " images/s, " + gl.triangles / 1000 + " k triangles");
         float k = 1 - (float) Math.exp(-dt * 7);
         if (Math.abs(spinV) > 0.01f && count == 0) {
             gYaw += spinV * dt;
@@ -224,6 +237,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         dir(key, -0.45f, 0.55f, 0.75f);
         dir(fill, 0.8f, -0.05f, 0.45f);
         gl.dim = 1;
+        gl.cull(vp, eye, h / 2f * proj[5], 0);
         gl.draw(vp, eye, key, fill);
         if (night) redden();
     }

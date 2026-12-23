@@ -17,12 +17,12 @@ final class BodyGl {
             "void main(){vZ=aZ;int i=int(aI);ivec2 q=ivec2((i%256)*4,i/256);vec4 a=texelFetch(uPar,q,0),b=texelFetch(uPar,q+ivec2(1,0),0);vC=texelFetch(uPar,q+ivec2(2,0),0);vA=texelFetch(uPar,q+ivec2(3,0),0);" +
             "vP=a.xyz+aP*b.xyz;vec3 n=vec3(aN,1.-abs(aN.x)-abs(aN.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);vN=normalize(n);" +
             "vV=uPass==1?b.w:a.w;gl_Position=vV<=0.?vec4(2.,2.,2.,1.):uVP*vec4(vP,1.);}\n";
-    private static final String FS = "#version 300 es\nprecision highp float;\n" +
+    /** Sans aucun « discard » quand rien ne se fond et qu'aucune coupe n'est active : la carte graphique écarte alors ce qui est caché. */
+    private static final String FS = "#version 300 es\n%s\nprecision highp float;\n" +
             "in vec3 vP,vN;flat in vec4 vC;flat in vec4 vA;flat in float vV;in float vZ;out vec4 o;uniform vec3 uEye,uKey,uFill;uniform vec4 uCut;uniform float uT,uDim;uniform highp int uPass;\n" +
-            "float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}\n" +
-            "float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}\n" +
-            "void main(){if(dot(uCut.xyz,vP)>uCut.w)discard;vec3 V=normalize(uEye-vP);float d=length(uEye-vP);vec3 N=normalize(vN);bool back=!gl_FrontFacing;" +
-            "if(vV<1.&&uPass==0){float n=vn(vP*90.)*.65+vn(vP*260.)*.35;if(n>vV*1.1)discard;}" +
+            "uniform sampler2D uN;float vn(vec3 x){vec3 i=floor(x),f=x-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy;vec2 r=textureLod(uN,(u+.5)/256.,0.).xy;return mix(r.x,r.y,f.z);}\n" +
+            "void main(){\n#ifdef TROUS\nif(dot(uCut.xyz,vP)>uCut.w)discard;\n#endif\nvec3 V=normalize(uEye-vP);float d=length(uEye-vP);vec3 N=normalize(vN);bool back=!gl_FrontFacing;" +
+            "\n#ifdef TROUS\nif(vV<1.&&uPass==0){float n=vn(vP*90.)*.65+vn(vP*260.)*.35;if(n>vV*1.1)discard;}\n#endif\n" +
             "if(uPass==2){float r=pow(1.-abs(dot(N,V)),1.5);float a=.16+.5*r;o=vec4(vec3(1.,.74,.25)*a,a);return;}vec3 b=vC.rgb*vC.rgb;int k=int(vA.w+.5);" +
             "if(uPass==1){float r=pow(1.-abs(dot(N,V)),2.2);float a=(.05+.5*r)*vV;o=vec4(sqrt(b)*a*1.1,a);return;}" +
             // Coupe : l'intérieur des volumes est montré en aplat, un peu plus clair
@@ -42,6 +42,8 @@ final class BodyGl {
             "c*=uDim;c=c/(1.+max(c.r,max(c.g,c.b))*.18);o=vec4(sqrt(max(c,0.)),1.);}\n";
 
     private int prog, vao, tex;
+    private final int[] progs = new int[2];
+    private boolean fading;
     private final int[] buf = new int[2];
     private int uVP, uPar, uPass, uEye, uKey, uFill, uCut, uT, uDim;
     private Model model;
@@ -53,7 +55,16 @@ final class BodyGl {
     private int shownSelected = -2;
 
     void init() {
-        prog = GlUtil.program(VS, FS);
+        progs[0] = GlUtil.program(VS, FS.replace("%s", ""));
+        progs[1] = GlUtil.program(VS, FS.replace("%s", "#define TROUS"));
+        noise();
+        vao = 0;
+        model = null;
+    }
+
+    private void use(int p) {
+        prog = p;
+        glUseProgram(p);
         uVP = glGetUniformLocation(prog, "uVP");
         uPar = glGetUniformLocation(prog, "uPar");
         uPass = glGetUniformLocation(prog, "uPass");
@@ -63,8 +74,28 @@ final class BodyGl {
         uCut = glGetUniformLocation(prog, "uCut");
         uT = glGetUniformLocation(prog, "uT");
         uDim = glGetUniformLocation(prog, "uDim");
-        vao = 0;
-        model = null;
+        glUniform1i(glGetUniformLocation(prog, "uN"), 3);
+    }
+
+    /** Texture de bruit (deux tranches voisines dans R et V), attachée pour de bon à l'unité 3. */
+    private static void noise() {
+        java.util.Random r = new java.util.Random(12);
+        byte[] v = new byte[65536], px = new byte[131072];
+        r.nextBytes(v);
+        for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
+            px[(y * 256 + x) * 2] = v[y * 256 + x];
+            px[(y * 256 + x) * 2 + 1] = v[((y + 17) & 255) * 256 + ((x + 37) & 255)];
+        }
+        ByteBuffer b = ByteBuffer.allocateDirect(px.length).order(ByteOrder.nativeOrder());
+        b.put(px).position(0);
+        int[] t = new int[1];
+        glGenTextures(1, t, 0);
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, t[0]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, 256, 256, 0, GL_RG, GL_UNSIGNED_BYTE, b);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glActiveTexture(GL_TEXTURE0);
     }
 
     void set(Model m) {
@@ -135,25 +166,63 @@ final class BodyGl {
         par.position(0);
         glBindTexture(GL_TEXTURE_2D, tex);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ROW * 4, rows, GL_RGBA, GL_FLOAT, par);
-        runs(solid, model.vis);
-        runs(clear, model.ghost);
+        fading = false;
+        for (float v : model.vis) fading |= v > 0 && v < 1;
     }
 
-    /** Structures visibles voisines regroupées en un seul tracé. */
-    private void runs(java.util.ArrayList<int[]> out, float[] v) {
+    /** Téléphones d'avant 2021 : on passe plus tôt aux maillages allégés. */
+    static final boolean OLD = android.os.Build.VERSION.SDK_INT < 31;
+    int triangles;
+
+    /**
+     * Choisit ce qui sera tracé : hors de l'image, rien ; petit ou loin, la version allégée dont l'écart
+     * ne se voit pas. scale : pixels pour un objet d'un mètre à un mètre ; margin : écart entre les yeux.
+     */
+    void cull(float[] vp, float[] eye, float scale, float margin) {
+        if (model == null) return;
+        float[][] pl = new float[4][4];
+        for (int k = 0; k < 4; k++) {
+            float s = (k & 1) == 0 ? 1 : -1, l = 0;
+            for (int i = 0; i < 4; i++) pl[k][i] = vp[i * 4 + 3] + s * vp[i * 4 + k / 2];
+            for (int i = 0; i < 3; i++) l += pl[k][i] * pl[k][i];
+            l = (float) Math.sqrt(l);
+            for (int i = 0; i < 4; i++) pl[k][i] /= l;
+        }
+        triangles = 0;
+        runs(solid, model.vis, pl, eye, scale, margin);
+        runs(clear, model.ghost, pl, eye, scale, margin);
+    }
+
+    private void runs(java.util.ArrayList<int[]> out, float[] v, float[][] pl, float[] eye, float scale, float margin) {
         out.clear();
-        int[] cur = null;
+        // Une liste par niveau : les structures voisines d'un même niveau se suivent et se tracent d'un coup
+        int[][] cur = new int[3][];
         for (Body.Part p : model.body.parts) {
             if (v[p.index] <= 0) continue;
-            if (cur != null && cur[0] + cur[1] >= p.i0 - 1500) cur[1] = p.i0 + p.tn * 3 - cur[0];
-            else out.add(cur = new int[]{p.i0, p.tn * 3});
+            float x = (p.lo[0] + p.hi[0]) / 2, y = (p.lo[1] + p.hi[1]) / 2, z = (p.lo[2] + p.hi[2]) / 2;
+            float dx = p.hi[0] - x, dy = p.hi[1] - y, dz = p.hi[2] - z, r = (float) Math.sqrt(dx * dx + dy * dy + dz * dz) + margin;
+            boolean in = true;
+            for (float[] q : pl) in &= q[0] * x + q[1] * y + q[2] * z + q[3] > -r;
+            if (!in) continue;
+            x -= eye[0];
+            y -= eye[1];
+            z -= eye[2];
+            float px = scale / Math.max(0.02f, (float) Math.sqrt(x * x + y * y + z * z) - r);
+            if (r * 2 * px < 1.5f) continue;
+            int level = 0;
+            for (int k = 0; k < p.lodError.length; k++) if (p.lodError[k] * px < (OLD ? 1.3f : 0.6f)) level = k + 1;
+            int i0 = level == 0 ? p.i0 : p.lodStart[level - 1], n = 3 * (level == 0 ? p.tn : p.lodCount[level - 1]);
+            triangles += n / 3;
+            int[] c = cur[level];
+            if (c != null && c[0] + c[1] == i0) c[1] += n;
+            else out.add(cur[level] = new int[]{i0, n});
         }
     }
 
     /** vp et eye dans le repère du corps ; key, fill : directions des deux lumières. */
     void draw(float[] vp, float[] eye, float[] key, float[] fill) {
         if (model == null || vao == 0) return;
-        glUseProgram(prog);
+        use(progs[fading || model.cutAxis != 0 ? 1 : 0]);
         glUniformMatrix4fv(uVP, 1, false, vp, 0);
         glUniform3f(uEye, eye[0], eye[1], eye[2]);
         glUniform3f(uKey, key[0], key[1], key[2]);

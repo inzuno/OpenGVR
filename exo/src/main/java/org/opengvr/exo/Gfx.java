@@ -22,6 +22,11 @@ final class Gfx {
 
         Prog(String vs, String fs) {
             id = GlUtil.program("#version 300 es\n" + vs, "#version 300 es\nprecision highp float;\n" + fs);
+            int n = glGetUniformLocation(id, "uN");
+            if (n >= 0) {
+                glUseProgram(id);
+                glUniform1i(n, NOISE_UNIT);
+            }
         }
 
         Prog use() {
@@ -245,12 +250,40 @@ final class Gfx {
 
     private static final String ATTR = "layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in vec4 aC;layout(location=3) in vec2 aB;\n";
 
+    /** Bruit doux à trois dimensions : une seule lecture de texture (deux tranches voisines dans R et V). */
+    static final String NOISE3 = "uniform sampler2D uN;\n" +
+            "float vn(vec3 x){vec3 i=floor(x),f=x-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy;vec2 r=textureLod(uN,(u+.5)/256.,0.).xy;return mix(r.x,r.y,f.z);}\n";
+    static final int NOISE_UNIT = 3;
+
+    /** Crée la texture de bruit et l'attache pour de bon à son unité. */
+    static void noiseTexture() {
+        java.util.Random r = new java.util.Random(12);
+        byte[] v = new byte[65536], px = new byte[131072];
+        r.nextBytes(v);
+        for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
+            px[(y * 256 + x) * 2] = v[y * 256 + x];
+            px[(y * 256 + x) * 2 + 1] = v[((y + 17) & 255) * 256 + ((x + 37) & 255)];
+        }
+        ByteBuffer b = ByteBuffer.allocateDirect(px.length).order(ByteOrder.nativeOrder());
+        b.put(px).position(0);
+        int[] t = new int[1];
+        glGenTextures(1, t, 0);
+        glActiveTexture(GL_TEXTURE0 + NOISE_UNIT);
+        glBindTexture(GL_TEXTURE_2D, t[0]);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, 256, 256, 0, GL_RG, GL_UNSIGNED_BYTE, b);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
     /** Bruit et lumières communs. */
     private static final String COMMON =
             "uniform vec4 uL[4];uniform vec4 uLc[4];uniform vec3 uSun,uSunC,uTop,uLow,uFog;uniform vec4 uFogR;uniform vec3 uEye;uniform float uT;\n" +
             "float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}\n" +
             "float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\n" +
-            "float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}\n" +
+            NOISE3 +
             "vec3 env(vec3 r){vec3 c=mix(uLow,uTop,smoothstep(-.6,.7,r.y));" +
             "c+=uSunC*.55*smoothstep(.72,.98,dot(r,uSun));" +
             "c+=uTop*1.1*smoothstep(.06,.0,abs(r.y-.32))*step(.35,abs(sin(atan(r.x,r.z)*3.)));return c;}\n" +
@@ -260,7 +293,7 @@ final class Gfx {
             "vec3 amb=mix(uLow,uTop,N.y*.5+.5);" +
             "vec3 c=base*(amb+uSunC*d*shade)+uSunC*sp*shade*mix(vec3(.6),base,.3);" +
             "c+=env(reflect(-V,N))*(.08+.92*fr)*gl*mix(vec3(1.),base*1.6,.45);" +
-            "for(int i=0;i<4;i++){vec3 q=uL[i].xyz-P;float r=dot(q,q);float a=uL[i].w/(1.+r*1.3);if(a<.004)continue;q/=sqrt(r+.0001);" +
+            "for(int i=0;i<4;i++){if(uL[i].w<.02)break;vec3 q=uL[i].xyz-P;float r=dot(q,q);float a=uL[i].w/(1.+r*1.3);if(a<.004)continue;q/=sqrt(r+.0001);" +
             "c+=uLc[i].rgb*a*(base*max(dot(N,q),0.)*1.5+gl*.8*pow(max(dot(N,normalize(q+V)),0.),40.));}" +
             "return c;}\n";
 
@@ -360,9 +393,8 @@ final class Gfx {
     static final String VS_FX = "layout(location=0) in vec3 aP;layout(location=1) in vec2 aU;layout(location=2) in vec4 aC;layout(location=3) in float aK;\n" +
             "uniform mat4 uVP;out vec2 vU;out vec4 vC;flat out float vK;void main(){vU=aU;vC=aC;vK=aK;gl_Position=uVP*vec4(aP,1.);}\n";
     static final int GLOW = 0, SPARK = 1, SMOKE = 2, RING = 3, BEAM = 4, RIFT = 5, BUBBLE = 6, BOLT = 7, FLARE = 8, DISC = 9, RAIN = 10, SCAN = 11;
-    static final String FS_FX = "in vec2 vU;in vec4 vC;flat in float vK;out vec4 o;uniform float uT;\n" +
-            "float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\n" +
-            "float vn(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}\n" +
+    static final String FS_FX = "in vec2 vU;in vec4 vC;flat in float vK;out vec4 o;uniform float uT;uniform sampler2D uN;\n" +
+            "float vn(vec2 x){vec2 i=floor(x),f=x-i;f=f*f*(3.-2.*f);return textureLod(uN,(i+f+.5)/256.,0.).x;}\n" +
             "void main(){int k=int(vK+.01);float fr=fract(vK);float r=length(vU);vec3 c=vC.rgb;float a=0.,w=1.;" +
             "if(k==0){w=max(0.,1.-r);w=w*w*(1.+2.*smoothstep(.35,.0,r));}" +
             "else if(k==1){float x=max(0.,1.-abs(vU.y)),y=max(0.,1.-abs(vU.x));w=x*x*y*2.2;}" +
@@ -381,4 +413,8 @@ final class Gfx {
 
     static final String FS_HUD = "in vec2 vU;in vec4 vC;flat in float vK;out vec4 o;uniform sampler2D uTex;uniform float uA;\n" +
             "void main(){float t=texture(uTex,vU).a;float a=t*vC.a*uA;o=vec4(vC.rgb*a,a*(1.-vK));}\n";
+
+    /** Casque précalculé, recopié à l'écran : uB = 0 parties pleines (elles cachent le monde), 1 bords fondus. */
+    static final String VS_COPY = "out vec2 vU;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);vU=p*.5+.5;gl_Position=vec4(p,.99,1.);}\n";
+    static final String FS_COPY = "in vec2 vU;out vec4 o;uniform sampler2D uTex;uniform float uE;void main(){vec4 c=texture(uTex,vU);if(uE<.5?c.a<.995:(c.a>=.995||c.a<.004))discard;o=c;}\n";
 }

@@ -110,6 +110,9 @@ final class ExoScene implements VrScene, Sim.Out {
         meshes.clear();
         arenaLoaded = -1;
         helmetMesh = null;
+        Gfx.noiseTexture();
+        helmetSize = 0;
+        pCopy = new Gfx.Prog(Gfx.VS_COPY, Gfx.FS_COPY);
         pRobot = new Gfx.Prog(Gfx.VS_ROBOT, Gfx.FS_ROBOT);
         pShadow = new Gfx.Prog(Gfx.VS_SHADOW, Gfx.FS_SHADOW);
         pScreen = new Gfx.Prog(Gfx.VS_SCREEN, Gfx.FS_SCREEN);
@@ -976,7 +979,80 @@ final class ExoScene implements VrScene, Sim.Out {
         }
     }
 
-    private void drawHelmet() {
+    // L'intérieur du casque ne bouge pas par rapport aux yeux : il est calculé une fois par œil, puis recopié
+    private Gfx.Prog pCopy;
+    private final int[] helmetTex = new int[2];
+    private final long[] helmetKey = new long[2];
+    private int helmetSize;
+
+    private void drawHelmet(int eyeIndex) {
+        int[] v = new int[4], fb = new int[1];
+        glGetIntegerv(GL_VIEWPORT, v, 0);
+        long key = java.util.Arrays.hashCode(headVp) * 31L + (opt.ar ? 9 : arena) * 7 + (int) helmetHalf;
+        if (helmetSize != v[2]) {
+            helmetSize = v[2];
+            helmetKey[0] = helmetKey[1] = key + 1;
+            glGenTextures(2, helmetTex, 0);
+        }
+        if (helmetKey[eyeIndex] != key) {
+            helmetKey[eyeIndex] = key;
+            glGetIntegerv(GL_FRAMEBUFFER_BINDING, fb, 0);
+            int[] rb = new int[2], f = new int[2];
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, helmetTex[eyeIndex]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, v[2], v[3], 0, GL_RGBA, GL_UNSIGNED_BYTE, null);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glGenRenderbuffers(2, rb, 0);
+            glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, v[2], v[3]);
+            glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, v[2], v[3]);
+            glGenFramebuffers(2, f, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, f[1]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, helmetTex[eyeIndex], 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, f[0]);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
+            glClearColor(0, 0, 0, 0);
+            glDepthMask(true);
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_LEQUAL);
+            glDisable(GL_BLEND);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            renderHelmet();
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, f[0]);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f[1]);
+            glBlitFramebuffer(0, 0, v[2], v[3], 0, 0, v[2], v[3], GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glDeleteFramebuffers(2, f, 0);
+            glDeleteRenderbuffers(2, rb, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, fb[0]);
+        }
+        glDepthRangef(0, 0.02f);
+        copyHelmet(eyeIndex, 0);
+        glDepthRangef(0.02f, 1);
+    }
+
+    private void copyHelmet(int eyeIndex, float edges) {
+        glDisable(GL_CULL_FACE);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, helmetTex[eyeIndex]);
+        pCopy.use().f("uE", edges);
+        glBindVertexArray(0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+
+    /** Bords de la vitre, fondus sur l'image déjà dessinée. */
+    private void helmetEdges(int eyeIndex) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable(GL_DEPTH_TEST);
+        copyHelmet(eyeIndex, 1);
+        glEnable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+    }
+
+    private void renderHelmet() {
         glDepthRangef(0, 0.02f);
         pRobot.use();
         lighting(pRobot);
@@ -1027,7 +1103,7 @@ final class ExoScene implements VrScene, Sim.Out {
             glDepthMask(true);
             if (opt.camLight < 0.99f || opt.night) veil(1 - opt.camLight);
         }
-        if (!menu) drawHelmet();
+        if (!menu) drawHelmet(eyeIndex);
         glDepthRangef(0.02f, 1);
         glEnable(GL_CULL_FACE);
         glCullFace(GL_BACK);
@@ -1122,8 +1198,9 @@ final class ExoScene implements VrScene, Sim.Out {
             uiBatch.draw();
             glEnable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);
-            drawHelmet();
+            drawHelmet(eyeIndex);
         }
+        helmetEdges(eyeIndex);
         // Affichage fixé au casque
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

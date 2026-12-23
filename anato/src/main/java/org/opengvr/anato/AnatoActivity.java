@@ -74,17 +74,31 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         build();
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, in) -> {
-            insTop = in.getSystemWindowInsetTop();
-            // Barre de navigation seule ; le clavier ne compte que pour la recherche
-            insBottom = Math.min(in.getSystemWindowInsetBottom(), in.getStableInsetBottom());
-            insKeyboard = in.getSystemWindowInsetBottom();
-            insLeft = in.getSystemWindowInsetLeft();
-            insRight = in.getSystemWindowInsetRight();
-            place();
-            if (searchBox.getVisibility() == View.VISIBLE) placeSearch();
+            margins(in);
             return in;
         });
+        // Avant Android 11, l'annonce des marges n'arrive pas toujours : relues à chaque mise en page
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            WindowInsets in = android.os.Build.VERSION.SDK_INT >= 23 ? root.getRootWindowInsets() : null;
+            if (in != null) root.post(() -> margins(in));
+        });
         load();
+    }
+
+    private void margins(WindowInsets in) {
+        // Barre de navigation seule ; le clavier ne compte que pour la recherche
+        int t = in.getSystemWindowInsetTop(), k = in.getSystemWindowInsetBottom(), b = Math.min(k, in.getStableInsetBottom());
+        int l = in.getSystemWindowInsetLeft(), r = in.getSystemWindowInsetRight();
+        if (t == insTop && b == insBottom && k == insKeyboard && l == insLeft && r == insRight) return;
+        boolean bars = b != insBottom || r != insRight;
+        insTop = t;
+        insBottom = b;
+        insKeyboard = k;
+        insLeft = l;
+        insRight = r;
+        place();
+        if (searchBox.getVisibility() == View.VISIBLE) placeSearch();
+        if (bars && shown >= 0 && model != null) open(model.body.parts[shown]);
     }
 
     private void build() {

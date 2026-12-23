@@ -88,8 +88,17 @@ final class Settings {
     private Settings() {
     }
 
+    /** Téléphones d'avant 2021 (S9...) : réglages d'image de départ allégés, pour tenir 60 images par seconde. */
+    private static int def(Row r) {
+        if (android.os.Build.VERSION.SDK_INT < 31) {
+            if (r.key.equals("quality") || r.key.equals("msaa")) return 1;
+            if (r.key.equals("res")) return 80;
+        }
+        return r.def;
+    }
+
     static int value(Profile p, Row r) {
-        return p.get("r_" + r.key, r.def);
+        return p.get("r_" + r.key, def(r));
     }
 
     static int value(Profile p, String key) {

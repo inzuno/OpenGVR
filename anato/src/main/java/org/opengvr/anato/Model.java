@@ -27,9 +27,11 @@ final class Model {
     private volatile boolean dirty = true;
     private static final Pattern CAGE = Pattern.compile("[Rr]ib$|[Cc]ostal|sternum|Xiphoid|Clavicle|Scapula|Frontal bone|Parietal|Occipital bone|Temporal bone|Hip bone|Sphenoid|Ethmoid|Maxilla|Mandible|Zygom|Nasal bone"),
             GREAT = Pattern.compile("[Aa]trium|[Vv]entricle$|leaflet|papillary|^(Ascending|Descending|Abdominal|Thoracic) (part of )?aorta|[Aa]orta|[Vv]ena cava|[Pp]ulmonary trunk|(Left|Right) pulmonary|coronary"),
+            // Cartilages du nez et du larynx : absents d'un squelette, où il ne reste que l'os
+            SOFT = Pattern.compile("nasal septal cartilage|Nasal septal cartilage|alar cartilage|(Thyroid|Cricoid|Arytenoid|Corniculate) cartilage|Quadrangular membrane|cricothyroid lig|thyrohyoid lig|Cricopharyngeal lig"),
             COVER = Pattern.compile("omentum|Pleura|epiploic|Mesocolon|kidney_capsule"), BREAST = Pattern.compile("^HRA:(fat|areol|nipple|mammary|main_|suspensory_ligaments)"),
             CENTRAL = Pattern.compile("[Nn]erve|branch|plexus|[Tt]runk|[Rr]oot|division|cord of|ganglion|Ganglia|[Cc]horda");
-    private final boolean[] cage, great, cover, breast, central;
+    private final boolean[] cage, great, cover, breast, central, soft;
 
     Model(Body b) {
         body = b;
@@ -43,11 +45,13 @@ final class Model {
         cover = new boolean[n];
         breast = new boolean[n];
         central = new boolean[n];
+        soft = new boolean[n];
         java.util.Arrays.fill(system, true);
         for (Body.Part p : b.parts) {
             int i = p.index;
             cage[i] = CAGE.matcher(p.key).find();
             great[i] = GREAT.matcher(p.key).find();
+            soft[i] = SOFT.matcher(p.key).find();
             cover[i] = COVER.matcher(p.key).find();
             breast[i] = BREAST.matcher(p.key).find();
             central[i] = !CENTRAL.matcher(p.key).find();
@@ -90,7 +94,7 @@ final class Model {
                 if (p.sys == Body.NERVE) return central[i] ? 1 : 0;
                 return cover[i] ? 0 : 1;
             default:
-                return p.sys == Body.BONE || p.sys == Body.JOINT ? 1 : 0;
+                return (p.sys == Body.BONE || p.sys == Body.JOINT) && !soft[i] ? 1 : 0;
         }
     }
 
@@ -152,7 +156,7 @@ final class Model {
         if (p.key.equals("HRA:skin")) return 0;
         if (p.sys == Body.SKIN) return 1;
         if (p.sys == Body.MUSCLE) return Math.max(1, p.layer);
-        if (p.sys == Body.BONE || p.sys == Body.JOINT) return LAST;
+        if (p.sys == Body.BONE || p.sys == Body.JOINT) return soft[p.index] ? 5 : LAST;
         if (organ(p.sys) || great[p.index] || p.sys == Body.NERVE && central[p.index]) return cover[p.index] ? 5 : 6;
         return 5;
     }

@@ -1,0 +1,59 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.opengvr.anato'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId "org.opengvr.anato"
+        minSdk 21
+        targetSdk 36
+        versionCode 1
+        versionName "0.1"
+    }
+
+    // Signature « release » : clé personnelle, hors du dépôt (~/.gradle/gradle.properties)
+    signingConfigs {
+        release {
+            if (project.hasProperty('OPENGVR_STORE_FILE')) {
+                storeFile file(OPENGVR_STORE_FILE)
+                storePassword OPENGVR_STORE_PASSWORD
+                keyAlias OPENGVR_KEY_ALIAS
+                keyPassword OPENGVR_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            resValue "string", "app_label", "AnatoGVR (Debug)"
+        }
+        release {
+            if (project.hasProperty('OPENGVR_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+            resValue "string", "app_label", "AnatoGVR"
+        }
+    }
+
+    // Modèles déjà compressés
+    androidResources {
+        noCompress 'ana'
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+
+    compileOptions {
+        encoding "UTF-8"
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':gvrcore')
+}

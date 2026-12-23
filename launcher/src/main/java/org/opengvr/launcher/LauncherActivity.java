@@ -254,6 +254,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     break;
                 }
             }
+            // AnatoGVR (corps humain) : son écran pour le casque, s'il est installé
+            for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.anato")) {
+                if (getPackageManager().getLaunchIntentForPackage(pkg) != null) {
+                    Intent li = new Intent().setClassName(pkg, "org.opengvr.anato.AnatoVrActivity");
+                    tiles.put("anato", new MenuPanel.Tile("AnatoGVR", "Le corps humain, couche par couche",
+                            library.appIcon(getPackageManager().getLaunchIntentForPackage(pkg).getComponent()), COLOR_MEDIA, () -> launch(li)));
+                    break;
+                }
+            }
             // StarGVR (astronomie), s'il est installé
             for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.star")) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);

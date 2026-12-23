@@ -64,6 +64,17 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - **⚙ Réglages** : le même panneau que MoonlightGVR (taille, distance, incurvé, dérive, fond…).
 - **Questions des sites** : Autoriser / Refuser (micro, caméra, stockage, position, notifications…).
 
+## 5 bis. ExoGVR — menu Réglages
+- Vitre : caméra ou décor, objectif, champ (grandeur nature / panoramique), taille, format, luminosité, calage de l'image.
+- Affichage : opacité, taille des textes, sous-titres, points, couleurs contrastées, éclairs réduits, rouge de nuit.
+- Commandes : aide à la visée, tir automatique, main, trait de visée, vibrations, amplitude de l'esquive.
+- Son : effets, musique, opératrice, ambiance, son spatial.
+- Partie : difficulté, coup de pouce, provenance des ennemis (120° / 200° / 360°), debout ou assis.
+- Image : détails, lissage, finesse (les deux derniers au prochain lancement).
+
+## 5 ter. AnatoGVR — roue dentée
+- Voir dans le casque, lumière rouge de nuit, sources et licences.
+
 ## 6. Lecteur « Vidéos et photos » (dans le lanceur)
 - Format de l'image : plat, 180°, 360°, mono / 3D côte à côte / dessus-dessous (choix par fichier).
 

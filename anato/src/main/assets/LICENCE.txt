@@ -1,0 +1,23 @@
+Modèles et textes d'AnatoGVR : CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.fr)
+
+homme.ana, femme.ana — œuvres dérivées de :
+- BodyParts3D, © The Database Center for Life Science, CC BY 4.0
+  https://dbarchive.biosciencedbc.jp/en/bodyparts3d/
+- Z-Anatomy, The libre 3D atlas of anatomy, CC BY-SA 4.0
+  https://www.z-anatomy.com/ (export glTF : https://github.com/nqwrc/3d-anatomy)
+- Human Reference Atlas, 3D Reference Organs, United Male et United Female v1.10, HuBMAP, CC BY 4.0
+  https://humanatlas.io/
+- Cranial Nerves and Foramina, University of Dundee, CAHID, CC BY 4.0
+- Brainder et White matter (University of Washington), repris par Z-Anatomy
+
+Éléments interdits d'usage commercial, retirés du modèle Z-Anatomy : oreille interne et moyenne, reins
+(remplacés par ceux du Human Reference Atlas).
+
+Modifications : maillages simplifiés et assemblés ; muscles, squelette, vaisseaux et nerfs déformés pour
+suivre le corps féminin du Human Reference Atlas ; peau masculine recalée sur le squelette Z-Anatomy.
+
+textes.json — noms : Terminologia Anatomica 2 et sa traduction française par Z-Anatomy (CC BY-SA 4.0).
+Descriptions : introductions d'articles de la Wikipédia en français, ou en anglais avec traduction
+automatique (CC BY-SA 4.0, auteurs dans l'historique des articles), et textes courts rédigés pour l'appli.
+
+But pédagogique seulement, sans valeur médicale.

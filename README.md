@@ -31,6 +31,10 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
   masculins et féminins qui se démontent pièce par pièce, 16 missions avec défis, 4 chefs, survie, défi du
   jour, entraînement, 6 armes à améliorer, Gantelet qui attrape et renvoie les tirs, ralenti,
   micro-missiles, esquive en penchant la tête, son spatial, musique qui suit le combat ;
+- **AnatoGVR** : le corps humain, homme et femme, couche par couche : peau, muscles superficiels, moyens
+  et profonds, vaisseaux et nerfs, organes, squelette. Environ 2 900 structures par corps, chacune avec sa
+  fiche en français, son nom latin et un lien Wikipédia ; recherche, coupes, systèmes à afficher ou masquer,
+  structure isolée. Sur l'écran du téléphone ou grandeur nature dans le casque ;
 - **StarGVR** : astronomie. Le ciel en temps réel là où vous êtes (heure et position du téléphone, nord
   donné par la boussole et réglable) : étoiles, constellations, Soleil, Lune et planètes calculés, en VR
   totale (sol, horizon, points cardinaux) ou sur l'image de la caméra, avec ou sans superposition. Visez une
@@ -56,6 +60,8 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `web/` : WebGVR.
 - `blaster/` : BlasterGVR.
 - `exo/` : ExoGVR (modèles, décors, sons et musique entièrement calculés par le code).
+- `anato/` : AnatoGVR. Les modèles et les textes (`anato/src/main/assets/`) sont sous licence CC BY-SA 4.0,
+  voir `LICENCE.txt` dans ce dossier ; `tools/anatomie/` contient les scripts qui les fabriquent.
 - `star/` : StarGVR.
 - `starar/` : StarAR (reprend le code et les données de `star/`).
 

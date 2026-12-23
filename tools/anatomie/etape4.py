@@ -159,12 +159,25 @@ def write(out, sex, wiki, trad):
         u, first = np.unique(F.ravel(), return_index=True); order = u[np.argsort(first)]; re_ = np.zeros(len(V), int); re_[order] = np.arange(len(order)); V, Nn, F = V[order], Nn[order], re_[F]
         if len(V) > 65535: raise SystemExit('trop de sommets ' + x['en'])
         # Deux versions allégées : mêmes sommets, moins de triangles ; e = écart en millimètres
-        lods = []; Vf = np.ascontiguousarray(V.astype(np.float32)); prev = len(F)
-        for ratio in (.28, .07):
-            if prev < 90: break
-            D = np.zeros(len(F) * 3, np.uint32); er = np.zeros(1, np.float32); m = mo.simplify(D, F.ravel().astype(np.uint32), Vf, target_index_count=max(36, int(len(F) * ratio) * 3), target_error=.02 if ratio > .1 else .06, result_error=er, options=0)
-            if m < 30 or m / 3 > prev * .75: break
-            D = D[:m].copy(); G_ = np.zeros_like(D); mo.optimize_vertex_cache(G_, D, m, len(V)); lods.append((G_.astype(np.int64), float(er[0]) * float(np.ptp(V, axis=0).max()) * 1000)); prev = m // 3
+        # (calculées sans tenir compte des arêtes vives, qui bloqueraient la simplification)
+        lods = []; Vf = np.ascontiguousarray(V.astype(np.float32)); prev = len(F); _, iv = np.unique(Vf, axis=0, return_inverse=True); iv = iv.reshape(-1); rep = np.arange(len(V)); od = np.argsort(iv, kind='stable'); seen = {}
+        for i in od:
+            # deux faces d'une même lame se touchent parfois : on ne confond que les sommets orientés pareil
+            for q in seen.setdefault(iv[i], []):
+                if Nn[q] @ Nn[i] > .25: rep[i] = q; break
+            else: seen[iv[i]].append(i)
+        Fw = rep[F]; Fw = Fw[(Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 0] != Fw[:, 2])].astype(np.uint32)
+        size = float(np.ptp(V, axis=0).max())
+        for ratio, lim in ((.25, .03), (.06, .12)):
+            if prev < 60 or len(Fw) < 60: break
+            goal = max(24, int(len(F) * ratio)) * 3; best = None
+            for sloppy in (False, True):
+                D = np.zeros(len(Fw) * 3, np.uint32); er = np.zeros(1, np.float32)
+                m = mo.simplify_sloppy(D, Fw.ravel(), Vf, target_index_count=goal, target_error=lim, result_error=er) if sloppy else mo.simplify(D, Fw.ravel(), Vf, target_index_count=goal, target_error=lim, result_error=er, options=mo.SIMPLIFY_PRUNE)
+                if m >= 24 and (best is None or m < best[1]): best = (D[:m].copy(), m, float(er[0]))
+                if best and best[1] < goal * 1.6: break
+            if not best or best[1] / 3 > prev * .7: break
+            D, m, e_ = best; G_ = np.zeros_like(D); mo.optimize_vertex_cache(G_, D, m, len(V)); lods.append((G_.astype(np.int64), e_ * size * 1000)); prev = m // 3
         lo, hi = V.min(0), V.max(0); ext = np.maximum(hi - lo, 1e-6); Q.append(np.round((V - lo) / ext * 65535).astype(np.int64)); O.append(octa(Nn).astype(np.int64)); Z_.append(x['W'][cKDTree(x['V0'] - ctr).query(V)[1]] if x.get('W') is not None else np.zeros(len(V), np.uint8)); I.append(F.ravel().astype(np.int64))
         c = V - V.mean(0); w, U = np.linalg.eigh(c.T @ c); ax = U[:, 2]
         d = dict(e=x['en'], c=x['side'], s=x['sys'], m=x['mat'], o=nv, n=len(V), i=ni, t=len(F), lo=lo.round(5).tolist(), hi=(lo + ext).round(5).tolist(), ax=ax.round(3).tolist()); nv += len(V); ni += len(F) * 3

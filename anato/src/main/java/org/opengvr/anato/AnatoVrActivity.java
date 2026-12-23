@@ -260,12 +260,13 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
 
     @Override
     public float renderScale() {
-        return BodyGl.OLD ? 0.9f : 1f;
+        return BodyGl.OLD ? 0.8f : 1f;
     }
 
     @Override
     public void onGlInit() {
         gl.init();
+        if (BodyGl.OLD) gl.tolerance = getIntent().getIntExtra("tol", 25) / 10f;   // deux images à calculer
         pFloor = GlUtil.program("#version 300 es\nuniform mat4 uVP;out vec3 vP;void main(){vec2 q=vec2(gl_VertexID%2==0?-1.:1.,gl_VertexID<2?-1.:1.)*7.;vP=vec3(q.x,-1.6,q.y);gl_Position=uVP*vec4(vP,1.);}\n",
                 "#version 300 es\nprecision highp float;in vec3 vP;out vec4 o;void main(){float r=length(vP.xz-vec2(0.,-1.75));vec2 g=abs(fract(vP.xz*2.)-.5);vec2 w=fwidth(vP.xz*2.);float l=max(smoothstep(.5-w.x*1.2,.5,g.x),smoothstep(.5-w.y*1.2,.5,g.y));" +
                         "float d=smoothstep(6.,.5,r);float ring=smoothstep(.02,.0,abs(r-.62));vec3 c=vec3(.10,.13,.17)*d+vec3(.16,.24,.31)*l*d*.7+vec3(.3,.7,.9)*ring*.5;c*=1.-.45*smoothstep(.5,.1,r);o=vec4(c,1.);}\n");
@@ -334,7 +335,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         }
         gl.set(model);
         gl.update(dt);
-        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(vrView.getRenderer().fps) + " images/s, " + gl.triangles / 1000 + " k triangles");
+        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(vrView.getRenderer().fps) + " images/s, " + gl.triangles / 1000 + " k triangles, " + gl.calls() + " traces");
     }
 
     @Override

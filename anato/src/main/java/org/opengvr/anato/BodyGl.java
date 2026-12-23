@@ -26,7 +26,7 @@ final class BodyGl {
             "if(uPass==2){float r=pow(1.-abs(dot(N,V)),1.5);float a=.16+.5*r;o=vec4(vec3(1.,.74,.25)*a,a);return;}vec3 b=vC.rgb*vC.rgb;int k=int(vA.w+.5);" +
             "if(uPass==1){float r=pow(1.-abs(dot(N,V)),2.2);float a=(.05+.5*r)*vV;o=vec4(sqrt(b)*a*1.1,a);return;}" +
             // Coupe : l'intérieur des volumes est montré en aplat, un peu plus clair
-            "if(back&&dot(uCut.xyz,uCut.xyz)<.5){N=-N;back=false;}if(back){float g=vn(vP*420.);vec3 c=b*(1.05+.25*g)+.03;c=mix(c,vec3(1.,.8,.3),vC.a*.45);o=vec4(sqrt(c),1.);return;}" +
+            "if(back&&dot(uCut.xyz,uCut.xyz)<.5){N=-N;back=false;}if(!back&&dot(N,V)<-.2)N=-N;if(back){float g=vn(vP*420.);vec3 c=b*(1.05+.25*g)+.03;c=mix(c,vec3(1.,.8,.3),vC.a*.45);o=vec4(sqrt(c),1.);return;}" +
             "float z=smoothstep(.35,.65,vZ);if(z>0.){vec3 s2=k==1?vec3(.70,.63,.53):k==2?vec3(.47,.60,.67):vec3(.80,.70,.52);b=mix(b,s2,z);if(z>.5&&(k==1||k==2))k=6;}float near=clamp(1.6-d*1.1,0.,1.);float gl=.35,sh=30.,wrap=.15;vec3 sss=vec3(0.);" +
             "if(k==1){vec3 ax=vA.xyz;vec3 q=vP-ax*dot(vP,ax);float f=vn(q*760.+ax*dot(vP,ax)*26.);float f2=vn(q*230.+ax*dot(vP,ax)*9.);b*=.74+.38*f2+.34*(f-.5)*(.4+.6*near);b=mix(b,b*vec3(1.35,1.2,1.15)+.02,smoothstep(.62,.9,f)*.4);gl=.34;sh=26.;wrap=.25;sss=vec3(.10,.012,.008);}" +
             "else if(k==2){float f=vn(vP*170.)*.6+vn(vP*620.)*.4;b*=.80+.34*f;b=mix(b,b*vec3(.86,.72,.55),smoothstep(.55,.85,vn(vP*42.))*.45);gl=.13;sh=14.;wrap=.12;}" +
@@ -174,6 +174,13 @@ final class BodyGl {
     static final boolean OLD = android.os.Build.VERSION.SDK_INT < 31;
     int triangles;
 
+    int calls() {
+        return solid.size() + clear.size();
+    }
+
+    /** Écart toléré à l'écran (pixels) avant de passer à un maillage plus fin. */
+    float tolerance = OLD ? 1.3f : 0.6f;
+
     /**
      * Choisit ce qui sera tracé : hors de l'image, rien ; petit ou loin, la version allégée dont l'écart
      * ne se voit pas. scale : pixels pour un objet d'un mètre à un mètre ; margin : écart entre les yeux.
@@ -208,9 +215,9 @@ final class BodyGl {
             y -= eye[1];
             z -= eye[2];
             float px = scale / Math.max(0.02f, (float) Math.sqrt(x * x + y * y + z * z) - r);
-            if (r * 2 * px < 1.5f) continue;
+            if (r * 2 * px < 1.5f + tolerance) continue;
             int level = 0;
-            for (int k = 0; k < p.lodError.length; k++) if (p.lodError[k] * px < (OLD ? 1.3f : 0.6f)) level = k + 1;
+            for (int k = 0; k < p.lodError.length; k++) if (p.lodError[k] * px < tolerance) level = k + 1;
             int i0 = level == 0 ? p.i0 : p.lodStart[level - 1], n = 3 * (level == 0 ? p.tn : p.lodCount[level - 1]);
             triangles += n / 3;
             int[] c = cur[level];

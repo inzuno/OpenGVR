@@ -73,6 +73,14 @@ final class Race {
         return "Morphologie. " + anatomy + "\n\nPelage. " + coat + "\n\nCaractère. " + character + "\n\nSanté. " + health + "\n\nPoids : " + weight + ".\nOrigine : " + origin;
     }
 
+    /** Peau de la truffe et des coussinets : rose si le poil est clair, brique s'il est rayé, sombre s'il est foncé. */
+    int leather() {
+        int c = colors[pattern == 4 ? 1 : pattern == 6 ? 2 : 0], l = (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 5 + (c & 255)) / 9;
+        if (white >= 0.4f && pattern != 4 || l > 200 || fur < 0.02f) return 0xC98C86;
+        if (pattern == 1 || pattern == 2 || pattern == 3 || pattern == 5) return 0xA8645A;
+        return l > 100 ? 0x5C5A62 : 0x33292A;
+    }
+
     boolean plain() {
         return size == 1 && legs == 1 && head == 1 && muzzle == 1 && ears == 1 && fold == 0 && tail == 1 && build == 1 && length == 1;
     }

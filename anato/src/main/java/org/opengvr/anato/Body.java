@@ -125,6 +125,8 @@ final class Body {
                     p.flags = o.getInt("g");
                     p.kind = o.getInt("h");
                     Look.set(p, o.getInt("q"), p.kind, p.kind >= Look.FUR ? 0 : p.kind == Look.FIBRE ? 0.2f : 0.1f);
+                    // Truffe et coussinets accordés au pelage
+                    if (race != null && p.kind == Look.HIDE) Look.set(p, race.leather(), Look.HIDE, 0);
                 } else Look.paint(p);
                 parts[i] = p;
             }

@@ -34,6 +34,8 @@ final class Body {
         int kind;
         /** Repères calculés d'avance pour le chat (voir les constantes ci-dessous), ou -1. */
         int flags = -1;
+        /** Texture : 0 aucune, 1 peau, 2 cheveux, sourcils et cils (transparents), 3 yeux. */
+        int tex;
 
         float size() {
             return Math.max(hi[0] - lo[0], Math.max(hi[1] - lo[1], hi[2] - lo[2]));
@@ -54,6 +56,9 @@ final class Body {
     final Part[] parts;
     final ByteBuffer vertices;
     final IntBuffer indices;
+    /** Coordonnées de texture (2 × 16 bits par sommet) et images, pour les corps humains ; sinon null. */
+    ByteBuffer uv;
+    android.graphics.Bitmap skin, hair;
     final int nv, ni;
 
     private Body(int who, Race race, Part[] p, ByteBuffer v, IntBuffer i, int nv, int ni) {
@@ -99,6 +104,7 @@ final class Body {
                 p.sys = o.getInt("s");
                 p.mat = o.getString("m");
                 p.layer = o.optInt("k", 0);
+                p.tex = o.optInt("u", 0);
                 p.v0 = o.getInt("o");
                 p.vn = o.getInt("n");
                 p.i0 = o.getInt("i");
@@ -127,7 +133,8 @@ final class Body {
                     Look.set(p, o.getInt("q"), p.kind, p.kind >= Look.FUR ? 0 : p.kind == Look.FIBRE ? 0.2f : 0.1f);
                     // Truffe et coussinets accordés au pelage
                     if (race != null && p.kind == Look.HIDE) Look.set(p, race.leather(), Look.HIDE, 0);
-                } else Look.paint(p);
+                } else if (p.tex > 0) Look.set(p, 0xD6A184, p.tex == 1 ? Look.HIDE : p.tex == 2 ? Look.HAIR : Look.GLOBE, 0);
+                else Look.paint(p);
                 parts[i] = p;
             }
             ByteBuffer v = ByteBuffer.allocateDirect(nv * STRIDE).order(ByteOrder.nativeOrder());
@@ -172,7 +179,9 @@ final class Body {
             }
             ib.position(0);
             if (race != null && !race.plain()) reshape(parts, v, race);
-            return new Body(who, race, parts, v, ib, nv, ni);
+            Body b = new Body(who, race, parts, v, ib, nv, ni);
+            if (h[3] == '6') b.textures(c, in);
+            return b;
         }
     }
 
@@ -255,6 +264,27 @@ final class Body {
                 p.hi[k] = Math.max(hi[k], lo[k] + 1e-6f);
             }
             for (int i = 0; i < p.vn; i++) for (int k = 0; k < 3; k++) v.putShort((p.v0 + i) * STRIDE + k * 2, (short) Math.round((q[i * 3 + k] - lo[k]) / (p.hi[k] - lo[k]) * 65535));
+        }
+    }
+
+    private void textures(Context c, DataInputStream in) throws Exception {
+        int n = 0;
+        for (Part p : parts) if (p.tex > 0) n += p.vn;
+        uv = ByteBuffer.allocateDirect(nv * 4).order(ByteOrder.nativeOrder());
+        for (int k = 0; k < 2; k++) {
+            byte[][] z = planes(in, n);
+            int x = 0, q = 0;
+            for (Part p : parts) if (p.tex > 0) for (int i = p.v0; i < p.v0 + p.vn; i++) {
+                x += delta(z, q++);
+                uv.putShort(i * 4 + k * 2, (short) x);
+            }
+        }
+        String s = who == WOMAN ? "femme" : "homme";
+        try (InputStream a = c.getAssets().open("peau_" + s + ".webp"); InputStream b = c.getAssets().open("poils_" + s + ".webp")) {
+            skin = android.graphics.BitmapFactory.decodeStream(a);
+            android.graphics.BitmapFactory.Options q = new android.graphics.BitmapFactory.Options();
+            q.inPremultiplied = false;       // sinon les mèches fines noircissent
+            hair = android.graphics.BitmapFactory.decodeStream(b, null, q);
         }
     }
 

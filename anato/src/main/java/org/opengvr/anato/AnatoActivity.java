@@ -352,7 +352,10 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (i.hasExtra("seul")) model.isolateSystem(i.getIntExtra("systeme", 0));
         if (i.hasExtra("systeme")) openSystem(i.getIntExtra("systeme", 0));
         if (i.hasExtra("fiche")) openRace(model.body.race);
-        if (i.hasExtra("tete")) {
+        if (i.hasExtra("tete") && who != Body.CAT) {
+            view.aim(0, model.body.hi[1] - 0.14f, 0.02f);
+            view.look(i.getIntExtra("lacet", 25) / 57.3f, 0.02f, 0.62f);
+        } else if (i.hasExtra("tete")) {
             view.aim(0, 0.243f * Race.UNIT * model.body.race.size, 0.215f * Race.UNIT * model.body.race.size);
             view.look(i.getIntExtra("lacet", 30) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, 0.75f);
         } else if (i.hasExtra("lacet") && who == Body.CAT) view.look(i.getIntExtra("lacet", 0) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, i.getFloatExtra("distance", 2.7f));
@@ -803,6 +806,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     static final String CREDITS = "Homme : BodyParts3D, © The Database Center for Life Science (CC BY 4.0), repris et nommé par Z-Anatomy (CC BY-SA 4.0). Reins et prostate : Human Reference Atlas.\n\n"
             + "Femme : peau, seins, organes, bassin et repères du squelette du Human Reference Atlas (HuBMAP, d'après le Visible Human Project ; CC BY 4.0). Muscles, squelette, vaisseaux et nerfs : modèle Z-Anatomy déformé pour suivre ce corps. Leur position est donc une bonne approximation, pas un relevé.\n\n"
+            + "Peau, visages et cheveux : MakeHuman (CC0), ajustés au squelette et aux muscles, grain de la peau enrichi par un modèle de génération d'images (Qwen-Image-Edit, Apache 2.0). Ces personnes n'existent pas.\n\n"
             + "Chat : « Anatomie du chat » par Z-Anatomy, pour le service d'anatomie de VetAgro Sup, le Musée d'histoire de l'enseignement vétérinaire de Lyon et le service d'anatomie de la Faculté de médecine vétérinaire de l'Université de Montréal, avec le soutien de la Région Auvergne-Rhône-Alpes (CC BY-SA 4.0). Modèles : Gauthier Kervyn, Colline Brassard, Christophe Céleste. Références : « Felis catus 1952.10.20.1 », Phenome10K (CC BY-NC 4.0) ; « Cat vertebral column », Mammal Morphology Lab (CC BY).\n\n"
             + "Ajouts au chat : vaisseaux, nerfs, moelle, ganglions et glandes hormonales sont des tracés schématiques posés sur les repères du modèle. Les races sont des déformations illustratives. Pages des systèmes et des races rédigées pour AnatoGVR.\n\n"
             + "Nerfs crâniens : University of Dundee, CAHID (CC BY 4.0). Cerveau : Brainder et University of Washington.\n\n"

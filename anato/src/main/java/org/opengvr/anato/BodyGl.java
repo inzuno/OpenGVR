@@ -45,6 +45,25 @@ final class BodyGl {
             "else w=.35*vn(r*40.);" +
             "c=mix(c,uK1,clamp(w,0.,1.));if(k!=0&&k!=4&&k!=6){float u=max(smoothstep(-.25,-.75,N.y)*(1.-leg*.6),hd*smoothstep(.222,.208,r.y));c=mix(c,uK2,u*.8);}" +
             "if(uCoat.y>0.){float l=.03+uCoat.y*.10+.03*(n-.5);float b=smoothstep(l+.006,l-.006,r.y);b=max(b,smoothstep(.0,-.5,N.y+.35*(n-.5))*step(.25,uCoat.y)*(1.-hd));b=max(b,hd*smoothstep(.014,.008,abs(r.x)-max(0.,.225-r.y)*.8)*step(.42,uCoat.y));c=mix(c,vec3(.95,.93,.9),b*step(tl,.5));}return c;}\n";
+    /** Peau, cheveux et yeux humains : images plaquées. uTex : 1 peau, 2 poils, 3 yeux. */
+    private static final String VT = "#version 300 es\n" +
+            "layout(location=0) in vec3 aP;layout(location=1) in highp uint aI;layout(location=2) in vec2 aN;layout(location=5) in vec2 aT;uniform mat4 uVP;uniform highp sampler2D uPar;out vec3 vP,vN;out vec2 vT;flat out float vV,vS;\n" +
+            "void main(){int i=int(aI);ivec2 q=ivec2((i%256)*4,i/256);vec4 a=texelFetch(uPar,q,0),b=texelFetch(uPar,q+ivec2(1,0),0);vS=texelFetch(uPar,q+ivec2(2,0),0).a;vP=a.xyz+aP*b.xyz;" +
+            "vec3 n=vec3(aN,1.-abs(aN.x)-abs(aN.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);vN=normalize(n);vT=vec2(aT.x,1.-aT.y);vV=a.w;gl_Position=vV<=0.?vec4(2.,2.,2.,1.):uVP*vec4(vP,1.);}\n";
+    private static final String FT = "#version 300 es\nprecision highp float;in vec3 vP,vN;in vec2 vT;flat in float vV,vS;out vec4 o;uniform vec3 uEye,uKey,uFill;uniform vec4 uCut;uniform float uT;uniform highp int uTex;uniform sampler2D uImg,uN;\n" +
+            "float vn(vec3 x){vec3 i=floor(x),f=x-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy;vec2 r=textureLod(uN,(u+.5)/256.,0.).xy;return mix(r.x,r.y,f.z);}\n" +
+            "void main(){vec4 q=texture(uImg,vT);float al=1.;if(uTex==2){float w=fwidth(q.a)+.02;al=clamp((q.a-.38)/w+.5,0.,1.);if(al<.06)discard;}if(dot(uCut.xyz,vP)>uCut.w||vV<1.&&vn(vP*90.)>vV*1.1)discard;" +
+            "vec3 V=normalize(uEye-vP),N=normalize(vN),b=q.rgb*q.rgb;float d=length(uEye-vP);if(!gl_FrontFacing&&uTex==1&&dot(uCut.xyz,uCut.xyz)>.5){o=vec4(.80,.52,.42,1.);return;}if(dot(N,V)<0.)N=-N;" +
+            "float gl=.20,sh=18.,wr=.34;vec3 ss=vec3(.13,.036,.018);" +
+            // Peau : pores et petites variations, visibles de près seulement
+            "if(uTex==1){float near=clamp(1.5-d*1.3,0.,1.);float f=vn(vP*1500.),g=vn(vP*620.);b*=1.+near*(.10*(f-.5)+.08*(g-.5));N=normalize(N+(vec3(f,vn(vP*1500.+7.),vn(vP*1500.+13.))-.5)*.16*near);}" +
+            "else if(uTex==3){gl=1.5;sh=150.;wr=.2;ss=vec3(0.);b*=.62+.38*smoothstep(-.6,.5,dot(N,normalize(uKey-vec3(0.,.8,0.)*0.)));}else ss=b*.10;" +
+            "float nk=dot(N,uKey),kd=max(0.,(nk+wr)/(1.+wr)),fd=max(0.,(dot(N,uFill)+wr)/(1.+wr));vec3 H=normalize(uKey+V);float sp;" +
+            // Cheveux : reflet étiré en travers de la mèche
+            "if(uTex==2){vec3 px=dFdx(vP),py=dFdy(vP);vec2 tx=dFdx(vT),ty=dFdy(vT);vec3 T=normalize(py*tx.x-px*ty.x+1e-6);float th=dot(T,H),s=sqrt(max(0.,1.-th*th));sp=pow(s,70.)*.45*kd*(.4+q.g)+pow(s,14.)*.05;}else sp=pow(max(dot(N,H),0.),sh)*gl;" +
+            "float fr=pow(1.-max(dot(N,V),0.),4.);vec3 c=b*(vec3(1.18,1.12,1.03)*kd+vec3(.28,.33,.42)*fd+mix(vec3(.11,.085,.08),vec3(.17,.19,.23),N.y*.5+.5))+ss*(1.-abs(nk))*b*3.+vec3(1.,.97,.92)*sp*.42*(uTex==2?b*4.+.05:vec3(1.))+vec3(.5,.45,.45)*fr*.05;" +
+            "c=mix(c,vec3(1.,.72,.2)*(.35+.9*kd),vS*(.35+.10*sin(uT*4.)));c=c/(1.+max(c.r,max(c.g,c.b))*.18);o=vec4(sqrt(max(c,0.)),al);}\n";
+
     /** Pelage en coquilles : la peau est redessinée plusieurs fois, de plus en plus loin, et n'y laisse que des poils. */
     private static final String VF = "#version 300 es\n" +
             "layout(location=0) in vec3 aP;layout(location=1) in highp uint aI;layout(location=2) in vec2 aN;layout(location=3) in float aZ;layout(location=4) in float aE;\n" +
@@ -95,10 +114,12 @@ final class BodyGl {
             "c=mix(c,vec3(1.,.72,.2)*(.35+.9*kd)+vec3(.9,.7,.3)*fr,vC.a*(.42+.10*sin(uT*4.)));" +
             "c*=uDim;c=c/(1.+max(c.r,max(c.g,c.b))*.18);o=vec4(sqrt(max(c,0.)),1.);}\n";
 
-    private int prog, vao, tex, pFur;
+    private int prog, vao, tex, pFur, pTex;
+    private final int[] images = new int[2];
+    private final java.util.ArrayList<int[]> skins = new java.util.ArrayList<>();
     private final int[] progs = new int[2];
     private boolean fading;
-    private final int[] buf = new int[2];
+    private final int[] buf = new int[3];
     private int uVP, uPar, uPass, uEye, uKey, uFill, uCut, uT, uDim;
     private Model model;
     private FloatBuffer par;
@@ -114,6 +135,7 @@ final class BodyGl {
         String fs = FS.replace("%c", COAT + LID), vs = VS.replace("%l", LID);
         progs[0] = GlUtil.program(vs, fs.replace("%s", ""));
         progs[1] = GlUtil.program(vs, fs.replace("%s", "#define TROUS"));
+        pTex = GlUtil.program(VT, FT);
         pFur = GlUtil.program(VF, FF.replace("%c", COAT));
         noise();
         vao = 0;
@@ -176,7 +198,9 @@ final class BodyGl {
         int[] id = new int[1];
         if (vao != 0) {
             glDeleteVertexArrays(1, new int[]{vao}, 0);
-            glDeleteBuffers(2, buf, 0);
+            glDeleteBuffers(3, buf, 0);
+            if (images[0] != 0) glDeleteTextures(2, images, 0);
+            images[0] = images[1] = 0;
             glDeleteTextures(1, new int[]{tex}, 0);
             vao = 0;
         }
@@ -185,7 +209,7 @@ final class BodyGl {
         Body b = m.body;
         glGenVertexArrays(1, id, 0);
         vao = id[0];
-        glGenBuffers(2, buf, 0);
+        glGenBuffers(3, buf, 0);
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, buf[0]);
         b.vertices.position(0);
@@ -203,7 +227,26 @@ final class BodyGl {
         glVertexAttribPointer(3, 1, GL_UNSIGNED_BYTE, true, Body.STRIDE, 10);
         glEnableVertexAttribArray(4);
         glVertexAttribPointer(4, 1, GL_UNSIGNED_BYTE, true, Body.STRIDE, 11);
+        if (b.uv != null) {
+            glBindBuffer(GL_ARRAY_BUFFER, buf[2]);
+            b.uv.position(0);
+            glBufferData(GL_ARRAY_BUFFER, b.nv * 4, b.uv, GL_STATIC_DRAW);
+            glEnableVertexAttribArray(5);
+            glVertexAttribPointer(5, 2, GL_UNSIGNED_SHORT, true, 4, 0);
+        }
         glBindVertexArray(0);
+        if (b.uv != null) {
+            glGenTextures(2, images, 0);
+            for (int k = 0; k < 2; k++) {
+                glBindTexture(GL_TEXTURE_2D, images[k]);
+                android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, k == 0 ? b.skin : b.hair, 0);
+                glGenerateMipmap(GL_TEXTURE_2D);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4);      // filtrage anisotrope, ignoré s'il n'existe pas
+            }
+            glGetError();
+        }
         rows = (b.parts.length + ROW - 1) / ROW;
         par = ByteBuffer.allocateDirect(rows * ROW * 4 * 16).order(ByteOrder.nativeOrder()).asFloatBuffer();
         glGenTextures(1, id, 0);
@@ -271,6 +314,7 @@ final class BodyGl {
             for (int i = 0; i < 4; i++) pl[k][i] /= l;
         }
         triangles = 0;
+        skins.clear();
         runs(solid, model.vis, pl, eye, scale, margin, false);
         runs(clear, model.ghost, pl, eye, scale, margin, false);
         fur.clear();
@@ -296,12 +340,42 @@ final class BodyGl {
             if (r * 2 * px < 1.5f + tolerance) continue;
             int level = 0;
             for (int k = 0; k < (furry ? Math.min(1, p.lodError.length) : p.lodError.length); k++) if (p.lodError[k] * px < tol) level = k + 1;
+            if (p.tex > 0 && out == solid && model.body.uv != null) {
+                skins.add(new int[]{level == 0 ? p.i0 : p.lodStart[level - 1], 3 * (level == 0 ? p.tn : p.lodCount[level - 1]), p.tex});
+                triangles += skins.get(skins.size() - 1)[1] / 3;
+                continue;
+            }
             int i0 = level == 0 ? p.i0 : p.lodStart[level - 1], n = 3 * (level == 0 ? p.tn : p.lodCount[level - 1]);
             triangles += furry ? n / 3 * shells : n / 3;
             int[] c = cur[level];
             if (c != null && c[0] + c[1] == i0) c[1] += n;
             else out.add(cur[level] = new int[]{i0, n});
         }
+    }
+
+    private void drawSkins(float[] vp, float[] eye, float[] key, float[] fill, float[] c) {
+        int back = prog;
+        glUseProgram(pTex);
+        glUniformMatrix4fv(glGetUniformLocation(pTex, "uVP"), 1, false, vp, 0);
+        glUniform3f(glGetUniformLocation(pTex, "uEye"), eye[0], eye[1], eye[2]);
+        glUniform3f(glGetUniformLocation(pTex, "uKey"), key[0], key[1], key[2]);
+        glUniform3f(glGetUniformLocation(pTex, "uFill"), fill[0], fill[1], fill[2]);
+        glUniform4f(glGetUniformLocation(pTex, "uCut"), c == null ? 0 : c[0], c == null ? 0 : c[1], c == null ? 0 : c[2], c == null ? 1 : c[3]);
+        glUniform1f(glGetUniformLocation(pTex, "uT"), time);
+        glUniform1i(glGetUniformLocation(pTex, "uPar"), 0);
+        glUniform1i(glGetUniformLocation(pTex, "uN"), 3);
+        glUniform1i(glGetUniformLocation(pTex, "uImg"), 2);
+        glActiveTexture(GL_TEXTURE2);
+        // Bord des mèches adouci par l'anticrénelage, sans avoir à trier les triangles
+        for (int[] s : skins) {
+            glBindTexture(GL_TEXTURE_2D, images[s[2] == 1 ? 0 : 1]);
+            glUniform1i(glGetUniformLocation(pTex, "uTex"), s[2]);
+            if (s[2] == 2) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glDrawElements(GL_TRIANGLES, s[1], GL_UNSIGNED_INT, s[0] * 4);
+            glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        }
+        glActiveTexture(GL_TEXTURE0);
+        glUseProgram(back);
     }
 
     /** vp et eye dans le repère du corps ; key, fill : directions des deux lumières. */
@@ -329,6 +403,7 @@ final class BodyGl {
         glCullFace(GL_BACK);
         glUniform1i(uPass, 0);
         for (int[] r : solid) glDrawElements(GL_TRIANGLES, r[1], GL_UNSIGNED_INT, r[0] * 4);
+        if (!skins.isEmpty()) drawSkins(vp, eye, key, fill, c);
         if (!fur.isEmpty()) {
             Race r = model.body.race;
             use(pFur);
@@ -364,7 +439,7 @@ final class BodyGl {
         }
         // La structure choisie se devine à travers ce qui la cache
         int sel = model.selected;
-        if (sel >= 0 && model.vis[sel] > 0.5f && model.isolated == null && model.body.parts[sel].kind != Look.FUR) {
+        if (sel >= 0 && model.vis[sel] > 0.5f && model.isolated == null && model.body.parts[sel].kind != Look.FUR && model.body.parts[sel].tex == 0) {
             Body.Part p = model.body.parts[sel];
             glEnable(GL_BLEND);
             glEnable(GL_CULL_FACE);

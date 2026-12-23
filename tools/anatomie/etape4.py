@@ -150,13 +150,14 @@ def octa(n):
     x2 = (1 - np.abs(y)) * np.where(x >= 0, 1, -1); y2 = (1 - np.abs(x)) * np.where(y >= 0, 1, -1); x[m], y[m] = x2[m], y2[m]; return np.round(np.stack([x, y], 1) * 127).astype(np.int8)
 def write(out, sex, wiki, trad):
     # Sommets et indices rangés par composante, en différences successives : bien plus compressible
-    L = []; Q = []; O = []; Z_ = []; I = []; LX = []; nv = 0; ni = 0
+    L = []; Q = []; O = []; Z_ = []; I = []; LX = []; TU = []; nv = 0; ni = 0
     ctr = np.array([-.007 if sex == 'f' else 0, min(x['V'][:, 1].min() for x in out if x['en'] == 'HRA:skin'), -.05 if sex == 'f' else 0])
     for x in sorted(out, key=lambda x: (x['sys'], x.get('str', 0), x['en'], x['side'])):
-        V, F = x['V'] - ctr, x['F']; V, F, Nn = (V, F, normals(V, F)) if x['en'] == 'HRA:skin' else split(V, F)
+        V, F = x['V'] - ctr, x['F']; V, F, Nn = (V, F, x['N']) if 'N' in x else (V, F, normals(V, F)) if x['en'] == 'HRA:skin' else split(V, F)
         import meshoptimizer as mo
         F = F.astype(np.uint32); G_ = np.zeros_like(F.ravel()); mo.optimize_vertex_cache(G_, F.ravel().copy(), len(F) * 3, len(V)); F = G_.reshape(-1, 3).astype(np.int64)
         u, first = np.unique(F.ravel(), return_index=True); order = u[np.argsort(first)]; re_ = np.zeros(len(V), int); re_[order] = np.arange(len(order)); V, Nn, F = V[order], Nn[order], re_[F]
+        if 'UV' in x: TU.append(x['UV'][order])
         if len(V) > 65535: raise SystemExit('trop de sommets ' + x['en'])
         # Deux versions allégées : mêmes sommets, moins de triangles ; e = écart en millimètres
         # (calculées sans tenir compte des arêtes vives, qui bloqueraient la simplification)
@@ -168,10 +169,11 @@ def write(out, sex, wiki, trad):
             else: seen[iv[i]].append(i)
         Fw = rep[F]; Fw = Fw[(Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 0] != Fw[:, 2])].astype(np.uint32)
         size = float(np.ptp(V, axis=0).max())
+        if x.get('tex') == 1: Fw = F.astype(np.uint32)          # coutures de la texture respectées
         for ratio, lim in ((.25, .03), (.06, .12)):
-            if prev < 60 or len(Fw) < 60: break
+            if prev < 60 or len(Fw) < 60 or x.get('tex', 0) > 1: break
             goal = max(24, int(len(F) * ratio)) * 3; best = None
-            for sloppy in (False, True):
+            for sloppy in (False,) if x.get('tex') else (False, True):
                 D = np.zeros(len(Fw) * 3, np.uint32); er = np.zeros(1, np.float32)
                 m = mo.simplify_sloppy(D, Fw.ravel(), Vf, target_index_count=goal, target_error=lim, result_error=er) if sloppy else mo.simplify(D, Fw.ravel(), Vf, target_index_count=goal, target_error=lim, result_error=er, options=mo.SIMPLIFY_PRUNE)
                 if m >= 24 and (best is None or m < best[1]): best = (D[:m].copy(), m, float(er[0]))
@@ -181,6 +183,7 @@ def write(out, sex, wiki, trad):
         lo, hi = V.min(0), V.max(0); ext = np.maximum(hi - lo, 1e-6); Q.append(np.round((V - lo) / ext * 65535).astype(np.int64)); O.append(octa(Nn).astype(np.int64)); Z_.append(x['W'][cKDTree(x['V0'] - ctr).query(V)[1]] if x.get('W') is not None else np.zeros(len(V), np.uint8)); I.append(F.ravel().astype(np.int64))
         c = V - V.mean(0); w, U = np.linalg.eigh(c.T @ c); ax = U[:, 2]
         d = dict(e=x['en'], c=x['side'], s=x['sys'], m=x['mat'], o=nv, n=len(V), i=ni, t=len(F), lo=lo.round(5).tolist(), hi=(lo + ext).round(5).tolist(), ax=ax.round(3).tolist()); nv += len(V); ni += len(F) * 3
+        if x.get('tex'): d['u'] = x['tex']
         LX.append((d, lods))
         if 'str' in x: d['k'] = x['str']
         L.append(d)
@@ -196,7 +199,10 @@ def write(out, sex, wiki, trad):
     for k in range(2): parts.append(np.diff(O[:, k], prepend=0).astype(np.int8).tobytes())
     parts.append(np.diff(np.concatenate(Z_).astype(np.int64), prepend=0).astype(np.int8).tobytes())
     parts += zz(I)
-    h = json.dumps(L, ensure_ascii=False, separators=(',', ':')).encode(); raw = struct.pack('<4sIII', b'ANA4', len(h), nv, ni) + h + b''.join(parts); z_ = gzip.compress(raw, 9); print(sex, len(L), 'structures', full // 3, 'triangles', nv, 'sommets', len(raw) / 1e6, '->', len(z_) / 1e6, 'Mo')
+    if TU:
+        T = np.round(np.clip(np.concatenate(TU), 0, 1) * 65535).astype(np.int64)
+        for k in range(2): parts += zz(T[:, k])
+    h = json.dumps(L, ensure_ascii=False, separators=(',', ':')).encode(); raw = struct.pack('<4sIII', b'ANA6' if TU else b'ANA4', len(h), nv, ni) + h + b''.join(parts); z_ = gzip.compress(raw, 9); print(sex, len(L), 'structures', full // 3, 'triangles', nv, 'sommets', len(raw) / 1e6, '->', len(z_) / 1e6, 'Mo')
     open(f'{S}/build/{"femme" if sex == "f" else "homme"}.ana', 'wb').write(z_); return L
 if __name__ == '__main__':
     A = {}

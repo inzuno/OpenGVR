@@ -16,6 +16,11 @@ homme.ana, femme.ana — œuvres dérivées de :
 Modifications : maillages simplifiés et assemblés ; muscles, squelette, vaisseaux et nerfs déformés pour
 suivre le corps féminin du Human Reference Atlas ; peau masculine recalée sur le squelette Z-Anatomy.
 
+Surface des corps humains (peau, yeux, sourcils, cils, cheveux ; peau_*.webp, poils_*.webp) :
+- MakeHuman (makehumancommunity.org), maillage, peaux et coiffures, CC0 1.0, ajustés au squelette et aux muscles ;
+- grain de la peau enrichi avec Qwen-Image-Edit-2511 (modèle sous licence Apache 2.0), à partir de rendus de ces corps
+  vêtus. Les personnes représentées n'existent pas.
+
 chat.ana, textes_chat.json — œuvres dérivées de :
 - « Anatomie du chat » par Z-Anatomy pour le service d'anatomie du département de sciences fondamentales de
   VetAgro Sup, le Musée d'Histoire de l'enseignement vétérinaire de Lyon, et le service d'anatomie de la

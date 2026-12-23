@@ -14,6 +14,15 @@ chemins à adapter en tête de fichier) :
 8. `peau_f.py` puis `ecrire.py` : peau féminine resserrée sur les muscles (le relevé d'origine est celui
    d'une personne plus corpulente que le modèle musculaire).
 
+## La peau, les visages et les cheveux
+
+Source : MakeHuman et ses packs `makehuman_system_assets`, `hair01`, `skins01`, `skins02` (CC0), dans `mh/`.
+
+1. `mh_pose.py` : pose le corps MakeHuman sur les articulations du squelette ;
+2. `mh_ajuste.py` : l'ajuste à l'enveloppe des muscles, sans toucher au visage ;
+3. `peau_ia.py vues`, `humains.py` (ComfyUI, `gen.py`), `peau_ia.py report` : grain de peau réaliste, reporté sur la texture ;
+4. `peau_app.py` : écrit `homme.ana`, `femme.ana` et leurs textures.
+
 ## Le chat
 
 Source : dossiers `Fbx chat`, `Definitions/Cat` et `Resources` du dépôt `Z-Anatomy/Unity-app_Z-Anatomy`.

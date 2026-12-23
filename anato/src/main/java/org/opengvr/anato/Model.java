@@ -76,7 +76,7 @@ final class Model {
     }
 
     private boolean skin(Body.Part p) {
-        return body.cat() ? p.sys == Body.SKIN : p.key.equals("HRA:skin");
+        return body.cat() ? p.sys == Body.SKIN : p.tex > 0 || p.key.equals("HRA:skin");
     }
 
     /** 0 caché, 1 montré, 2 translucide. */

@@ -36,7 +36,7 @@ def strates(out):
     print('profonds', len(left))
     for x in cand: del x['gl']; x.setdefault('str', 4)
 def pelage(out):
-    sk = [x for x in out if x['kind'] == FUR]; LEN = [(r'narine', 0), ('palpébrale', .12), ('labiale|mentonn', .22), ('nasale', .16), ('auriculaire$', .3), ('infra-orbit|maxillaire$|buccale', .4), ('frontale|supra-orb|temporale|zygom|articulation temporo|massét', .5), ('pariétale|occipitale|mandibulaire|parotid|rétro', .8), ('phalange|doigts|interphal|métacarpoph|métatarsoph|du pied', .28), ('métacarpienne|métatars|carpienne|tarse|calcané', .34), ("avant-bras|jambe", .5), ('coude|olécr|genou|patell|poplit', .7), ('queue$', 1.35), ('racine de la queue|cluniale', 1.25), ('cou$|trachéale|sterno|brachioc|préscap|pectorales|pharyng|infrahy', 1.2), ('mammaire|xipho|inguinale|sternale|hypoch|abdominale', 1.1), ('anale|uro', .3), ('', 1.)]
+    sk = [x for x in out if x['kind'] == FUR]; LEN = [(r'narine', 0), ('palpébrale', .26), ('labiale|mentonn', .22), ('nasale', .16), ('auriculaire$', .3), ('infra-orbit|maxillaire$|buccale', .4), ('frontale|supra-orb|temporale|zygom|articulation temporo|massét', .5), ('pariétale|occipitale|mandibulaire|parotid|rétro', .8), ('phalange|doigts|interphal|métacarpoph|métatarsoph|du pied', .28), ('métacarpienne|métatars|carpienne|tarse|calcané', .34), ("avant-bras|jambe", .5), ('coude|olécr|genou|patell|poplit', .7), ('queue$', 1.35), ('racine de la queue|cluniale', 1.25), ('cou$|trachéale|sterno|brachioc|préscap|pectorales|pharyng|infrahy', 1.2), ('mammaire|xipho|inguinale|sternale|hypoch|abdominale', 1.1), ('anale|uro', .3), ('', 1.)]
     PT = [('auriculaire$', 1), ('narine|labiale|nasale|palpéb|infra-orb|mentonn', 1), ('maxillaire$|buccale|frontale|supra-orb|zygom', .7), ('queue$', 1), ('phalange|doigts|interphal|métacarp|métatars|carpienne|tarse|calcané|du pied', 1), ('avant-bras|jambe', .55), ('racine de la queue', .45), ('', 0)]
     V = np.concatenate([x['V'] for x in sk]); N = np.concatenate([x['N'] for x in sk]); a = []; b = []
     for x in sk:
@@ -115,5 +115,5 @@ def write(out, path):
 if __name__ == '__main__':
     A = pickle.load(open(S + '/build/chat_b.pkl', 'rb')); 
     if '-r' in sys.argv: A = pickle.load(open(S + '/build/chat_c.pkl', 'rb'))
-    else: strates(A); pelage(A); pickle.dump(A, open(S + '/build/chat_c.pkl', 'wb'))
+    else: A = [x for x in A if x['fr'] != 'Cils']; strates(A); pelage(A); pickle.dump(A, open(S + '/build/chat_c.pkl', 'wb'))
     write(A, S + '/build/chat.ana')

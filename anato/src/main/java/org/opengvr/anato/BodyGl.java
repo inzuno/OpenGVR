@@ -11,11 +11,19 @@ import java.nio.FloatBuffer;
 /** Rendu du corps : une seule paire de tampons, les réglages de chaque structure dans une petite texture. */
 final class BodyGl {
     private static final int ROW = 256;          // structures par ligne de la texture (4 points chacune)
-    private static final String VS = "#version 300 es\n" +
+    /**
+     * Paupières du chat, taillées sur le globe : positif dans l'ouverture en amande (direction du regard au centre,
+     * e.x vers l'extérieur de la tête). uLid : ouverture, inclinaison du coin externe, 1 si la peau est montrée.
+     */
+    private static final String LID = "uniform vec3 uLid;float lid(vec2 e){float c=cos(uLid.y),n=sin(uLid.y);e=vec2(c*e.x+n*e.y,c*e.y-n*e.x);float t=clamp(e.x/.65,-1.,1.),k=1.-t*t;" +
+            "return min(uLid.x*.80*pow(k,.62)*(1.-.10*t)-e.y,e.y+uLid.x*1.08*pow(k,.85))-max(0.,abs(e.x)-.65);}\n";
+    private static final String VS = "#version 300 es\n%l" +
             "layout(location=0) in vec3 aP;layout(location=1) in highp uint aI;layout(location=2) in vec2 aN;layout(location=3) in float aZ;layout(location=4) in float aE;\n" +
             "uniform mat4 uVP;uniform highp sampler2D uPar;uniform highp int uPass;out vec3 vP,vN;flat out vec4 vC;flat out vec4 vA;flat out vec3 vO;flat out float vV;out float vZ,vE;\n" +
             "void main(){vZ=aZ;vE=aE;int i=int(aI);ivec2 q=ivec2((i%256)*4,i/256);vec4 a=texelFetch(uPar,q,0),b=texelFetch(uPar,q+ivec2(1,0),0);vC=texelFetch(uPar,q+ivec2(2,0),0);vA=texelFetch(uPar,q+ivec2(3,0),0);" +
             "vO=a.xyz+b.xyz*.5;vP=a.xyz+aP*b.xyz;vec3 n=vec3(aN,1.-abs(aN.x)-abs(aN.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);vN=normalize(n);" +
+            // La paupière dépasse un peu du globe
+            "if(uLid.z>.5&&vA.w>9.5&&vA.w<10.5){vec3 D=normalize(vP-vO),A=normalize(vA.xyz),h=normalize(cross(vec3(0.,1.,0.),A));if(dot(D,A)>.05){vec2 e=vec2(dot(D,h)*sign(vO.x),dot(D,cross(A,h)));vP+=(vP-vO)*.075*smoothstep(.0,-.10,lid(e))*smoothstep(1.,.86,length(e));}}" +
             "vV=uPass==1?b.w:a.w;gl_Position=vV<=0.?vec4(2.,2.,2.,1.):uVP*vec4(vP,1.);}\n";
     /** Robe du chat : motif selon la position (mètres réels), extrémités (e), dessous plus clair. */
     private static final String COAT = "uniform vec3 uK0,uK1,uK2,uIris;uniform vec4 uCoat;uniform float uUnit;\n" +
@@ -69,7 +77,10 @@ final class BodyGl {
             "if(uCoat.z<.05){float w=vn(vP*vec3(26.,70.,46.)+vn(vP*20.)*2.);N=normalize(N+(vec3(w,vn(vP*70.+5.),vn(vP*54.+9.))-.5)*.34*(1.-vE*.5));skin*=.86+.22*w;}b=mix(skin,c*mix(.9,.62,smoothstep(.1,.4,vZ)),f);gl=mix(.22,.03,f);sh=16.;wrap=.32;sss=vec3(.10,.03,.018)*(1.-f);}" +
             "else if(k==9){gl=.2;sh=20.;wrap=.5;}" +
             "else if(k==10){vec3 D=normalize(vP-vO),A=normalize(vA.xyz),h=normalize(cross(vec3(0.,1.,0.),A)),u=cross(A,h);float a=dot(D,A),q=length(D-A*a);vec2 e=vec2(dot(D,h),dot(D,u));if(a>0.&&q<.72){float ray=vn(vec3(atan(e.y,e.x)*9.,q*6.,1.));b=uIris*uIris*(.55+.7*ray)*(1.25-.7*smoothstep(.45,.72,q));b=mix(b,uIris*uIris*vec3(1.35,1.15,.7),smoothstep(.36,.2,q)*.5);" +
-            "float p=length(e/vec2(.13,.40));b=mix(vec3(.004),b,smoothstep(.92,1.06,p));b=mix(b,vec3(.01),smoothstep(.66,.72,q));}else if(a>0.)b=mix(vec3(.02,.012,.01),b,smoothstep(.78,1.,q));gl=1.6;sh=190.;wrap=.15;if(uCoat.w>.5&&(a<=0.||q>.74)){b=mix(vec3(.012,.008,.007),uK0*uK0*.55,a<=0.?1.:smoothstep(.80,.94,q));gl=.05;}}" +
+            "float p=length(e/vec2(.23,.40));b=mix(vec3(.004),b,smoothstep(.92,1.06,p));b=mix(b,vec3(.01),smoothstep(.66,.72,q));}else if(a>0.)b=mix(vec3(.02,.012,.01),b,smoothstep(.78,1.,q));gl=1.6;sh=190.;wrap=.15;if(uLid.z>.5){float L=a<=0.?-1.:lid(vec2(e.x*sign(vO.x),e.y));" +
+            // Ombre de la paupière du haut, coin interne rosé, bord sombre et humide, puis le poil ras
+            "float w=smoothstep(.0,.16,L+.10*step(e.y,0.));b*=.35+.65*w;float cn=smoothstep(-.47,-.60,e.x*sign(vO.x))*step(0.,L);b=mix(b,vec3(.42,.16,.14),cn);" +
+            "if(L<0.){float r=smoothstep(-.10,-.065,L),up=step(0.,e.y);vec3 f=coat(vP,N,1.);f*=f;f*=.66+.5*vn(vP*vec3(420.,900.,420.));vec3 cl=coat(vP,vec3(0.,-1.,0.),0.);f=mix(f,mix(f,cl*cl,.55)*1.12,smoothstep(-.30,-.10,L)*(1.-step(3.5,uCoat.x)*step(uCoat.x,4.5)));f*=1.-.45*up*smoothstep(.035,.0,abs(L+.21));b=mix(f,vec3(.022,.014,.012),r);gl=mix(.03,.4,r);sh=mix(16.,60.,r);wrap=.34;}}}" +
             "float nk=dot(N,uKey),nf=dot(N,uFill);float kd=max(0.,(nk+wrap)/(1.+wrap)),fd=max(0.,(nf+wrap)/(1.+wrap));" +
             "vec3 H=normalize(uKey+V);float sp=pow(max(dot(N,H),0.),sh)*gl;float fr=pow(1.-max(dot(N,V),0.),4.);" +
             "vec3 c=b*(vec3(1.18,1.12,1.03)*kd+vec3(.28,.33,.42)*fd+mix(vec3(.10,.085,.08),vec3(.17,.19,.23),N.y*.5+.5))+sss*(1.-abs(nk))*.8+vec3(1.,.97,.92)*sp*.42+vec3(.5,.6,.75)*fr*(.08+gl*.22);" +
@@ -92,9 +103,9 @@ final class BodyGl {
     private int shownSelected = -2;
 
     void init() {
-        String fs = FS.replace("%c", COAT);
-        progs[0] = GlUtil.program(VS, fs.replace("%s", ""));
-        progs[1] = GlUtil.program(VS, fs.replace("%s", "#define TROUS"));
+        String fs = FS.replace("%c", COAT + LID), vs = VS.replace("%l", LID);
+        progs[0] = GlUtil.program(vs, fs.replace("%s", ""));
+        progs[1] = GlUtil.program(vs, fs.replace("%s", "#define TROUS"));
         pFur = GlUtil.program(VF, FF.replace("%c", COAT));
         noise();
         vao = 0;
@@ -115,6 +126,9 @@ final class BodyGl {
         uDim = glGetUniformLocation(prog, "uDim");
         glUniform1i(glGetUniformLocation(prog, "uN"), 3);
         Race r = model == null ? null : model.body.race;
+        // Tête ronde : yeux ronds et droits ; tête en triangle : yeux en amande, plus inclinés
+        float k = r == null ? 0 : Math.max(0, Math.min(1, (r.head - 0.84f) / 0.33f));
+        glUniform3f(glGetUniformLocation(prog, "uLid"), 0.43f + 0.10f * k, 0.38f - 0.20f * k, r != null && model.stage == 0 ? 1 : 0);
         if (r == null) return;
         rgb("uK0", r.colors[0]);
         rgb("uK1", r.colors[1]);

@@ -65,9 +65,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     private final MessagePanel menu = new MessagePanel(1400, 1500, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
-            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8, O_NIGHT = 9;
+            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8, O_NIGHT = 9, O_LIMIT = 10;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
-            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes", "Mode nuit (rouge)");
+            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes", "Mode nuit (rouge)", "Étoiles visibles (magnitude)");
     private final DestPanel dests = new DestPanel();
     private final MessagePanel info = new MessagePanel(1400, 1500, 52);
     private final LabelPanel label = new LabelPanel();
@@ -267,6 +267,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         scene.showerMode = pref("star_showers", 1);
         scene.nightMode = pref("star_night", 0) == 1;
         options.setValue(O_NIGHT, scene.nightMode ? "Oui" : "Non", -1);
+        int li = StarScene.limitIndex(pref("star_limit", 60));
+        scene.starLimit = StarScene.LIMITS[li] / 10f;
+        options.setValue(O_LIMIT, StarScene.LIMIT_NAMES[li].replace(" (heure et Lune)", ""), -1);
         options.setValue(O_SHOWERS, new String[]{"Masquées", "Actives", "Toutes"}[scene.showerMode], -1);
         options.setValue(O_ECLIPTIC, scene.showEcliptic ? "Oui" : "Non", -1);
         scene.compassOn = compass;
@@ -302,6 +305,11 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             case O_NORTH:
                 prefs.edit().putInt("star_north", Math.max(-180, Math.min(180, pref("star_north", 0) + dir * 2))).apply();
                 break;
+            case O_LIMIT: {
+                int n = StarScene.LIMITS.length, k = (StarScene.limitIndex(pref("star_limit", 60)) + dir + n) % n;
+                prefs.edit().putInt("star_limit", StarScene.LIMITS[k]).apply();
+                break;
+            }
             case O_NIGHT:
                 prefs.edit().putInt("star_night", 1 - pref("star_night", 0)).apply();
                 break;

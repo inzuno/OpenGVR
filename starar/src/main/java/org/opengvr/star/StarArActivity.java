@@ -476,6 +476,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         public void onSurfaceChanged(GL10 gl, int w, int h) {
             GLES20.glViewport(0, 0, w, h);
             aspect = (float) w / Math.max(1, h);
+            scene.starScale = Math.max(1, Math.min(w, h) / 600f);
         }
 
         @Override
@@ -736,6 +737,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private void applyOptions() {
         scene.viewMode = Math.max(0, Math.min(2, pref("star_view", 1)));
         scene.constellationMode = pref("star_constellations", 1);
+        scene.starLimit = StarScene.LIMITS[StarScene.limitIndex(pref("star_limit", 60))] / 10f;
         scene.constellationLight = pref("star_const_light", 60) / 100f;
         scene.showGround = pref("star_ground", 1) == 1;
         scene.showEcliptic = pref("star_ecliptic", 1) == 1;
@@ -934,6 +936,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         });
 
         section("Affichage");
+        int li = StarScene.limitIndex(pref("star_limit", 60));
+        row("Étoiles visibles (magnitude)", li == 0 ? "automatique : " + (scene.currentLimit() < 0 ? "aucune"
+                        : SkyGuide.fmt(scene.currentLimit(), 1)) : StarScene.LIMIT_NAMES[li], () ->
+                choose("Étoiles visibles, jusqu'à la magnitude…", StarScene.LIMIT_NAMES, li,
+                        k -> prefs.edit().putInt("star_limit", StarScene.LIMITS[k]).apply()));
         row("Constellations", consNames[scene.constellationMode].toLowerCase(java.util.Locale.FRANCE), () ->
                 choose("Lignes des constellations", consNames, scene.constellationMode,
                         k -> prefs.edit().putInt("star_constellations", k).apply()));

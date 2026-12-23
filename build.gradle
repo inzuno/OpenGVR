@@ -17,3 +17,10 @@ allprojects {
         maven { url 'https://maven.mozilla.org/maven2/' }
     }
 }
+
+// Versions x.y.z : z augmente à chaque petite itération, y à chaque lot de nouveautés. Le code Android
+// (qui doit toujours croître) s'en déduit : 0.2.3 -> 203.
+ext.versionCodeOf = { String v ->
+    def p = v.tokenize('.')*.toInteger()
+    p[0] * 10000 + p[1] * 100 + p[2]
+}

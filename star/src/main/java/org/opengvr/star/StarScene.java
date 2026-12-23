@@ -51,6 +51,50 @@ public class StarScene implements VrScene {
     public volatile boolean blackHoleEnhanced = true;
     /** Lignes des constellations : 0 non, 1 toutes, 2 seulement la visée. */
     public volatile int constellationMode = 1;
+    /** Étoiles visibles : magnitude limite choisie, ou 0 = automatique (hauteur du Soleil et clarté de la Lune). */
+    public volatile float starLimit = 6;
+    /** Grosseur des étoiles (écran de téléphone : plus de pixels, donc points plus gros). */
+    public volatile float starScale = 1;
+    /** Choix proposés dans les réglages : valeur enregistrée (magnitude × 10, 0 = automatique) et nom. */
+    public static final int[] LIMITS = {0, 20, 30, 40, 50, 60, 65, 70, 80};
+    public static final String[] LIMIT_NAMES = {"Automatique (heure et Lune)", "2 · grande ville", "3 · ville", "4 · banlieue",
+            "5 · village", "6 · campagne", "6,5 · ciel très noir", "7 · montagne", "8 · aux jumelles"};
+
+    /** Rang du choix enregistré. */
+    public static int limitIndex(int pref) {
+        for (int i = 0; i < LIMITS.length; i++) {
+            if (LIMITS[i] == pref) {
+                return i;
+            }
+        }
+        return 5;
+    }
+
+    /** Magnitude limite en ce moment. */
+    public float currentLimit() {
+        return starLimit > 0 ? starLimit : autoLimit;
+    }
+
+    private volatile float autoLimit = 6;
+    private static final DeepSky.Obj[] NO_DEEP_SKY = {};
+
+    /**
+     * Magnitude visible à l'œil nu selon la hauteur du Soleil (du plein jour à la nuit noire, 18° sous
+     * l'horizon), diminuée par la Lune quand elle est haute et bien éclairée. Valeurs usuelles arrondies.
+     */
+    private void updateAutoLimit() {
+        double sun = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, sunAlt))));
+        double[][] t = {{-18, 6.2}, {-15, 5.5}, {-12, 4.5}, {-9, 3.0}, {-6, 1.2}, {-3, -1}, {0, -3}};
+        double m = sun <= -18 ? 6.2 : -3;
+        for (int i = 0; i + 1 < t.length; i++) {
+            if (sun > t[i][0] && sun <= t[i + 1][0]) {
+                m = t[i][1] + (t[i + 1][1] - t[i][1]) * (sun - t[i][0]) / (t[i + 1][0] - t[i][0]);
+            }
+        }
+        float[] s = eph.dir[Ephemeris.SUN], l = eph.dir[Ephemeris.MOON];
+        double lit = (1 - (s[0] * l[0] + s[1] * l[1] + s[2] * l[2])) / 2, up = mul(skyToLocal, l)[1];
+        autoLimit = (float) (m - 1.8 * lit * lit * Math.max(0, Math.min(1, up * 2.5)));
+    }
     /** Constellation visée signalée pendant un voyage (coupé dans StarAR : loin de la Terre, viser n'a pas de sens). */
     public volatile boolean visitPointing = true;
     public volatile float constellationLight = 0.6f;
@@ -652,6 +696,7 @@ public class StarScene implements VrScene {
             System.arraycopy(w, 0, bodyWorld[i], 0, 3);
         }
         sunAlt = mul(skyToLocal, eph.dir[Ephemeris.SUN])[1];
+        updateAutoLimit();
 
         // Visée : astre du système solaire, puis étoile nommée, puis constellation
         float[] sd = mulT(skyToWorld, aimD[0], aimD[1], aimD[2]);
@@ -666,7 +711,7 @@ public class StarScene implements VrScene {
         }
         aimedBody = body;
         int dso = -1;
-        if (body < 0) {
+        if (body < 0 && (currentLimit() >= 4 || targetName != null)) {
             float bd = (float) Math.cos(Math.toRadians(2.5));
             for (int i = 0; i < DeepSky.ALL.length; i++) {
                 float[] v = DeepSky.ALL[i].dir();
@@ -696,6 +741,9 @@ public class StarScene implements VrScene {
         }
         aimedShower = shower;
         aimedStar = body < 0 && dso < 0 && sky != null ? sky.starAt(sd[0], sd[1], sd[2], 1.5f) : null;
+        if (aimedStar != null && aimedStar.mag > currentLimit() && targetName == null) {
+            aimedStar = null;   // trop faible pour être montrée en ce moment
+        }
         aimedConstellation = gfx.constellationAt(sd[0], sd[1], sd[2]);
         visibleConstellation = aimedConstellation;
         // Hauteur et azimut réels du point visé
@@ -779,7 +827,11 @@ public class StarScene implements VrScene {
 
     private void drawObserve(int eye, float[] view, float[] proj) {
         boolean ar = viewMode != VIEW_VR;
-        float day = Math.max(0, Math.min(1, (sunAlt + 0.1f) / 0.25f));   // 0 nuit, 1 plein jour
+        // 0 nuit, 1 plein jour ; magnitude choisie à la main : ciel noir à toute heure, comme au planétarium
+        float day = starLimit > 0 ? 0 : Math.max(0, Math.min(1, (sunAlt + 0.1f) / 0.25f));
+        float limit = currentLimit();
+        gfx.starLimit = limit;
+        gfx.starScale = starScale;
         if (ar) {
             GLES20.glClearColor(0, 0, 0, 1);
         } else {
@@ -796,10 +848,9 @@ public class StarScene implements VrScene {
         }
         boolean overlay = viewMode != VIEW_AR;
         if (!ar) {
-            gfx.drawMilkyWay(skyView, proj, 1.5f * (1 - day));
-            gfx.pointBrightness = Math.max(0.06f, 1 - day * 0.95f);
+            // La Voie lactée apparaît vers la magnitude 4,5 et s'éclaircit avec la noirceur du ciel
+            gfx.drawMilkyWay(skyView, proj, 1.5f * Math.max(0, Math.min(1.4f, (limit - 3.6f) / 2.4f)));
             gfx.drawStars(skyView, proj);
-            gfx.pointBrightness = 1f;
         } else if (overlay) {
             // Superposition : étoiles atténuées sur l'image de la caméra
             gfx.pointBrightness = 0.55f;
@@ -826,7 +877,7 @@ public class StarScene implements VrScene {
         if (overlay) {
             // Objets du ciel profond : petites taches laiteuses
             gfx.clearBatch();
-            for (DeepSky.Obj o : DeepSky.ALL) {
+            for (DeepSky.Obj o : limit >= 4 ? DeepSky.ALL : NO_DEEP_SKY) {   // noyés dans un ciel clair
                 float[] w = mul(skyToWorld, o.dir());
                 gfx.glow(w[0] * 50, w[1] * 50, w[2] * 50, 0.75f, 0.8f, 1f, 0.35f, 0.9f);
             }
@@ -1380,6 +1431,8 @@ public class StarScene implements VrScene {
     private void drawCelestial(float[] rotView, float[] proj) {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         gfx.drawMilkyWay(rotView, proj, 1.5f);
+        gfx.starLimit = Math.max(6, starLimit);   // dans l'espace, toujours un ciel noir
+        gfx.starScale = starScale;
         gfx.drawStars(rotView, proj);
         if (constellationMode == 1) {
             gfx.drawConstellations(rotView, proj, constellationLight, -1);

@@ -9,8 +9,8 @@ android {
         applicationId "org.opengvr.web"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName "0.1"
+        versionCode versionCodeOf("0.4.2")
+        versionName "0.4.2"
     }
 
     // Signature « release » : clé personnelle, hors du dépôt (~/.gradle/gradle.properties)

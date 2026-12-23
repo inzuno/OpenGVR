@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
 Prépare la carte du ciel de BlasterGVR à partir des données de d3-celestial (licence BSD,
-https://github.com/ofrohn/d3-celestial) : étoiles jusqu'à la magnitude 6 (position, éclat,
+https://github.com/ofrohn/d3-celestial) : étoiles (position, éclat,
 couleur d'après l'indice B-V) et lignes / noms des constellations.
 
-Usage : make_sky.py <dossier des .json d3-celestial> <dossier assets/ciel de sortie>
+Usage : make_sky.py <dossier des .json d3-celestial> <dossier assets/ciel de sortie> [8]
+
+Avec « 8 » (StarGVR et StarAR) : catalogue jusqu'à la magnitude 8, et le dernier champ de chaque
+étoile est sa magnitude au lieu de sa taille à l'écran ; les étoiles sont triées par éclat.
 
 Repère du jeu : y = pôle nord céleste, x = ascension droite 0 h, z = -(AD 6 h) (main droite).
 """
@@ -38,8 +41,8 @@ def bv_to_rgb(bv):
     return [0.55 * x + 0.45 for x in c]
 
 
-def main(src, out):
-    stars = json.load(open(f"{src}/stars.6.json"))["features"]
+def main(src, out, deep=False):
+    stars = json.load(open(f"{src}/stars.{8 if deep else 6}.json"))["features"]
     rows = []
     for f in stars:
         ra, dec = f["geometry"]["coordinates"]
@@ -52,9 +55,9 @@ def main(src, out):
         r, g, b = bv_to_rgb(bv)
         # Éclat : les plus brillantes plus grosses et plus intenses (magnitude -1,5 à 6)
         size = max(1.2, min(7.0, 5.6 - 0.72 * mag))
-        alpha = max(0.18, min(1.0, 1.1 - 0.14 * mag))
-        rows.append((x, y, z, r, g, b, alpha, size))
-    rows.sort(key=lambda s: -s[7])
+        alpha = max(0.10 if deep else 0.18, min(1.0, 1.1 - 0.14 * mag))
+        rows.append((x, y, z, r, g, b, alpha, mag if deep else size))
+    rows.sort(key=lambda s: s[7] if deep else -s[7])
     with open(f"{out}/etoiles.bin", "wb") as o:
         o.write(struct.pack(">i", len(rows)))
         for s in rows:
@@ -88,4 +91,4 @@ def main(src, out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], len(sys.argv) > 3)

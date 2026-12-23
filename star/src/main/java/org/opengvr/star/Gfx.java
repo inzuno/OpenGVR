@@ -208,6 +208,12 @@ public class Gfx {
     public Mesh sphere, smallSphere, ring, thinRing, planet, cube, annulus;
     private FloatBuffer stars;
     private int starCount;
+    private float[] starMag = new float[0], starData;
+    private float starScaleUsed;
+    /** Magnitude de l'étoile la plus faible dessinée (6 = à l'œil nu sous un bon ciel ; le catalogue va à 8). */
+    public float starLimit = 6;
+    /** Grosseur des étoiles : 1 pour une image de casque, plus sur un écran de téléphone très fin. */
+    public float starScale = 1;
     private final FloatBuffer quad = GlUtil.floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private final float[] mvp = new float[16];
     private final float[] tmp = new float[16], tmp2 = new float[16];
@@ -481,13 +487,17 @@ public class Gfx {
                 for (int k = 0; k < 8; k++) {
                     s[i * 8 + k] = in.readFloat();
                 }
-                // Position à 90 m ; taille en pixels fixe (négative = taille fixe pour le shader)
+                // Position à 90 m ; dernier champ : magnitude (étoiles triées de la plus brillante à la plus faible)
                 s[i * 8] *= 90;
                 s[i * 8 + 1] *= 90;
                 s[i * 8 + 2] *= 90;
-                s[i * 8 + 7] = -s[i * 8 + 7];
             }
-            stars = GlUtil.floats(s);
+            starMag = new float[n];
+            for (int i = 0; i < n; i++) {
+                starMag[i] = s[i * 8 + 7];
+            }
+            starData = s;
+            starScaleUsed = 0;
             starCount = n;
         } catch (Exception ignored) {
         }
@@ -532,9 +542,13 @@ public class Gfx {
         if (milkyWay == 0) {
             return;
         }
+        if (brightness <= 0.01f) {
+            return;
+        }
         useTexture(milkyWay, 3);
+        // Alpha à peine sous 1 : lumière ajoutée au fond, sans effacer un ciel bleu ou crépusculaire
         drawMesh(rotationOnlyView, proj, planet, 0, 0, 0, 95, 95, 95, 0, 0,
-                new float[]{brightness, brightness, brightness}, null, new float[]{0, 0, 0}, 1f, 0);
+                new float[]{brightness, brightness, brightness}, null, new float[]{0, 0, 0}, 0.999f, 0);
     }
 
     /** Lignes des constellations (à l'infini) : toutes (only = -1) ou une seule. */
@@ -686,7 +700,32 @@ public class Gfx {
 
     /** Étoiles, à l'infini (la vue sans translation). */
     public void drawStars(float[] rotationOnlyView, float[] proj) {
-        drawPoints(rotationOnlyView, proj, stars, starCount);
+        if (starData == null) {
+            return;
+        }
+        if (starScaleUsed != starScale) {
+            // Taille en pixels fixe (négative = taille fixe pour le shader)
+            starScaleUsed = starScale;
+            float[] d = starData.clone();
+            for (int i = 0; i < starCount; i++) {
+                float size = Math.max(1.2f, Math.min(7f, 5.6f - 0.72f * starMag[i]));
+                d[i * 8 + 7] = -Math.max(1.2f, size * starScale);
+            }
+            stars = GlUtil.floats(d);
+        }
+        // Étoiles triées : on s'arrête à la magnitude limite
+        int lo = 0, hi = starCount;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (starMag[mid] <= starLimit) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        if (lo > 0) {
+            drawPoints(rotationOnlyView, proj, stars, lo);
+        }
     }
 
     /** Ajoute une lueur au lot de l'image (rayon en mètres). */

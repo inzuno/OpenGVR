@@ -4,7 +4,7 @@ import java.util.regex.Pattern;
 
 /** Couleur et matière de chaque structure. */
 final class Look {
-    static final int PLAIN = 0, FIBRE = 1, BONY = 2, HIDE = 3, WET = 4, PIPE = 5, WHITE = 6, FAT = 7;
+    static final int PLAIN = 0, FIBRE = 1, BONY = 2, HIDE = 3, WET = 4, PIPE = 5, WHITE = 6, FAT = 7, FUR = 8, HAIR = 9, GLOBE = 10;
 
     private Look() {
     }
@@ -35,7 +35,7 @@ final class Look {
         for (int i = 0; i < P.length; i++) P[i] = Pattern.compile((String) RULES[i][0]);
     }
 
-    private static void set(Body.Part p, int c, int kind, float jitter) {
+    static void set(Body.Part p, int c, int kind, float jitter) {
         java.util.Random r = new java.util.Random(p.key.hashCode() * 31L);
         float j = 1 + (r.nextFloat() - 0.5f) * jitter, w = (r.nextFloat() - 0.5f) * jitter * 0.6f;
         p.rgb = new float[]{Math.min(1, ((c >> 16) & 255) / 255f * (j + w)), Math.min(1, ((c >> 8) & 255) / 255f * j), Math.min(1, (c & 255) / 255f * (j - w))};

@@ -32,6 +32,8 @@ final class Body {
         int index;
         float[] rgb;
         int kind;
+        /** Repères calculés d'avance pour le chat (voir les constantes ci-dessous), ou -1. */
+        int flags = -1;
 
         float size() {
             return Math.max(hi[0] - lo[0], Math.max(hi[1] - lo[1], hi[2] - lo[2]));
@@ -42,28 +44,47 @@ final class Body {
         }
     }
 
+    static final int CAGE = 1, GREAT = 2, COVER = 4, CENTRAL = 8, KEEP = 32, OUTSIDE = 64, SCHEMA = 128;
+    static final int MAN = 0, WOMAN = 1, CAT = 2;
     static final int STRIDE = 12;
-    final boolean female;
+    final int who;
+    final Race race;
+    /** Étendue du corps (repère du corps). */
+    final float[] lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
     final Part[] parts;
     final ByteBuffer vertices;
     final IntBuffer indices;
     final int nv, ni;
 
-    private Body(boolean f, Part[] p, ByteBuffer v, IntBuffer i, int nv, int ni) {
-        female = f;
+    private Body(int who, Race race, Part[] p, ByteBuffer v, IntBuffer i, int nv, int ni) {
+        this.who = who;
+        this.race = race;
         parts = p;
         vertices = v;
         indices = i;
         this.nv = nv;
         this.ni = ni;
+        for (Part q : p) for (int k = 0; k < 3; k++) {
+            lo[k] = Math.min(lo[k], q.lo[k]);
+            hi[k] = Math.max(hi[k], q.hi[k]);
+        }
     }
 
-    static Body load(Context c, boolean female) throws Exception {
-        try (InputStream raw = c.getAssets().open(female ? "femme.ana" : "homme.ana");
+    boolean cat() {
+        return who == CAT;
+    }
+
+    static String sysName(int who, int s) {
+        return who == CAT && s == SKIN ? "Peau et pelage" : SYS[s];
+    }
+
+    static Body load(Context c, int who, Race race) throws Exception {
+        try (InputStream raw = c.getAssets().open(who == CAT ? "chat.ana" : who == WOMAN ? "femme.ana" : "homme.ana");
              DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(raw, 1 << 16), 1 << 16))) {
             byte[] h = new byte[16];
             in.readFully(h);
             ByteBuffer hb = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN);
+            boolean two = h[3] == '5';       // second octet par sommet : extrémités du pelage
             int hl = hb.getInt(4), nv = hb.getInt(8), ni = hb.getInt(12);
             byte[] js = new byte[hl];
             in.readFully(js);
@@ -100,7 +121,11 @@ final class Body {
                         p.lodError[k] = (float) l.getJSONArray(k).getDouble(2) / 1000f;
                     }
                 }
-                Look.paint(p);
+                if (o.has("g")) {
+                    p.flags = o.getInt("g");
+                    p.kind = o.getInt("h");
+                    Look.set(p, o.getInt("q"), p.kind, p.kind >= Look.FUR ? 0 : p.kind == Look.FIBRE ? 0.2f : 0.1f);
+                } else Look.paint(p);
                 parts[i] = p;
             }
             ByteBuffer v = ByteBuffer.allocateDirect(nv * STRIDE).order(ByteOrder.nativeOrder());
@@ -115,7 +140,7 @@ final class Body {
             for (Part p : parts) for (int i = p.v0; i < p.v0 + p.vn; i++) v.putShort(i * STRIDE + 6, (short) p.index);
             byte[] n = new byte[nv];
             // Normale (2 octets), puis zone secondaire : tendon, cartilage, racine...
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < (two ? 4 : 3); k++) {
                 in.readFully(n);
                 byte x = 0;
                 for (int i = 0; i < nv; i++) {
@@ -144,7 +169,90 @@ final class Body {
                 }
             }
             ib.position(0);
-            return new Body(female, parts, v, ib, nv, ni);
+            if (race != null && !race.plain()) reshape(parts, v, race);
+            return new Body(who, race, parts, v, ib, nv, ni);
+        }
+    }
+
+    /** Donne au chat les proportions de la race : positions et normales recalculées, structure par structure. */
+    private static void reshape(Part[] parts, ByteBuffer v, Race race) {
+        float[] line = new float[48];
+        int n = 0;
+        for (int id = 7600; id < 7616; id++) for (Part p : parts) if (p.key.equals("CHAT:" + id)) {
+            for (int k = 0; k < 3; k++) line[n++] = (p.lo[k] + p.hi[k]) / 2 / Race.UNIT;
+        }
+        race.tailLine(java.util.Arrays.copyOf(line, n));
+        float[] a = new float[3], b = new float[3], c = new float[3], d = new float[3], nn = new float[3], q = {};
+        final float h = 0.002f;
+        for (Part p : parts) {
+            if (q.length < p.vn * 3) q = new float[p.vn * 3];
+            boolean eye = p.kind == Look.GLOBE;
+            float[] mid = {(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2}, to = mid.clone();
+            if (eye) race.warp(to);
+            float[] lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
+            for (int i = 0; i < p.vn; i++) {
+                int o = (p.v0 + i) * STRIDE;
+                for (int k = 0; k < 3; k++) a[k] = p.lo[k] + (v.getShort(o + k * 2) & 0xFFFF) / 65535f * (p.hi[k] - p.lo[k]);
+                if (eye) for (int k = 0; k < 3; k++) a[k] = to[k] + (a[k] - mid[k]) * race.eyeScale();      // l'œil reste rond
+                else {
+                    // Normale : deux tangentes déformées, puis produit vectoriel
+                    float nx = v.get(o + 8) / 127f, ny = v.get(o + 9) / 127f, nz = 1 - Math.abs(nx) - Math.abs(ny);
+                    if (nz < 0) {
+                        float t = (1 - Math.abs(ny)) * (nx >= 0 ? 1 : -1);
+                        ny = (1 - Math.abs(nx)) * (ny >= 0 ? 1 : -1);
+                        nx = t;
+                    }
+                    float ux = Math.abs(nx) < 0.6f * (Math.abs(ny) + Math.abs(nz)) ? 1 : 0, uy = 1 - ux;
+                    float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+                    nx /= l;
+                    ny /= l;
+                    nz /= l;
+                    float tx = uy * nz, ty = -ux * nz, tz = ux * ny - uy * nx;
+                    l = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
+                    tx /= l;
+                    ty /= l;
+                    tz /= l;
+                    float sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
+                    b[0] = a[0] + tx * h;
+                    b[1] = a[1] + ty * h;
+                    b[2] = a[2] + tz * h;
+                    c[0] = a[0] + sx * h;
+                    c[1] = a[1] + sy * h;
+                    c[2] = a[2] + sz * h;
+                    race.warp(a);
+                    race.warp(b);
+                    race.warp(c);
+                    for (int k = 0; k < 3; k++) {
+                        b[k] -= a[k];
+                        c[k] -= a[k];
+                    }
+                    nn[0] = b[1] * c[2] - b[2] * c[1];
+                    nn[1] = b[2] * c[0] - b[0] * c[2];
+                    nn[2] = b[0] * c[1] - b[1] * c[0];
+                    float s = Math.abs(nn[0]) + Math.abs(nn[1]) + Math.abs(nn[2]);
+                    if (s > 1e-14f) {
+                        nx = nn[0] / s;
+                        ny = nn[1] / s;
+                        if (nn[2] < 0) {
+                            float t = (1 - Math.abs(ny)) * (nx >= 0 ? 1 : -1);
+                            ny = (1 - Math.abs(nx)) * (ny >= 0 ? 1 : -1);
+                            nx = t;
+                        }
+                        v.put(o + 8, (byte) Math.round(nx * 127));
+                        v.put(o + 9, (byte) Math.round(ny * 127));
+                    }
+                }
+                for (int k = 0; k < 3; k++) {
+                    q[i * 3 + k] = a[k];
+                    lo[k] = Math.min(lo[k], a[k]);
+                    hi[k] = Math.max(hi[k], a[k]);
+                }
+            }
+            for (int k = 0; k < 3; k++) {
+                p.lo[k] = lo[k];
+                p.hi[k] = Math.max(hi[k], lo[k] + 1e-6f);
+            }
+            for (int i = 0; i < p.vn; i++) for (int k = 0; k < 3; k++) v.putShort((p.v0 + i) * STRIDE + k * 2, (short) Math.round((q[i * 3 + k] - lo[k]) / (p.hi[k] - lo[k]) * 65535));
         }
     }
 

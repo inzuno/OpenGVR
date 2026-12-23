@@ -12,22 +12,51 @@ import java.nio.FloatBuffer;
 final class BodyGl {
     private static final int ROW = 256;          // structures par ligne de la texture (4 points chacune)
     private static final String VS = "#version 300 es\n" +
-            "layout(location=0) in vec3 aP;layout(location=1) in highp uint aI;layout(location=2) in vec2 aN;layout(location=3) in float aZ;\n" +
-            "uniform mat4 uVP;uniform highp sampler2D uPar;uniform highp int uPass;out vec3 vP,vN;flat out vec4 vC;flat out vec4 vA;flat out float vV;out float vZ;\n" +
-            "void main(){vZ=aZ;int i=int(aI);ivec2 q=ivec2((i%256)*4,i/256);vec4 a=texelFetch(uPar,q,0),b=texelFetch(uPar,q+ivec2(1,0),0);vC=texelFetch(uPar,q+ivec2(2,0),0);vA=texelFetch(uPar,q+ivec2(3,0),0);" +
-            "vP=a.xyz+aP*b.xyz;vec3 n=vec3(aN,1.-abs(aN.x)-abs(aN.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);vN=normalize(n);" +
+            "layout(location=0) in vec3 aP;layout(location=1) in highp uint aI;layout(location=2) in vec2 aN;layout(location=3) in float aZ;layout(location=4) in float aE;\n" +
+            "uniform mat4 uVP;uniform highp sampler2D uPar;uniform highp int uPass;out vec3 vP,vN;flat out vec4 vC;flat out vec4 vA;flat out vec3 vO;flat out float vV;out float vZ,vE;\n" +
+            "void main(){vZ=aZ;vE=aE;int i=int(aI);ivec2 q=ivec2((i%256)*4,i/256);vec4 a=texelFetch(uPar,q,0),b=texelFetch(uPar,q+ivec2(1,0),0);vC=texelFetch(uPar,q+ivec2(2,0),0);vA=texelFetch(uPar,q+ivec2(3,0),0);" +
+            "vO=a.xyz+b.xyz*.5;vP=a.xyz+aP*b.xyz;vec3 n=vec3(aN,1.-abs(aN.x)-abs(aN.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);vN=normalize(n);" +
             "vV=uPass==1?b.w:a.w;gl_Position=vV<=0.?vec4(2.,2.,2.,1.):uVP*vec4(vP,1.);}\n";
+    /** Robe du chat : motif selon la position (mètres réels), extrémités (e), dessous plus clair. */
+    private static final String COAT = "uniform vec3 uK0,uK1,uK2,uIris;uniform vec4 uCoat;uniform float uUnit;\n" +
+            "vec3 coat(vec3 P,vec3 N,float e){vec3 r=P/uUnit;int k=int(uCoat.x+.5);vec3 c=uK0;float n=vn(r*70.),leg=smoothstep(.15,.12,r.y),hd=smoothstep(.17,.2,r.z)*smoothstep(.15,.18,r.y);" +
+            "float tl=smoothstep(-.155,-.17,r.z)*smoothstep(.09,.1,r.y)*smoothstep(.3,.7,e);float w=0.;" +
+            "if(k==1||k==5){float f=k==1?1.:.55,q=k==1?.15:-.1,q2=k==1?.62:.35;float a=r.z*f*290.+5.*(n-.5)+r.y*18.*sin(r.z*30.);" +
+            "if(k==5)a=r.z*95.+4.*vn(r*26.)*3.14+sin(r.y*70.)*2.4;w=smoothstep(q,q2,sin(a));w=mix(w,smoothstep(q,q2,sin(r.y*f*310.+3.*(n-.5))),max(leg,0.));w=mix(w,smoothstep(q,q2,sin((r.y*.75-r.z*.66)*300.)),tl);w*=(.45+.45*vn(r*230.))*(.7+.5*vn(r*28.));" +
+            "w=mix(w,smoothstep(.1,.6,sin(abs(r.x)*520.+vn(r*60.)*2.)),hd*smoothstep(.25,.262,r.y)*(1.-e));w=max(w,smoothstep(.0085,.004,abs(r.x))*smoothstep(.235,.25,r.y)*smoothstep(-.12,-.08,r.z)*(1.-hd));}" +
+            "else if(k==2){float s=vn(r*vec3(88.,96.,74.)+3.);w=smoothstep(.6,.67,s);float ring=smoothstep(.52,.6,s)*(1.-w);c=mix(c,uK0*.72,ring*.8);w=max(w,smoothstep(.35,.7,sin(r.y*300.+2.*n))*leg*smoothstep(.035,.06,r.y));w=max(w,smoothstep(.2,.6,sin((r.y*.75-r.z*.66)*260.))*tl);w=mix(w,smoothstep(.2,.7,sin(abs(r.x)*480.+n)),hd*smoothstep(.25,.262,r.y));}" +
+            "else if(k==3){w=.22+.5*vn(r*620.)*vn(r*260.)+.3*smoothstep(.24,.26,r.y)*(1.-hd);w=max(w,.8*smoothstep(-.235,-.255,r.z));}" +
+            "else if(k==4){w=smoothstep(.12,.78,e+.25*(n-.5));c*=1.-.10*smoothstep(.2,.26,r.y);}" +
+            "else w=.35*vn(r*40.);" +
+            "c=mix(c,uK1,clamp(w,0.,1.));if(k!=0&&k!=4){float u=max(smoothstep(-.25,-.75,N.y)*(1.-leg*.6),hd*smoothstep(.222,.208,r.y));c=mix(c,uK2,u*.8);}" +
+            "if(uCoat.y>0.){float l=.03+uCoat.y*.10+.03*(n-.5);float b=smoothstep(l+.006,l-.006,r.y);b=max(b,smoothstep(.0,-.5,N.y+.35*(n-.5))*step(.25,uCoat.y)*(1.-hd));b=max(b,hd*smoothstep(.014,.008,abs(r.x)-max(0.,.225-r.y)*.8)*step(.42,uCoat.y));c=mix(c,vec3(.95,.93,.9),b*step(tl,.5));}return c;}\n";
+    /** Pelage en coquilles : la peau est redessinée plusieurs fois, de plus en plus loin, et n'y laisse que des poils. */
+    private static final String VF = "#version 300 es\n" +
+            "layout(location=0) in vec3 aP;layout(location=1) in highp uint aI;layout(location=2) in vec2 aN;layout(location=3) in float aZ;layout(location=4) in float aE;\n" +
+            "uniform mat4 uVP;uniform highp sampler2D uPar;uniform float uH,uLen,uLong;out vec3 vP,vB,vN;out float vL,vE;flat out float vV,vS;\n" +
+            "void main(){int i=int(aI);ivec2 q=ivec2((i%256)*4,i/256);vec4 a=texelFetch(uPar,q,0),b=texelFetch(uPar,q+ivec2(1,0),0);vS=texelFetch(uPar,q+ivec2(2,0),0).a;vB=a.xyz+aP*b.xyz;" +
+            "vec3 n=vec3(aN,1.-abs(aN.x)-abs(aN.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);vN=normalize(n);float zl=aZ*1.5;vL=zl*mix(1.,smoothstep(.1,1.,zl),uLong)*uLen;vE=aE;vV=a.w;" +
+            "vec3 g=vec3(0.,-.55,-.85);g-=vN*dot(g,vN);vP=vB+(vN*uH*(1.-.35*uH)+g*uH*uH*.75)*vL;gl_Position=vV<=0.?vec4(2.,2.,2.,1.):uVP*vec4(vP,1.);}\n";
+    private static final String FF = "#version 300 es\nprecision highp float;in vec3 vP,vB,vN;in float vL,vE;flat in float vV,vS;out vec4 o;uniform vec3 uEye,uKey,uFill;uniform vec4 uCut;uniform float uH,uT,uFine;\n" +
+            "uniform sampler2D uN;float vn(vec3 x){vec3 i=floor(x),f=x-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy;vec2 r=textureLod(uN,(u+.5)/256.,0.).xy;return mix(r.x,r.y,f.z);}\n%c" +
+            "void main(){if(vL<.0012||dot(uCut.xyz,vP)>uCut.w)discard;float fq=mix(400.,170.,smoothstep(.012,.07,vL))*uFine;float t=vn(vB*fq)*.62+vn(vB*fq*2.3+9.)*.38;if(t<.30+.42*uH*uH+.06*uH)discard;" +
+            "if(vV<1.&&vn(vB*90.)>vV*1.1)discard;vec3 V=normalize(uEye-vP),N=normalize(vN),c=coat(vB,N,vE);c*=c;c*=(.5+.6*uH)*(.82+.36*t);" +
+            // Poil : lumière étalée le long de la mèche, reflet doux, contour clair
+            "vec3 T=normalize(vec3(0.,-.55,-.85)-N*dot(vec3(0.,-.55,-.85),N)*.4+N*.35);float nk=dot(N,uKey),kd=max(0.,(nk+.35)/1.35),fd=max(0.,(dot(N,uFill)+.35)/1.35);vec3 H=normalize(uKey+V);float th=dot(T,H),sp=pow(sqrt(max(0.,1.-th*th)),26.)*kd;float fr=pow(1.-max(dot(N,V),0.),3.);" +
+            "vec3 l=c*(vec3(1.18,1.12,1.03)*kd+vec3(.28,.33,.42)*fd+mix(vec3(.10,.085,.08),vec3(.17,.19,.23),N.y*.5+.5))+sp*.10*(.3+c)+fr*uH*(.05+c*.5);l=mix(l,vec3(1.,.72,.2)*(.35+.9*kd),vS*(.35+.10*sin(uT*4.)));" +
+            "l=l/(1.+max(l.r,max(l.g,l.b))*.18);o=vec4(sqrt(max(l,0.)),1.);}\n";
+
     /** Sans aucun « discard » quand rien ne se fond et qu'aucune coupe n'est active : la carte graphique écarte alors ce qui est caché. */
     private static final String FS = "#version 300 es\n%s\nprecision highp float;\n" +
-            "in vec3 vP,vN;flat in vec4 vC;flat in vec4 vA;flat in float vV;in float vZ;out vec4 o;uniform vec3 uEye,uKey,uFill;uniform vec4 uCut;uniform float uT,uDim;uniform highp int uPass;\n" +
-            "uniform sampler2D uN;float vn(vec3 x){vec3 i=floor(x),f=x-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy;vec2 r=textureLod(uN,(u+.5)/256.,0.).xy;return mix(r.x,r.y,f.z);}\n" +
+            "in vec3 vP,vN;flat in vec4 vC;flat in vec4 vA;flat in vec3 vO;flat in float vV;in float vZ,vE;out vec4 o;uniform vec3 uEye,uKey,uFill;uniform vec4 uCut;uniform float uT,uDim;uniform highp int uPass;\n" +
+            "uniform sampler2D uN;float vn(vec3 x){vec3 i=floor(x),f=x-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy;vec2 r=textureLod(uN,(u+.5)/256.,0.).xy;return mix(r.x,r.y,f.z);}\n%c" +
             "void main(){\n#ifdef TROUS\nif(dot(uCut.xyz,vP)>uCut.w)discard;\n#endif\nvec3 V=normalize(uEye-vP);float d=length(uEye-vP);vec3 N=normalize(vN);bool back=!gl_FrontFacing;" +
             "\n#ifdef TROUS\nif(vV<1.&&uPass==0){float n=vn(vP*90.)*.65+vn(vP*260.)*.35;if(n>vV*1.1)discard;}\n#endif\n" +
             "if(uPass==2){float r=pow(1.-abs(dot(N,V)),1.5);float a=.16+.5*r;o=vec4(vec3(1.,.74,.25)*a,a);return;}vec3 b=vC.rgb*vC.rgb;int k=int(vA.w+.5);" +
             "if(uPass==1){float r=pow(1.-abs(dot(N,V)),2.2);float a=(.05+.5*r)*vV;o=vec4(sqrt(b)*a*1.1,a);return;}" +
             // Coupe : l'intérieur des volumes est montré en aplat, un peu plus clair
             "if(back&&dot(uCut.xyz,uCut.xyz)<.5){N=-N;back=false;}if(!back&&dot(N,V)<-.2)N=-N;if(back){float g=vn(vP*420.);vec3 c=b*(1.05+.25*g)+.03;c=mix(c,vec3(1.,.8,.3),vC.a*.45);o=vec4(sqrt(c),1.);return;}" +
-            "float z=smoothstep(.35,.65,vZ);if(z>0.){vec3 s2=k==1?vec3(.70,.63,.53):k==2?vec3(.47,.60,.67):vec3(.80,.70,.52);b=mix(b,s2,z);if(z>.5&&(k==1||k==2))k=6;}float near=clamp(1.6-d*1.1,0.,1.);float gl=.35,sh=30.,wrap=.15;vec3 sss=vec3(0.);" +
+            "float z=smoothstep(.35,.65,vZ);if(k>=8)z=0.;if(z>0.){vec3 s2=k==1?vec3(.70,.63,.53):k==2?vec3(.47,.60,.67):vec3(.80,.70,.52);b=mix(b,s2,z);if(z>.5&&(k==1||k==2))k=6;}float near=clamp(1.6-d*1.1,0.,1.);float gl=.35,sh=30.,wrap=.15;vec3 sss=vec3(0.);" +
             "if(k==1){vec3 ax=vA.xyz;vec3 q=vP-ax*dot(vP,ax);float f=vn(q*760.+ax*dot(vP,ax)*26.);float f2=vn(q*230.+ax*dot(vP,ax)*9.);b*=.74+.38*f2+.34*(f-.5)*(.4+.6*near);b=mix(b,b*vec3(1.35,1.2,1.15)+.02,smoothstep(.62,.9,f)*.4);gl=.34;sh=26.;wrap=.25;sss=vec3(.10,.012,.008);}" +
             "else if(k==2){float f=vn(vP*170.)*.6+vn(vP*620.)*.4;b*=.80+.34*f;b=mix(b,b*vec3(.86,.72,.55),smoothstep(.55,.85,vn(vP*42.))*.45);gl=.13;sh=14.;wrap=.12;}" +
             "else if(k==3){float f=vn(vP*900.);b*=.93+.1*vn(vP*36.)+.08*(f-.5)*near;gl=.16;sh=16.;wrap=.32;sss=vec3(.11,.03,.016);}" +
@@ -35,13 +64,19 @@ final class BodyGl {
             "else if(k==5){gl=.55;sh=44.;wrap=.2;b*=.9+.16*vn(vP*300.);}" +
             "else if(k==6){vec3 ax=vA.xyz;vec3 q=vP-ax*dot(vP,ax);b*=.86+.24*vn(q*640.+ax*dot(vP,ax)*30.);gl=.3;sh=24.;}" +
             "else if(k==7){float f=vn(vP*240.);b*=.8+.36*f;N=normalize(N+(vec3(f,vn(vP*240.+5.),vn(vP*240.+9.))-.5)*.35);gl=.45;sh=30.;wrap=.3;sss=vec3(.06,.04,.01);}" +
+            "else if(k==8){float f=max(smoothstep(.03,.09,vZ),step(vP.y/uUnit,.255))*step(.02,uCoat.z);vec3 c=coat(vP,N,vE);c*=c;vec3 skin=uCoat.z<.02?c*(.9+.2*vn(vP*36.)):mix(vec3(.62,.34,.30),c*.6+vec3(.03),.35);" +
+            // Chat nu : plis de la peau
+            "if(uCoat.z<.05){float w=vn(vP*vec3(26.,70.,46.)+vn(vP*20.)*2.);N=normalize(N+(vec3(w,vn(vP*70.+5.),vn(vP*54.+9.))-.5)*.34*(1.-vE*.5));skin*=.86+.22*w;}b=mix(skin,c*mix(.9,.62,smoothstep(.1,.4,vZ)),f);gl=mix(.22,.03,f);sh=16.;wrap=.32;sss=vec3(.10,.03,.018)*(1.-f);}" +
+            "else if(k==9){gl=.2;sh=20.;wrap=.5;}" +
+            "else if(k==10){vec3 D=normalize(vP-vO),A=normalize(vA.xyz),h=normalize(cross(vec3(0.,1.,0.),A)),u=cross(A,h);float a=dot(D,A),q=length(D-A*a);vec2 e=vec2(dot(D,h),dot(D,u));if(a>0.&&q<.72){float ray=vn(vec3(atan(e.y,e.x)*9.,q*6.,1.));b=uIris*uIris*(.55+.7*ray)*(1.25-.7*smoothstep(.45,.72,q));b=mix(b,uIris*uIris*vec3(1.35,1.15,.7),smoothstep(.36,.2,q)*.5);" +
+            "float p=length(e/vec2(.13,.40));b=mix(vec3(.004),b,smoothstep(.92,1.06,p));b=mix(b,vec3(.01),smoothstep(.66,.72,q));}else if(a>0.)b=mix(vec3(.02,.012,.01),b,smoothstep(.78,1.,q));gl=1.6;sh=190.;wrap=.15;if(uCoat.w>.5&&(a<=0.||q>.74)){b=mix(vec3(.012,.008,.007),uK0*uK0*.55,a<=0.?1.:smoothstep(.80,.94,q));gl=.05;}}" +
             "float nk=dot(N,uKey),nf=dot(N,uFill);float kd=max(0.,(nk+wrap)/(1.+wrap)),fd=max(0.,(nf+wrap)/(1.+wrap));" +
             "vec3 H=normalize(uKey+V);float sp=pow(max(dot(N,H),0.),sh)*gl;float fr=pow(1.-max(dot(N,V),0.),4.);" +
             "vec3 c=b*(vec3(1.18,1.12,1.03)*kd+vec3(.28,.33,.42)*fd+mix(vec3(.10,.085,.08),vec3(.17,.19,.23),N.y*.5+.5))+sss*(1.-abs(nk))*.8+vec3(1.,.97,.92)*sp*.42+vec3(.5,.6,.75)*fr*(.08+gl*.22);" +
             "c=mix(c,vec3(1.,.72,.2)*(.35+.9*kd)+vec3(.9,.7,.3)*fr,vC.a*(.42+.10*sin(uT*4.)));" +
             "c*=uDim;c=c/(1.+max(c.r,max(c.g,c.b))*.18);o=vec4(sqrt(max(c,0.)),1.);}\n";
 
-    private int prog, vao, tex;
+    private int prog, vao, tex, pFur;
     private final int[] progs = new int[2];
     private boolean fading;
     private final int[] buf = new int[2];
@@ -50,13 +85,17 @@ final class BodyGl {
     private FloatBuffer par;
     private int rows;
     private boolean needPar;
-    private final java.util.ArrayList<int[]> solid = new java.util.ArrayList<>(), clear = new java.util.ArrayList<>();
+    private final java.util.ArrayList<int[]> solid = new java.util.ArrayList<>(), clear = new java.util.ArrayList<>(), fur = new java.util.ArrayList<>();
+    /** Nombre de coquilles du pelage. */
+    int shells = OLD ? 8 : 16;
     float time, dim = 1;
     private int shownSelected = -2;
 
     void init() {
-        progs[0] = GlUtil.program(VS, FS.replace("%s", ""));
-        progs[1] = GlUtil.program(VS, FS.replace("%s", "#define TROUS"));
+        String fs = FS.replace("%c", COAT);
+        progs[0] = GlUtil.program(VS, fs.replace("%s", ""));
+        progs[1] = GlUtil.program(VS, fs.replace("%s", "#define TROUS"));
+        pFur = GlUtil.program(VF, FF.replace("%c", COAT));
         noise();
         vao = 0;
         model = null;
@@ -75,6 +114,18 @@ final class BodyGl {
         uT = glGetUniformLocation(prog, "uT");
         uDim = glGetUniformLocation(prog, "uDim");
         glUniform1i(glGetUniformLocation(prog, "uN"), 3);
+        Race r = model == null ? null : model.body.race;
+        if (r == null) return;
+        rgb("uK0", r.colors[0]);
+        rgb("uK1", r.colors[1]);
+        rgb("uK2", r.colors[2]);
+        rgb("uIris", r.eyes);
+        glUniform4f(glGetUniformLocation(prog, "uCoat"), r.pattern, r.white, r.fur, model.stage == 0 ? 1 : 0);
+        glUniform1f(glGetUniformLocation(prog, "uUnit"), Race.UNIT * r.size);
+    }
+
+    private void rgb(String n, int c) {
+        glUniform3f(glGetUniformLocation(prog, n), ((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f);
     }
 
     /** Texture de bruit (deux tranches voisines dans R et V), attachée pour de bon à l'unité 3. */
@@ -128,6 +179,8 @@ final class BodyGl {
         glVertexAttribPointer(2, 2, GL_BYTE, true, Body.STRIDE, 8);
         glEnableVertexAttribArray(3);
         glVertexAttribPointer(3, 1, GL_UNSIGNED_BYTE, true, Body.STRIDE, 10);
+        glEnableVertexAttribArray(4);
+        glVertexAttribPointer(4, 1, GL_UNSIGNED_BYTE, true, Body.STRIDE, 11);
         glBindVertexArray(0);
         rows = (b.parts.length + ROW - 1) / ROW;
         par = ByteBuffer.allocateDirect(rows * ROW * 4 * 16).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -196,16 +249,19 @@ final class BodyGl {
             for (int i = 0; i < 4; i++) pl[k][i] /= l;
         }
         triangles = 0;
-        runs(solid, model.vis, pl, eye, scale, margin);
-        runs(clear, model.ghost, pl, eye, scale, margin);
+        runs(solid, model.vis, pl, eye, scale, margin, false);
+        runs(clear, model.ghost, pl, eye, scale, margin, false);
+        fur.clear();
+        if (model.body.race != null && model.body.race.fur > 0.02f && model.stage == 0) runs(fur, model.vis, pl, eye, scale, margin, true);
     }
 
-    private void runs(java.util.ArrayList<int[]> out, float[] v, float[][] pl, float[] eye, float scale, float margin) {
+    private void runs(java.util.ArrayList<int[]> out, float[] v, float[][] pl, float[] eye, float scale, float margin, boolean furry) {
         out.clear();
+        float tol = furry ? tolerance * 4 : tolerance;
         // Une liste par niveau : les structures voisines d'un même niveau se suivent et se tracent d'un coup
         int[][] cur = new int[3][];
         for (Body.Part p : model.body.parts) {
-            if (v[p.index] <= 0) continue;
+            if (v[p.index] <= 0 || furry && p.kind != Look.FUR) continue;
             float x = (p.lo[0] + p.hi[0]) / 2, y = (p.lo[1] + p.hi[1]) / 2, z = (p.lo[2] + p.hi[2]) / 2;
             float dx = p.hi[0] - x, dy = p.hi[1] - y, dz = p.hi[2] - z, r = (float) Math.sqrt(dx * dx + dy * dy + dz * dz) + margin;
             boolean in = true;
@@ -217,9 +273,9 @@ final class BodyGl {
             float px = scale / Math.max(0.02f, (float) Math.sqrt(x * x + y * y + z * z) - r);
             if (r * 2 * px < 1.5f + tolerance) continue;
             int level = 0;
-            for (int k = 0; k < p.lodError.length; k++) if (p.lodError[k] * px < tolerance) level = k + 1;
+            for (int k = 0; k < (furry ? Math.min(1, p.lodError.length) : p.lodError.length); k++) if (p.lodError[k] * px < tol) level = k + 1;
             int i0 = level == 0 ? p.i0 : p.lodStart[level - 1], n = 3 * (level == 0 ? p.tn : p.lodCount[level - 1]);
-            triangles += n / 3;
+            triangles += furry ? n / 3 * shells : n / 3;
             int[] c = cur[level];
             if (c != null && c[0] + c[1] == i0) c[1] += n;
             else out.add(cur[level] = new int[]{i0, n});
@@ -251,9 +307,42 @@ final class BodyGl {
         glCullFace(GL_BACK);
         glUniform1i(uPass, 0);
         for (int[] r : solid) glDrawElements(GL_TRIANGLES, r[1], GL_UNSIGNED_INT, r[0] * 4);
+        if (!fur.isEmpty()) {
+            Race r = model.body.race;
+            use(pFur);
+            glUniformMatrix4fv(uVP, 1, false, vp, 0);
+            glUniform3f(uEye, eye[0], eye[1], eye[2]);
+            glUniform3f(uKey, key[0], key[1], key[2]);
+            glUniform3f(uFill, fill[0], fill[1], fill[2]);
+            if (c == null) glUniform4f(uCut, 0, 0, 0, 1);
+            else glUniform4f(uCut, c[0], c[1], c[2], c[3]);
+            glUniform1f(uT, time);
+            glUniform1i(uPar, 0);
+            glUniform1f(glGetUniformLocation(pFur, "uLen"), (0.006f + 0.016f * r.fur) * r.size);
+            // Poil long : la face garde un poil plus court que le corps
+            glUniform1f(glGetUniformLocation(pFur, "uLong"), Math.max(0, Math.min(0.8f, (r.fur - 0.6f) / 1.4f)));
+            glUniform1f(glGetUniformLocation(pFur, "uFine"), 1 / r.size);
+            int uH = glGetUniformLocation(pFur, "uH"), n = r.fur < 0.6f ? Math.max(5, shells * 2 / 3) : shells;
+            glEnable(GL_CULL_FACE);
+            for (int k = 1; k <= n; k++) {
+                glUniform1f(uH, (float) k / n);
+                for (int[] q : fur) glDrawElements(GL_TRIANGLES, q[1], GL_UNSIGNED_INT, q[0] * 4);
+            }
+            glDisable(GL_CULL_FACE);
+            use(progs[fading || model.cutAxis != 0 ? 1 : 0]);
+            glUniformMatrix4fv(uVP, 1, false, vp, 0);
+            glUniform3f(uEye, eye[0], eye[1], eye[2]);
+            glUniform3f(uKey, key[0], key[1], key[2]);
+            glUniform3f(uFill, fill[0], fill[1], fill[2]);
+            if (c == null) glUniform4f(uCut, 0, 0, 0, 1);
+            else glUniform4f(uCut, c[0], c[1], c[2], c[3]);
+            glUniform1f(uT, time);
+            glUniform1f(uDim, dim);
+            glUniform1i(uPar, 0);
+        }
         // La structure choisie se devine à travers ce qui la cache
         int sel = model.selected;
-        if (sel >= 0 && model.vis[sel] > 0.5f && model.isolated == null) {
+        if (sel >= 0 && model.vis[sel] > 0.5f && model.isolated == null && model.body.parts[sel].kind != Look.FUR) {
             Body.Part p = model.body.parts[sel];
             glEnable(GL_BLEND);
             glEnable(GL_CULL_FACE);

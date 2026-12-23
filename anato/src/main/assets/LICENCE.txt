@@ -16,6 +16,20 @@ homme.ana, femme.ana — œuvres dérivées de :
 Modifications : maillages simplifiés et assemblés ; muscles, squelette, vaisseaux et nerfs déformés pour
 suivre le corps féminin du Human Reference Atlas ; peau masculine recalée sur le squelette Z-Anatomy.
 
+chat.ana, textes_chat.json — œuvres dérivées de :
+- « Anatomie du chat » par Z-Anatomy pour le service d'anatomie du département de sciences fondamentales de
+  VetAgro Sup, le Musée d'Histoire de l'enseignement vétérinaire de Lyon, et le service d'anatomie de la
+  Faculté de médecine vétérinaire de l'Université de Montréal, avec le soutien de la Région
+  Auvergne-Rhône-Alpes, CC BY-SA 4.0. Modèles 3D et anatomie : Gauthier Kervyn, Colline Brassard,
+  Christophe Céleste. https://github.com/Z-Anatomy/Unity-app_Z-Anatomy
+- Références citées par ses auteurs : « Felis catus 1952.10.20.1 », Phenome10K, CC BY-NC 4.0 ;
+  « Cat vertebral column », Mammal Morphology Lab, CC BY.
+Modifications : maillages simplifiés, moitiés manquantes complétées par symétrie, peau réduite à sa face
+extérieure ; vaisseaux (hors cœur), nerfs, moelle, tronc cérébral, nœuds lymphatiques, thymus et glandes
+hormonales ajoutés sous forme de tracés schématiques ; déformations illustratives pour les races.
+
+systemes.json, races.json — textes rédigés pour l'application, CC BY-SA 4.0.
+
 textes.json — noms : Terminologia Anatomica 2 et sa traduction française par Z-Anatomy (CC BY-SA 4.0).
 Descriptions : introductions d'articles de la Wikipédia en français, ou en anglais avec traduction
 automatique (CC BY-SA 4.0, auteurs dans l'historique des articles), et textes courts rédigés pour l'appli.

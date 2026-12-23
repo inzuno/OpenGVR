@@ -74,6 +74,8 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 
 ## 5 ter. AnatoGVR — roue dentée
 - Voir dans le casque, lumière rouge de nuit, sources et licences.
+- Hors réglages : corps (homme, femme, chat) en haut, race du chat à droite (retenus d'une fois sur l'autre).
+  La couche affichée au lancement est toujours « Sous la peau ».
 
 ## 6. Lecteur « Vidéos et photos » (dans le lanceur)
 - Format de l'image : plat, 180°, 360°, mono / 3D côte à côte / dessus-dessous (choix par fichier).

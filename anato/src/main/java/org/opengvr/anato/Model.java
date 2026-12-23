@@ -17,6 +17,8 @@ final class Model {
     final boolean[] system = new boolean[Body.SYSTEMS];
     final Set<Integer> hidden = new HashSet<>();
     Set<Integer> isolated;
+    /** Un système entier est isolé : le squelette reste en transparence pour se repérer. */
+    private boolean wholeSystem;
     volatile int selected = -1;
     /** Coupe : axe (0 aucun, 1 gauche-droite, 2 haut-bas, 3 avant-arrière), position 0..1, côté gardé. */
     volatile int cutAxis;
@@ -49,6 +51,13 @@ final class Model {
         java.util.Arrays.fill(system, true);
         for (Body.Part p : b.parts) {
             int i = p.index;
+            if (p.flags >= 0) {
+                cage[i] = (p.flags & Body.CAGE) != 0;
+                great[i] = (p.flags & Body.GREAT) != 0;
+                cover[i] = (p.flags & Body.COVER) != 0;
+                central[i] = (p.flags & Body.CENTRAL) != 0;
+                continue;
+            }
             cage[i] = CAGE.matcher(p.key).find();
             great[i] = GREAT.matcher(p.key).find();
             soft[i] = SOFT.matcher(p.key).find();
@@ -66,18 +75,28 @@ final class Model {
         return s == Body.DIGEST || s == Body.BREATH || s == Body.URINE || s == Body.REPRO || s == Body.ENDO || s == Body.LYMPH;
     }
 
+    private boolean skin(Body.Part p) {
+        return body.cat() ? p.sys == Body.SKIN : p.key.equals("HRA:skin");
+    }
+
     /** 0 caché, 1 montré, 2 translucide. */
     private int state(Body.Part p) {
         int i = p.index;
-        if (isolated != null) return isolated.contains(i) ? 1 : p.sys == Body.BONE && isolated.size() < 60 ? 2 : 0;
+        if (isolated != null) return isolated.contains(i) ? 1 : p.sys == Body.BONE && (wholeSystem || isolated.size() < 60) ? 2 : 0;
         if (hidden.contains(i) || !system[p.sys]) return i == selected && !hidden.contains(i) ? 1 : 0;
         if (i == selected) return 1;
         boolean cut = cutAxis != 0;
+        if (p.flags > 0) {
+            if (p.sys == Body.SKIN && (p.flags & Body.KEEP) != 0) return 1;                      // griffes
+            if ((p.flags & Body.OUTSIDE) != 0 && stage < 5) return 1;                           // yeux, truffe
+        }
+        // Moustaches et cils manquent aux chats nus
+        if (p.kind == Look.HAIR && body.race != null && body.race.fur < 0.05f) return 0;
         switch (stage) {
             case 0:
-                return p.key.equals("HRA:skin") || cut ? 1 : 0;
+                return skin(p) || cut ? 1 : 0;
             case 1:
-                if (p.key.equals("HRA:skin")) return 0;
+                if (skin(p)) return 0;
                 return p.sys == Body.SKIN || p.sys == Body.MUSCLE || p.sys == Body.BONE || p.sys == Body.JOINT || p.sys == Body.VESSEL || cut ? 1 : 0;
             case 2:
             case 3:
@@ -130,6 +149,15 @@ final class Model {
 
     synchronized void isolate(Set<Integer> s) {
         isolated = s;
+        wholeSystem = false;
+        dirty = true;
+    }
+
+    synchronized void isolateSystem(int k) {
+        Set<Integer> only = new HashSet<>();
+        for (Body.Part p : body.parts) if (p.sys == k) only.add(p.index);
+        isolated = only;
+        wholeSystem = true;
         dirty = true;
     }
 
@@ -153,7 +181,7 @@ final class Model {
 
     /** Étape la plus haute où la structure se voit (pour l'amener à l'écran depuis la recherche). */
     int stageFor(Body.Part p) {
-        if (p.key.equals("HRA:skin")) return 0;
+        if (skin(p)) return 0;
         if (p.sys == Body.SKIN) return 1;
         if (p.sys == Body.MUSCLE) return Math.max(1, p.layer);
         if (p.sys == Body.BONE || p.sys == Body.JOINT) return soft[p.index] ? 5 : LAST;
@@ -170,6 +198,11 @@ final class Model {
         if (a == 1) {
             lo[0] = -0.3f;
             hi[0] = 0.3f;
+        }
+        if (body.cat()) {
+            // La queue, déportée sur le côté, ne compte pas
+            lo = new float[]{-0.2f * body.race.size, 0, body.lo[2]};
+            hi = new float[]{0.2f * body.race.size, body.hi[1], body.hi[2]};
         }
         float[] n = {0, 0, 0, 0};
         n[a - 1] = s;

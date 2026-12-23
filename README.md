@@ -34,7 +34,9 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
 - **AnatoGVR** : le corps humain, homme et femme, couche par couche : peau, muscles superficiels, moyens
   et profonds, vaisseaux et nerfs, organes, squelette. Environ 2 900 structures par corps, chacune avec sa
   fiche en français, son nom latin et un lien Wikipédia ; recherche, coupes, systèmes à afficher ou masquer,
-  structure isolée. Sur l'écran du téléphone ou grandeur nature dans le casque ;
+  structure isolée, une page d'explication par système. Sur l'écran du téléphone ou grandeur nature dans le
+  casque. **Extension animaux, le chat** : environ 1 760 structures, 28 races avec leur pelage, leurs
+  proportions et leur fiche (morphologie, caractère, santé), agrandi ou à sa taille réelle dans le casque ;
 - **StarGVR** : astronomie. Le ciel en temps réel là où vous êtes (heure et position du téléphone, nord
   donné par la boussole et réglable) : étoiles, constellations, Soleil, Lune et planètes calculés, en VR
   totale (sol, horizon, points cardinaux) ou sur l'image de la caméra, avec ou sans superposition. Visez une

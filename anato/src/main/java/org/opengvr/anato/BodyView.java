@@ -85,6 +85,16 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         gy = (p.lo[1] + p.hi[1]) / 2;
         gz = (p.lo[2] + p.hi[2]) / 2;
         gDist = Math.max(0.2f, Math.min(3.0f, p.size() * 2.6f + 0.14f));
+        if (model != null && model.body.cat()) {
+            // Quadrupède : de profil, de face pour la tête, de dos pour la croupe
+            float a = (float) Math.atan2(gx >= -0.01f ? 1 : -1, Math.max(0, gz - 0.55f) * 3 - Math.max(0, -gz - 0.55f) * 2);
+            while (a - yaw > Math.PI) a -= 2 * (float) Math.PI;
+            while (a - yaw < -Math.PI) a += 2 * (float) Math.PI;
+            gYaw = a;
+            gPitch = 0.12f;
+            spinV = 0;
+            return;
+        }
         // Regarder depuis le côté où la structure est la plus proche de la surface
         float a = (float) Math.atan2(gx, gz + 0.03f);
         if (Math.hypot(gx, gz + 0.03f) > 0.03f) {
@@ -98,11 +108,30 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     void home() {
         gx = gz = 0;
+        Model m = model;
+        if (m != null && m.body.cat()) {
+            float[] a = m.body.lo, b = m.body.hi;
+            float len = Math.max(b[2] - a[2], (b[1] - a[1]) * 1.1f), asp = getHeight() > 0 ? (float) getWidth() / getHeight() : 0.5f;
+            gz = (a[2] + b[2]) / 2;
+            gy = (a[1] + b[1]) / 2;
+            // En hauteur, le chat est vu de trois quarts : il tient mieux dans l'écran
+            gYaw = (float) (Math.round(yaw / (2 * Math.PI)) * 2 * Math.PI) + (asp < 0.8f ? 0.8f : 1.2f);
+            gDist = asp < 0.8f ? len * 2.75f : len * 1.35f;
+            gPitch = 0.12f;
+            spinV = 0;
+            return;
+        }
         gy = 0.88f;
         gDist = 2.9f;
         gYaw = Math.round(yaw / (2 * Math.PI)) * 2 * (float) Math.PI;
         gPitch = 0.03f;
         spinV = 0;
+    }
+
+    void aim(float x, float y, float z) {
+        gx = tx = x;
+        gy = ty = y;
+        gz = tz = z;
     }
 
     void look(float y, float p, float d) {
@@ -144,7 +173,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
             } else if (m >= 2) {
                 float s = 2 * dist * (float) Math.tan(FOV / 2) / getHeight(), c = (float) Math.cos(yaw), sn = (float) Math.sin(yaw);
                 gx = tx = clamp(tx - dx * s * c, -0.6f, 0.6f);
-                gz = tz = clamp(tz + dx * s * sn, -0.4f, 0.4f);
+                gz = tz = clamp(tz + dx * s * sn, -1f, 1f);
                 gy = ty = clamp(ty + dy * s, -0.05f, 1.8f);
                 if (ld > 10 && d > 10) gDist = dist = clamp(dist * ld / d, 0.07f, 4.5f);
                 spinV = 0;

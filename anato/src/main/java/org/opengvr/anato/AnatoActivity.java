@@ -38,12 +38,15 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private FrameLayout root, sheet;
     private BodyView view;
     private StageBar stages;
-    private LinearLayout top, tools, cutBox, sysBox, searchBox;
-    private Slant bMan, bWoman, bCut, bSys, bAll;
+    private LinearLayout top, tools, cutBox, sysBox, raceBox, searchBox;
+    private Slant bMan, bWoman, bCat, bRace, bCut, bSys, bAll;
     private TextView loading;
     private Texts texts;
     private Model model;
-    private boolean female, night;
+    private boolean night;
+    /** Corps montré : Body.MAN, WOMAN ou CAT ; race du chat. */
+    private int who;
+    private String race;
     private int busy;
     private float dp;
     private int insTop, insBottom, insLeft, insRight, insKeyboard;
@@ -56,12 +59,23 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // Essais à distance : s'afficher par-dessus l'écran verrouillé, sans le déverrouiller
+        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("essai", false) && android.os.Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         dp = getResources().getDisplayMetrics().density;
         prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        female = prefs.getBoolean("anato_femme", false);
+        who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
+        race = prefs.getString("anato_race", "Européen");
         night = prefs.getBoolean("anato_nuit", false);
         Slant.night = night;
-        if (BuildConfig.DEBUG && getIntent().hasExtra("femme")) female = getIntent().getBooleanExtra("femme", false);
+        if (BuildConfig.DEBUG && getIntent().hasExtra("femme")) who = getIntent().getBooleanExtra("femme", false) ? Body.WOMAN : Body.MAN;
+        if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
+            who = Body.CAT;
+            race = getIntent().getStringExtra("race");
+        }
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         getWindow().setStatusBarColor(0);
         getWindow().setNavigationBarColor(0);
@@ -102,12 +116,13 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     }
 
     private void build() {
-        if (top != null) for (View v : new View[]{top, stages, tools, cutBox, sysBox, searchBox, sheet, loading}) root.removeView(v);
+        if (top != null) for (View v : new View[]{top, stages, tools, cutBox, sysBox, raceBox, searchBox, sheet, loading}) root.removeView(v);
         top = row();
-        bMan = add(top, "Homme", () -> sex(false));
-        bWoman = add(top, "Femme", () -> sex(true));
-        add(top, "🔭 Chercher", this::openSearch);
-        add(top, "⚙", this::openSettings);
+        bMan = add(top, "Homme", () -> show(Body.MAN, race));
+        bWoman = add(top, "Femme", () -> show(Body.WOMAN, race));
+        bCat = add(top, "Chat", () -> show(Body.CAT, race));
+        add(top, "🔭", this::openSearch).setContentDescription("Chercher une structure");
+        add(top, "⚙", this::openSettings).setContentDescription("Réglages");
         root.addView(top, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         stages = new StageBar(this, s -> {
             if (model == null) return;
@@ -118,6 +133,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.VERTICAL);
         tools.setGravity(Gravity.RIGHT);
+        bRace = add(tools, "Races", () -> toggle(raceBox));
         bSys = add(tools, "Systèmes", () -> toggle(sysBox));
         bCut = add(tools, "Coupe", () -> {
             toggle(cutBox);
@@ -136,6 +152,8 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         buildCut();
         sysBox = panel();
         root.addView(sysBox, new FrameLayout.LayoutParams(px(270), -2, Gravity.CENTER));
+        raceBox = panel();
+        root.addView(raceBox, new FrameLayout.LayoutParams(px(270), -2, Gravity.CENTER));
         buildSearch();
         sheet = new FrameLayout(this);
         sheet.setVisibility(View.GONE);
@@ -145,6 +163,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         loading.setVisibility(model == null ? View.VISIBLE : View.GONE);
         root.addView(loading, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         fillSystems();
+        fillRaces();
         place();
         refresh();
     }
@@ -194,6 +213,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         boolean open = v.getVisibility() != View.VISIBLE;
         cutBox.setVisibility(View.GONE);
         sysBox.setVisibility(View.GONE);
+        raceBox.setVisibility(View.GONE);
         v.setVisibility(open ? View.VISIBLE : View.GONE);
         if (open) v.bringToFront();   // au-dessus de la fiche
         refresh();
@@ -247,8 +267,11 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     }
 
     private void refresh() {
-        bMan.setOn(!female);
-        bWoman.setOn(female);
+        bMan.setOn(who == Body.MAN);
+        bWoman.setOn(who == Body.WOMAN);
+        bCat.setOn(who == Body.CAT);
+        bRace.setVisibility(who == Body.CAT ? View.VISIBLE : View.GONE);
+        bRace.setOn(raceBox.getVisibility() == View.VISIBLE);
         bCut.setOn(model != null && model.cutAxis != 0);
         bSys.setOn(sysBox.getVisibility() == View.VISIBLE);
         bAll.setVisibility(model != null && (model.isolated != null || !model.hidden.isEmpty() || sysOff()) ? View.VISIBLE : View.GONE);
@@ -262,10 +285,12 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     // --- Chargement ---
 
-    private void sex(boolean f) {
-        if (f == female && model != null) return;
-        female = f;
-        prefs.edit().putBoolean("anato_femme", f).apply();
+    private void show(int w, String r) {
+        if (w == who && r.equals(race) && model != null) return;
+        who = w;
+        race = r;
+        prefs.edit().putInt("anato_corps", w).putString("anato_race", r).apply();
+        raceBox.setVisibility(View.GONE);
         closeSheet();
         refresh();
         load();
@@ -273,23 +298,29 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     private void load() {
         int id = ++busy;
-        boolean f = female;
+        int f = who;
+        String r = race;
         loading.setText("Chargement…");
         loading.setVisibility(View.VISIBLE);
-        int stage = model == null ? prefs.getInt("anato_couche", 0) : model.stage;
+        boolean frame = model == null || model.body.cat() != (f == Body.CAT);
+        int stage = frame && afterLoad == null ? 1 : model == null ? 0 : model.stage;      // au lancement et en changeant d'espèce : sous la peau
         new Thread(() -> {
             try {
                 if (texts == null) texts = new Texts(this);
-                Model m = new Model(Body.load(this, f));
+                Model m = new Model(Body.load(this, f, f == Body.CAT ? texts.race(r) : null));
                 m.stage = stage;
                 runOnUiThread(() -> {
                     if (id != busy || isFinishing()) return;
                     model = m;
                     view.setModel(m);
+                    if (frame) view.home();
                     loading.setVisibility(View.GONE);
                     fillSystems();
+                    fillRaces();
                     refresh();
                     remote();
+                    if (afterLoad != null) afterLoad.run();
+                    afterLoad = null;
                 });
             } catch (Throwable e) {
                 android.util.Log.e("AnatoGVR", "Chargement", e);
@@ -318,7 +349,14 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             List<Body.Part> l = texts.search(model.body, i.getStringExtra("cherche"));
             if (!l.isEmpty()) go(l.get(0));
         }
-        if (i.hasExtra("lacet")) view.look(i.getIntExtra("lacet", 0) / 57.3f, 0.05f, 2.9f);
+        if (i.hasExtra("seul")) model.isolateSystem(i.getIntExtra("systeme", 0));
+        if (i.hasExtra("systeme")) openSystem(i.getIntExtra("systeme", 0));
+        if (i.hasExtra("fiche")) openRace(model.body.race);
+        if (i.hasExtra("tete")) {
+            view.aim(0, 0.243f * Race.UNIT * model.body.race.size, 0.215f * Race.UNIT * model.body.race.size);
+            view.look(i.getIntExtra("lacet", 30) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, 0.75f);
+        } else if (i.hasExtra("lacet") && who == Body.CAT) view.look(i.getIntExtra("lacet", 0) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, i.getFloatExtra("distance", 2.7f));
+        else if (i.hasExtra("lacet")) view.look(i.getIntExtra("lacet", 0) / 57.3f, 0.05f, 2.9f);
     }
 
     // --- Coupe ---
@@ -381,14 +419,14 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (sysBox == null) return;
         sysBox.removeAllViews();
         sysBox.addView(text("Systèmes affichés", 17, 0xFFFFFFFF, true));
-        sysBox.addView(text("Appui long : ce système seul", 13, 0xFFA9BBC9, false));
+        sysBox.addView(text("Appui long : ce système seul. Livre : l'explication", 13, 0xFFA9BBC9, false));
         ScrollView sc = new ScrollView(this);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         sc.addView(l);
         for (int i = 0; i < Body.SYSTEMS; i++) {
             int k = i;
-            Slant s = new Slant(this, Body.SYS[i], null);
+            Slant s = new Slant(this, Body.sysName(who, i), null);
             s.color = Body.SYS_COLOR[i];
             s.textDp = 14;
             s.setOn(model == null || model.system[i]);
@@ -402,15 +440,18 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             });
             s.setOnLongClickListener(v -> {
                 if (model == null) return true;
-                Set<Integer> only = new HashSet<>();
-                for (Body.Part p : model.body.parts) if (p.sys == k) only.add(p.index);
-                model.isolate(only);
+                model.isolateSystem(k);
                 refresh();
                 return true;
             });
+            LinearLayout line = new LinearLayout(this);
+            line.addView(s, new LinearLayout.LayoutParams(0, px(44), 1));
+            Slant info = new Slant(this, "📖", () -> openSystem(k));
+            info.setContentDescription("Explication : " + Body.sysName(who, i));
+            line.addView(info, new LinearLayout.LayoutParams(px(58), px(44)));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, px(44));
             p.topMargin = px(5);
-            l.addView(s, p);
+            l.addView(line, p);
         }
         int max = getResources().getDisplayMetrics().heightPixels - insTop - insBottom - px(170);
         sysBox.addView(sc, new LinearLayout.LayoutParams(-1, Math.min(max, px(49 * Body.SYSTEMS + 6))));
@@ -419,13 +460,80 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         sysBox.addView(r);
     }
 
+    // --- Races ---
+
+    private void fillRaces() {
+        raceBox.removeAllViews();
+        if (texts == null) return;
+        raceBox.addView(text("Races de chat", 17, 0xFFFFFFFF, true));
+        ScrollView sc = new ScrollView(this);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        sc.addView(l);
+        for (Race r : texts.races) {
+            Slant s = new Slant(this, r.name, () -> {
+                if (model == null) return;
+                raceBox.setVisibility(View.GONE);
+                if (model.body.race == r) {
+                    openRace(r);
+                    return;
+                }
+                // La race se voit d'abord à sa robe
+                model.stage = 0;
+                afterLoad = () -> openRace(r);
+                show(Body.CAT, r.name);
+            });
+            s.textDp = 14;
+            s.setOn(who == Body.CAT && r.name.equals(race));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, px(44));
+            p.topMargin = px(5);
+            l.addView(s, p);
+        }
+        int max = getResources().getDisplayMetrics().heightPixels - insTop - insBottom - px(170);
+        raceBox.addView(sc, new LinearLayout.LayoutParams(-1, Math.min(max, px(49 * texts.races.size() + 6))));
+        LinearLayout r = row();
+        add(r, "✔ Fermer", () -> toggle(raceBox));
+        raceBox.addView(r);
+    }
+
+    private Runnable afterLoad;
+
+    private void openRace(Race r) {
+        page(() -> openRace(r), r.name, "Race de chat · " + r.weight, 0xFFFFC98A, r.text(), "Fiche rédigée pour AnatoGVR. Le modèle est déformé et recoloré pour évoquer la race : c'est une illustration, pas un relevé.", r.page, -1);
+    }
+
+    private void openSystem(int k) {
+        if (model == null) return;
+        sysBox.setVisibility(View.GONE);
+        Texts.Page g = texts.system(model.body, k);
+        page(() -> openSystem(k), g.title, who == Body.CAT ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR, à but pédagogique.", g.page, k);
+    }
+
+    /** Fiche générale : race ou système. */
+    private void page(Runnable again, String title, String sub, int color, String body, String source, String wiki, int system) {
+        if (model != null) model.select(-1);
+        shown = -1;
+        reopen = again;
+        LinearLayout b = row();
+        if (system >= 0) add(b, model.isolated != null ? "👁 Tout" : "🎯 Voir seul", () -> {
+            if (model.isolated != null) model.isolate(null);
+            else model.isolateSystem(system);
+            again.run();
+        });
+        if (wiki != null) add(b, "📖 Wikipédia", () -> wiki(wiki));
+        add(b, "✔ Fermer", this::closeSheet);
+        fill(title, sub, color, body, source, b);
+    }
+
+    private Runnable reopen;
+
     // --- Fiche ---
 
     @Override
     public void onPick(int i) {
         if (model == null) return;
-        if (sysBox.getVisibility() == View.VISIBLE) {
-            toggle(sysBox);
+        if (sysBox.getVisibility() == View.VISIBLE || raceBox.getVisibility() == View.VISIBLE) {
+            toggle(sysBox.getVisibility() == View.VISIBLE ? sysBox : raceBox);
             return;
         }
         if (i < 0) {
@@ -448,49 +556,10 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private void open(Body.Part p) {
         model.select(p.index);
         shown = p.index;
+        reopen = null;
         Texts.Entry e = texts.of(p);
-        sheet.removeAllViews();
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(back());
-        l.setClickable(true);
-        boolean w = wide();
-        l.setPadding(px(18), w ? insTop + px(12) : px(12), px(12) + (w ? insRight : 0), w ? px(8) : insBottom + px(4));
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout tt = new LinearLayout(this);
-        tt.setOrientation(LinearLayout.VERTICAL);
-        tt.addView(text(texts.title(p), 20, 0xFFFFFFFF, true));
-        String sub = (e.latin == null ? "" : e.latin + " · ") + Body.SYS[p.sys];
-        TextView st = text(sub, 14, Body.SYS_COLOR[p.sys], false);
-        tt.addView(st);
-        head.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
-        Slant x = new Slant(this, "✖", this::closeSheet);
-        x.setContentDescription("Fermer la fiche");
-        head.addView(x, new LinearLayout.LayoutParams(px(58), px(46)));
-        l.addView(head);
-        ScrollView sc = new ScrollView(this);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(e.text.isEmpty() ? "Pas encore de description pour cette structure." : e.text, 16, 0xFFE2EAF2, false);
-        t.setLineSpacing(0, 1.18f);
-        t.setTextIsSelectable(true);
-        body.addView(t);
-        String src = e.translated ? "Texte traduit automatiquement de la Wikipédia en anglais (CC BY-SA)." : e.page != null && !e.near && !e.text.isEmpty() ? "Texte : Wikipédia (CC BY-SA)." : "";
-        if (e.near && e.page != null) src += (src.isEmpty() ? "" : " ") + "Page la plus proche : " + e.page + ".";
-        if (!src.isEmpty()) {
-            TextView s = text(src, 13, 0xFF9DB2C2, false);
-            s.setPadding(0, px(8), 0, px(8));
-            body.addView(s);
-        }
-        sc.addView(body);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
-        sp.topMargin = px(6);
-        l.addView(sc, sp);
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
         LinearLayout b = row();
-        if (e.page != null) add(b, "📖 Wikipédia", () -> wiki(e));
+        if (e.page != null) add(b, "📖 Wikipédia", () -> wiki(e.page));
         boolean iso = model.isolated != null;
         add(b, iso ? "👁 Tout" : "🎯 Isoler", () -> {
             if (model.isolated != null) model.isolate(null);
@@ -507,7 +576,49 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             closeSheet();
         });
         add(b, "🔭 Centrer", () -> view.focus(p));
-        hs.addView(b);
+        add(b, "Ce système", () -> openSystem(p.sys));
+        fill(texts.title(p), (e.latin == null ? "" : e.latin + " · ") + Body.sysName(who, p.sys), Body.SYS_COLOR[p.sys],
+                e.text.isEmpty() ? "Pas encore de description pour cette structure." : e.text, Texts.source(e), b);
+    }
+
+    private void fill(String title, String sub, int color, String body, String source, LinearLayout buttons) {
+        sheet.removeAllViews();
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackground(back());
+        l.setClickable(true);
+        boolean w = wide();
+        l.setPadding(px(18), w ? insTop + px(12) : px(12), px(12) + (w ? insRight : 0), w ? px(8) : insBottom + px(4));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tt = new LinearLayout(this);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        tt.addView(text(title, 20, 0xFFFFFFFF, true));
+        tt.addView(text(sub, 14, color, false));
+        head.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        Slant x = new Slant(this, "✖", this::closeSheet);
+        x.setContentDescription("Fermer la fiche");
+        head.addView(x, new LinearLayout.LayoutParams(px(58), px(46)));
+        l.addView(head);
+        ScrollView sc = new ScrollView(this);
+        LinearLayout in = new LinearLayout(this);
+        in.setOrientation(LinearLayout.VERTICAL);
+        TextView t = text(body, 16, 0xFFE2EAF2, false);
+        t.setLineSpacing(0, 1.18f);
+        t.setTextIsSelectable(true);
+        in.addView(t);
+        if (!source.isEmpty()) {
+            TextView s = text(source, 13, 0xFF9DB2C2, false);
+            s.setPadding(0, px(8), 0, px(8));
+            in.addView(s);
+        }
+        sc.addView(in);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
+        sp.topMargin = px(6);
+        l.addView(sc, sp);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(buttons);
         l.addView(hs, new LinearLayout.LayoutParams(-1, px(54)));
         sheet.addView(l, -1, -1);
         sheet.setVisibility(View.VISIBLE);
@@ -515,9 +626,9 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         refresh();
     }
 
-    private void wiki(Texts.Entry e) {
+    private void wiki(String page) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Texts.url(e))));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Texts.url(page))));
         } catch (Exception x) {
             android.widget.Toast.makeText(this, "Aucun navigateur pour ouvrir la page.", android.widget.Toast.LENGTH_LONG).show();
         }
@@ -525,6 +636,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     private void closeSheet() {
         shown = -1;
+        reopen = null;
         if (model != null) model.select(-1);
         sheet.setVisibility(View.GONE);
         place();
@@ -581,7 +693,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
                 l.setOrientation(LinearLayout.VERTICAL);
                 l.setPadding(px(6), px(9), px(6), px(9));
                 l.addView(text(texts.title(p), 16, 0xFFFFFFFF, false));
-                l.addView(text(Body.SYS[p.sys], 13, Body.SYS_COLOR[p.sys], false));
+                l.addView(text(Body.sysName(who, p.sys), 13, Body.SYS_COLOR[p.sys], false));
                 return l;
             }
         };
@@ -664,8 +776,10 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             view.night = night;
             d.dismiss();
             int s = shown;
+            Runnable page = reopen;
             build();
             if (s >= 0 && model != null) open(model.body.parts[s]);
+            else if (page != null) page.run();
         });
         addWide(b, "📖 Sources et licences", () -> {
             d.dismiss();
@@ -673,7 +787,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         });
         addWide(b, "✔ Fermer", d::dismiss);
         l.addView(b);
-        TextView n = text("Modèles à but pédagogique. Pour une question de santé, voyez un médecin.", 13, 0xFFA9BBC9, false);
+        TextView n = text("Modèles à but pédagogique. Pour une question de santé, voyez un médecin ou un vétérinaire.", 13, 0xFFA9BBC9, false);
         n.setPadding(0, px(10), 0, 0);
         l.addView(n);
         d.setView(l, 0, 0, 0, 0);
@@ -689,9 +803,11 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     static final String CREDITS = "Homme : BodyParts3D, © The Database Center for Life Science (CC BY 4.0), repris et nommé par Z-Anatomy (CC BY-SA 4.0). Reins et prostate : Human Reference Atlas.\n\n"
             + "Femme : peau, seins, organes, bassin et repères du squelette du Human Reference Atlas (HuBMAP, d'après le Visible Human Project ; CC BY 4.0). Muscles, squelette, vaisseaux et nerfs : modèle Z-Anatomy déformé pour suivre ce corps. Leur position est donc une bonne approximation, pas un relevé.\n\n"
+            + "Chat : « Anatomie du chat » par Z-Anatomy, pour le service d'anatomie de VetAgro Sup, le Musée d'histoire de l'enseignement vétérinaire de Lyon et le service d'anatomie de la Faculté de médecine vétérinaire de l'Université de Montréal, avec le soutien de la Région Auvergne-Rhône-Alpes (CC BY-SA 4.0). Modèles : Gauthier Kervyn, Colline Brassard, Christophe Céleste. Références : « Felis catus 1952.10.20.1 », Phenome10K (CC BY-NC 4.0) ; « Cat vertebral column », Mammal Morphology Lab (CC BY).\n\n"
+            + "Ajouts au chat : vaisseaux, nerfs, moelle, ganglions et glandes hormonales sont des tracés schématiques posés sur les repères du modèle. Les races sont des déformations illustratives. Pages des systèmes et des races rédigées pour AnatoGVR.\n\n"
             + "Nerfs crâniens : University of Dundee, CAHID (CC BY 4.0). Cerveau : Brainder et University of Washington.\n\n"
             + "Noms : Terminologia Anatomica 2, traduction française de Z-Anatomy. Descriptions : Wikipédia (CC BY-SA 4.0), en partie traduites automatiquement de l'anglais.\n\n"
-            + "Modifications : maillages simplifiés, assemblés et recalés. Les fichiers obtenus sont sous licence CC BY-SA 4.0. L'oreille interne manque : le modèle d'origine n'est pas libre.";
+            + "Modifications : maillages simplifiés, assemblés et recalés. Les fichiers obtenus sont sous licence CC BY-SA 4.0. L'oreille interne humaine manque : le modèle d'origine n'est pas libre.";
 
     private void credits() {
         ScrollView sc = new ScrollView(this);
@@ -713,6 +829,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         super.onConfigurationChanged(c);
         dp = getResources().getDisplayMetrics().density;
         int s = shown;
+        Runnable page = reopen;
         boolean cut = cutBox.getVisibility() == View.VISIBLE;
         build();
         if (cut) {
@@ -720,6 +837,10 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             setCut(model == null ? 0 : model.cutAxis);
         }
         if (s >= 0 && model != null) open(model.body.parts[s]);
+        else if (page != null) page.run();
+        view.post(() -> {
+            if (model != null && model.body.cat() && shown < 0) view.home();
+        });
         root.requestApplyInsets();
     }
 
@@ -731,7 +852,6 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     @Override
     protected void onPause() {
-        if (model != null) prefs.edit().putInt("anato_couche", model.stage).apply();
         view.onPause();
         super.onPause();
     }
@@ -741,6 +861,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (code == KeyEvent.KEYCODE_BACK) {
             if (searchBox.getVisibility() == View.VISIBLE) closeSearch();
             else if (sysBox.getVisibility() == View.VISIBLE) toggle(sysBox);
+            else if (raceBox.getVisibility() == View.VISIBLE) toggle(raceBox);
             else if (sheet.getVisibility() == View.VISIBLE) closeSheet();
             else if (model != null && model.isolated != null) {
                 model.isolate(null);

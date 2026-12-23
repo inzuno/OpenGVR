@@ -4,9 +4,6 @@ import android.content.Context;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +17,8 @@ final class Texts {
         String name, latin, text, page;
         /** Page de la structure la plus proche, faute de page propre ; texte traduit automatiquement. */
         boolean near, translated;
+        /** Fiche du chat ; écrite pour l'application ; tracé ajouté au modèle. */
+        boolean cat, own, schema;
         String plain, more;
     }
 
@@ -33,13 +32,56 @@ final class Texts {
         NONE.more = "";
     }
 
+    /** Page d'explication d'un système du corps. */
+    static final class Page {
+        String title, text, page;
+    }
+
+    final Page[] human, cat;
+    final List<Race> races;
+
     Texts(Context c) throws Exception {
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        try (InputStream in = c.getAssets().open("textes.json")) {
-            byte[] b = new byte[65536];
-            for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+        JSONObject s = new JSONObject(Race.read(c, "systemes.json"));
+        human = pages(s.getJSONArray("humain"));
+        cat = pages(s.getJSONArray("chat"));
+        races = Race.all(c);
+        add(new JSONObject(Race.read(c, "textes.json")), false);
+        add(new JSONObject(Race.read(c, "textes_chat.json")), true);
+    }
+
+    private static Page[] pages(org.json.JSONArray a) throws Exception {
+        Page[] r = new Page[a.length()];
+        for (int i = 0; i < r.length; i++) {
+            JSONObject o = a.getJSONObject(i);
+            r[i] = new Page();
+            r[i].title = o.getString("n");
+            r[i].text = o.getString("t");
+            r[i].page = o.isNull("w") ? null : o.getString("w");
         }
-        JSONObject j = new JSONObject(new String(o.toByteArray(), StandardCharsets.UTF_8));
+        return r;
+    }
+
+    Page system(Body b, int s) {
+        return (b.cat() ? cat : human)[s];
+    }
+
+    Race race(String name) {
+        for (Race r : races) if (r.name.equals(name)) return r;
+        return races.get(0);
+    }
+
+    /** D'où vient le texte de la fiche. */
+    static String source(Entry e) {
+        if (e.cat) {
+            String t = e.schema ? "Tracé schématique, absent du modèle d'origine. " : "";
+            return t + (e.own ? "Fiche rédigée pour AnatoGVR." : "Texte : Anatomie du chat, Z-Anatomy et VetAgro Sup (CC BY-SA).");
+        }
+        String src = e.translated ? "Texte traduit automatiquement de la Wikipédia en anglais (CC BY-SA)." : e.page != null && !e.near && !e.text.isEmpty() ? "Texte : Wikipédia (CC BY-SA)." : "";
+        if (e.near && e.page != null) src += (src.isEmpty() ? "" : " ") + "Page la plus proche : " + e.page + ".";
+        return src;
+    }
+
+    private void add(JSONObject j, boolean cat) throws Exception {
         for (java.util.Iterator<String> it = j.keys(); it.hasNext(); ) {
             String k = it.next();
             JSONObject e = j.getJSONObject(k);
@@ -50,6 +92,9 @@ final class Texts {
             x.page = e.isNull("w") ? null : e.optString("w", null);
             x.near = e.optInt("p", 0) == 1;
             x.translated = e.optInt("a", 0) == 1;
+            x.cat = cat;
+            x.own = e.optInt("m", 0) == 1;
+            x.schema = e.optInt("s", 0) == 1;
             x.plain = plain(x.name + " " + (x.latin == null ? "" : x.latin));
             // Début du texte : contient souvent l'ancien nom ou le nom courant
             x.more = plain((x.near || x.page == null ? "" : x.page + " ") + (x.near ? "" : x.text.substring(0, Math.min(170, x.text.length()))));
@@ -75,13 +120,14 @@ final class Texts {
         return p.side == 0 ? s : s + " · " + (p.side == 1 ? "gauche" : "droite");
     }
 
-    static String url(Entry e) {
-        return "https://fr.wikipedia.org/wiki/" + android.net.Uri.encode(e.page.replace(' ', '_'));
+    static String url(String page) {
+        return "https://fr.wikipedia.org/wiki/" + android.net.Uri.encode(page.replace(' ', '_'));
     }
 
     /** Structures dont le nom contient tous les mots cherchés ; les noms qui commencent pareil d'abord. */
     List<Body.Part> search(Body b, String q) {
         q = " " + plain(q) + " ";
+        if (b.cat()) for (String[] c : COMMON_CAT) q = q.replace(" " + c[0] + " ", " " + c[1] + " ");
         for (String[] c : COMMON) q = q.replace(" " + c[0] + " ", " " + c[1] + " ");
         String[] w = q.trim().split(" ");
         List<Body.Part> r = new ArrayList<>(), other = new ArrayList<>();
@@ -110,6 +156,9 @@ final class Texts {
         for (String x : w) if (!(t.contains(" " + x) || x.length() > 3 && t.contains(x))) return false;
         return true;
     }
+
+    private static final String[][] COMMON_CAT = {{"moustache", "vibrisses"}, {"moustaches", "vibrisses"}, {"griffes", "griffe"}, {"foie", "lobe hepatique"}, {"coeur", "ventricule"}, {"cerveau", "telencephale"}, {"oeil", "bulbe oculaire"}, {"yeux", "bulbe oculaire"}, {"oreille", "auricule"}, {"oreilles", "auricule"},
+            {"truffe", "nez"}, {"coussinets", "coussinet"}, {"sciatique", "ischiatique"}, {"surrenales", "surrenale"}, {"gros intestin", "gros intestin"}, {"intestin grele", "jejunum"}, {"amygdales", "tonsille"}, {"amygdale", "tonsille"}, {"crocs", "canine"}, {"croc", "canine"}, {"canines", "canine"}, {"ergot", "premier doigt de la main"}, {"hanche", "os coxal"}, {"fesse", "gluteal"}, {"fesses", "gluteal"}, {"poils", "poils"}};
 
     /** Noms courants -> noms anatomiques. */
     private static final String[][] COMMON = {{"rotule", "patella"}, {"omoplate", "scapula"}, {"cubitus", "ulna"}, {"perone", "fibula"}, {"amygdales", "tonsille palatine"}, {"amygdale", "tonsille palatine"},

@@ -46,7 +46,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private boolean female, night;
     private int busy;
     private float dp;
-    private int insTop, insBottom, insLeft, insRight;
+    private int insTop, insBottom, insLeft, insRight, insKeyboard;
     private int shown = -1;
 
     private int px(float d) {
@@ -75,10 +75,13 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             insTop = in.getSystemWindowInsetTop();
-            insBottom = in.getSystemWindowInsetBottom();
+            // Barre de navigation seule ; le clavier ne compte que pour la recherche
+            insBottom = Math.min(in.getSystemWindowInsetBottom(), in.getStableInsetBottom());
+            insKeyboard = in.getSystemWindowInsetBottom();
             insLeft = in.getSystemWindowInsetLeft();
             insRight = in.getSystemWindowInsetRight();
             place();
+            if (searchBox.getVisibility() == View.VISIBLE) placeSearch();
             return in;
         });
         load();
@@ -600,13 +603,17 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         adapter.notifyDataSetChanged();
     }
 
-    private void openSearch() {
+    private void placeSearch() {
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) searchBox.getLayoutParams();
         p.topMargin = insTop + px(4);
         p.leftMargin = insLeft + px(6);
         p.rightMargin = insRight + px(6);
-        p.bottomMargin = insBottom + px(4);
+        p.bottomMargin = Math.max(insBottom, insKeyboard) + px(4);
         searchBox.setLayoutParams(p);
+    }
+
+    private void openSearch() {
+        placeSearch();
         searchBox.setVisibility(View.VISIBLE);
         searchBox.bringToFront();
         find();

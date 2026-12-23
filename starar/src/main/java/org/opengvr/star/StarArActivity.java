@@ -132,11 +132,26 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
      * « ✕ », flèches et ponctuation sont gardés.
      */
     private String nt(String t) {
-        if (!night || t == null) {
-            return t;
+        if (t == null) {
+            return null;
         }
-        String r = t.replaceAll("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{2714}\\x{2716}-\\x{27BF}\\x{2B50}-\\x{2B55}\\x{FE0F}\\x{200D}]", "");
-        return r.replaceAll("^[\\s·]+", "").replaceAll("\\s{2,}", " ");
+        String r = t.replaceAll("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{2714}\\x{2716}-\\x{27BF}\\x{2B50}-\\x{2B55}\\x{25B6}\\x{25C0}\\x{FE0F}\\x{200D}]", "");
+        // Espaces en trop seulement : les sauts de ligne (paragraphes des fiches) sont gardés
+        return r.replaceAll("^[ \\t·]+", "").replaceAll("[ \\t]{2,}", " ");
+    }
+
+    /** Pose une icône plate à gauche du texte (ou l'enlève si kind < 0). */
+    private void setIcon(TextView v, int kind) {
+        if (kind < 0) {
+            return;
+        }
+        // Icône insérée dans le texte : elle reste collée au mot, même dans un bouton centré
+        LineIcon ic = new LineIcon(kind, col(Color.WHITE), dp(19));
+        android.text.SpannableString sp = new android.text.SpannableString("\u00A0 " + v.getText());
+        int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
+                : android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM;
+        sp.setSpan(new android.text.style.ImageSpan(ic, align), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        v.setText(sp);
     }
 
     /** Boîte de dialogue affichée aux couleurs du mode (boutons compris). */
@@ -209,8 +224,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     /** Bouton en parallélogramme « /____/ » (voir SlantDrawable). */
     private Button button(String text, View.OnClickListener l) {
         Button b = new Button(this);
-        // Mode nuit : pas d'émojis (ils restent en couleur et éblouissent), seulement le texte
-        b.setText(night ? stripEmoji(text) : text);
+        // Icône plate dessinée (à la place de l'émoji du libellé), dans la couleur du texte
+        b.setText(nt(text));
+        setIcon(b, LineIcon.forLabel(text));
         b.setAllCaps(false);
         b.setTextColor(col(Color.WHITE));
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -399,8 +415,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     private void updateViewButton() {
-        viewButton.setText(nt(portrait() ? "👁 " + new String[]{"Ciel", "AR+", "AR"}[scene.viewMode]
-                : "👁 " + new String[]{"Ciel seul", "AR + lignes", "AR seule"}[scene.viewMode]));
+        viewButton.setText(portrait() ? new String[]{"Ciel", "AR+", "AR"}[scene.viewMode]
+                : new String[]{"Ciel seul", "AR + lignes", "AR seule"}[scene.viewMode]);
+        setIcon(viewButton, LineIcon.EYE);
     }
 
     private final Runnable refresh = new Runnable() {
@@ -834,6 +851,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         r.setOnClickListener(v -> onClick.run());
         TextView n = new TextView(this);
         n.setText(nt(name));
+        setIcon(n, LineIcon.forLabel(name));
         n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         n.setTextColor(col(Color.WHITE));
         r.addView(n, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));

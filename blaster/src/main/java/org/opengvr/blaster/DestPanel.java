@@ -1,5 +1,7 @@
 package org.opengvr.blaster;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -60,7 +62,7 @@ public class DestPanel extends UiPanel {
         paint.setColor(Color.rgb(140, 190, 255));
         paint.setFakeBoldText(true);
         paint.setTextSize(68);
-        canvas.drawText("🌌 Visite : choisissez une destination", 40, 88, paint);
+        Icons.drawText(canvas, "🌌 Visite : choisissez une destination", 40, 88, paint);
         paint.setFakeBoldText(false);
     }
 }

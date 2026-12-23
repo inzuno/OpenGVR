@@ -1,5 +1,7 @@
 package org.opengvr.blaster;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.RectF;
 
@@ -58,7 +60,7 @@ public class HudPanel extends UiPanel {
         canvas.drawRoundRect(new RectF(x0, y, x0 + (x1 - x0) * Math.max(0, Math.min(1, value)), y + h), h / 2, h / 2, paint);
         paint.setColor(Color.WHITE);
         paint.setTextSize(h * 0.72f);
-        canvas.drawText(label, 40, y + h * 0.78f, paint);
+        Icons.drawText(canvas, label, 40, y + h * 0.78f, paint);
     }
 
     /** Petite jauge avec son libellé dedans. */
@@ -70,7 +72,7 @@ public class HudPanel extends UiPanel {
         canvas.drawRoundRect(new RectF(x, y, x + w * Math.max(0, Math.min(1, value)), y + h), 18, 18, paint);
         paint.setColor(Color.WHITE);
         paint.setTextSize(36);
-        canvas.drawText(label, x + 18, y + 37, paint);
+        Icons.drawText(canvas, label, x + 18, y + 37, paint);
     }
 
     @Override
@@ -84,11 +86,11 @@ public class HudPanel extends UiPanel {
         paint.setFakeBoldText(true);
         paint.setTextSize(46);
         String w = "🔫 " + weapon;
-        canvas.drawText(w, 40, 140, paint);
+        Icons.drawText(canvas, w, 40, 140, paint);
         paint.setFakeBoldText(false);
         paint.setColor(Color.rgb(190, 210, 255));
         String l = line;
-        canvas.drawText(l, pxW - 40 - paint.measureText(l), 140, paint);
+        Icons.drawText(canvas, l, pxW - 40 - Icons.measureText(l, paint), 140, paint);
 
         // Jauges du pad : bouclier et frappe (et charge du tir quand elle monte)
         mini(40, 166, 740, shield, Color.rgb(80, 160, 255), "🛡 Bouclier");

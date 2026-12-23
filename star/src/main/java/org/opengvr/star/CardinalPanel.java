@@ -1,5 +1,7 @@
 package org.opengvr.star;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Paint;
 
@@ -30,10 +32,10 @@ public class CardinalPanel extends UiPanel {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(14);
         paint.setColor(Color.argb(200, 0, 10, 25));
-        canvas.drawText(text, pxW / 2f, major ? 185 : 160, paint);
+        Icons.drawText(canvas, text, pxW / 2f, major ? 185 : 160, paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(text.equals("N") ? Color.rgb(255, 110, 90) : Color.rgb(255, 225, 150));
-        canvas.drawText(text, pxW / 2f, major ? 185 : 160, paint);
+        Icons.drawText(canvas, text, pxW / 2f, major ? 185 : 160, paint);
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setFakeBoldText(false);
     }

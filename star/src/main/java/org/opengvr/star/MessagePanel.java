@@ -1,5 +1,7 @@
 package org.opengvr.star;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -65,14 +67,14 @@ public class MessagePanel extends UiPanel {
         paint.setColor(accent);
         paint.setFakeBoldText(true);
         paint.setTextSize(84);
-        canvas.drawText(title, (pxW - paint.measureText(title)) / 2, 120, paint);
+        Icons.drawText(canvas, title, (pxW - Icons.measureText(title, paint)) / 2, 120, paint);
         paint.setFakeBoldText(false);
         paint.setColor(Color.WHITE);
         paint.setTextSize(textSize);
         float y = 190 + textSize * 0.4f;
         for (String l : lines) {
             for (String part : wrap(l, pxW - 120)) {
-                canvas.drawText(part, (pxW - paint.measureText(part)) / 2, y, paint);
+                Icons.drawText(canvas, part, (pxW - Icons.measureText(part, paint)) / 2, y, paint);
                 y += textSize * 1.3f;
             }
         }
@@ -83,7 +85,7 @@ public class MessagePanel extends UiPanel {
         StringBuilder cur = new StringBuilder();
         for (String w : text.split(" ")) {
             String t = cur.length() == 0 ? w : cur + " " + w;
-            if (paint.measureText(t) > max && cur.length() > 0) {
+            if (Icons.measureText(t, paint) > max && cur.length() > 0) {
                 out.add(cur.toString());
                 cur = new StringBuilder(w);
             } else {

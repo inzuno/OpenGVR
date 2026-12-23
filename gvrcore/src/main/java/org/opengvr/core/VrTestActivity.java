@@ -1,5 +1,7 @@
 package org.opengvr.core;
 
+import org.opengvr.core.ui.Icons;
+
 import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -182,7 +184,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
                 }
                 c.drawCircle(w / 2f, h / 2f, h * 0.45f, circle);
                 c.drawCircle(w / 2f, h / 2f, h * 0.2f, circle);
-                c.drawText("MoonlightGVR — mire de test", w * 0.05f, h * 0.12f, big);
+                Icons.drawText(c, "MoonlightGVR — mire de test", w * 0.05f, h * 0.12f, big);
 
                 VrSettings st = settings;
                 String[] lines = {
@@ -198,7 +200,7 @@ public class VrTestActivity extends Activity implements CinemaScene.Callbacks, C
                         "Dernière entrée : " + lastInput,
                 };
                 for (int i = 0; i < lines.length; i++) {
-                    c.drawText(lines[i], w * 0.05f, h * (0.30f + i * 0.09f), text);
+                    Icons.drawText(c, lines[i], w * 0.05f, h * (0.30f + i * 0.09f), text);
                 }
                 if (pointerU >= 0) {
                     c.drawCircle(pointerU * w, pointerV * h, 12, dot);

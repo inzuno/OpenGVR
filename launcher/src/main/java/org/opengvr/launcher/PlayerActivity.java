@@ -1,5 +1,7 @@
 package org.opengvr.launcher;
 
+import org.opengvr.core.ui.Icons;
+
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -273,11 +275,11 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
         p.setColor(Color.WHITE);
         p.setTextSize(56);
         p.setFakeBoldText(true);
-        c.drawText(ellipsize(l1, p, 960), 32, 100, p);
+        Icons.drawText(c, ellipsize(l1, p, 960), 32, 100, p);
         p.setFakeBoldText(false);
         p.setTextSize(48);
         p.setColor(Color.rgb(170, 200, 255));
-        c.drawText(ellipsize(l2, p, 960), 32, 190, p);
+        Icons.drawText(c, ellipsize(l2, p, 960), 32, 190, p);
         scene.showOverlay(b, ms);
     }
 
@@ -285,10 +287,10 @@ public class PlayerActivity extends Activity implements CinemaScene.Callbacks, G
         if (s == null) {
             return "";
         }
-        if (p.measureText(s) <= w) {
+        if (Icons.measureText(s, p) <= w) {
             return s;
         }
-        while (s.length() > 1 && p.measureText(s + "…") > w) {
+        while (s.length() > 1 && Icons.measureText(s + "…", p) > w) {
             s = s.substring(0, s.length() - 1);
         }
         return s + "…";

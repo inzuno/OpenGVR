@@ -1,5 +1,7 @@
 package org.opengvr.launcher;
 
+import org.opengvr.core.ui.Icons;
+
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -303,11 +305,11 @@ public class DebugActivity extends Activity implements GearVrController.Listener
             int i = Math.max(0, Math.min(step, STEPS.length - 1));
             paint.setColor(Color.rgb(120, 200, 255));
             paint.setTextSize(52);
-            canvas.drawText("Mode test — étape " + i + " / " + (STEPS.length - 1), 50, 90, paint);
+            Icons.drawText(canvas, "Mode test — étape " + i + " / " + (STEPS.length - 1), 50, 90, paint);
             paint.setColor(Color.WHITE);
             paint.setTextSize(80);
             paint.setFakeBoldText(true);
-            canvas.drawText(STEPS[i][0], 50, 200, paint);
+            Icons.drawText(canvas, STEPS[i][0], 50, 200, paint);
             paint.setFakeBoldText(false);
             paint.setTextSize(52);
             android.text.TextPaint tp = new android.text.TextPaint(paint);
@@ -324,16 +326,16 @@ public class DebugActivity extends Activity implements GearVrController.Listener
                 paint.setTextSize(140);
                 paint.setFakeBoldText(true);
                 String c = Long.toString(left);
-                canvas.drawText(c, 1550 - paint.measureText(c), 160, paint);
+                Icons.drawText(canvas, c, 1550 - Icons.measureText(c, paint), 160, paint);
                 paint.setFakeBoldText(false);
             }
             paint.setColor(Color.rgb(170, 180, 200));
             paint.setTextSize(40);
             String le = "Dernier événement : " + lastEvent;
-            if (paint.measureText(le) > 1500) {
+            if (Icons.measureText(le, paint) > 1500) {
                 le = le.substring(0, Math.min(le.length(), 70)) + "…";
             }
-            canvas.drawText(le, 50, 650, paint);
+            Icons.drawText(canvas, le, 50, 650, paint);
         }
     }
 

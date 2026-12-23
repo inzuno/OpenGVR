@@ -1,5 +1,7 @@
 package org.opengvr.star;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -43,10 +45,10 @@ public class TourPanel extends UiPanel {
         paint.setColor(Color.rgb(255, 210, 90));
         paint.setFakeBoldText(true);
         paint.setTextSize(68);
-        canvas.drawText("🌟 Visite guidée : à voir maintenant", 40, 88, paint);
+        Icons.drawText(canvas, "🌟 Visite guidée : à voir maintenant", 40, 88, paint);
         paint.setFakeBoldText(false);
         paint.setColor(Color.rgb(200, 210, 230));
         paint.setTextSize(40);
-        canvas.drawText(subtitle, 40, 160, paint);
+        Icons.drawText(canvas, subtitle, 40, 160, paint);
     }
 }

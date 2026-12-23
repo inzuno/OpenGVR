@@ -1,5 +1,7 @@
 package org.opengvr.core;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -27,7 +29,7 @@ public final class OverlayText {
         p.setTextSize(52);
         p.setFakeBoldText(true);
         String t = title == null ? "" : TextUtils.ellipsize(title, p, 960, TextUtils.TruncateAt.END).toString();
-        c.drawText(t, 32, 72, p);
+        Icons.drawText(c, t, 32, 72, p);
 
         p.setFakeBoldText(false);
         p.setColor(Color.rgb(170, 200, 255));

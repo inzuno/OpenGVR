@@ -1,5 +1,7 @@
 package org.opengvr.web;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Rect;
 
@@ -83,12 +85,12 @@ public class ListPanel extends UiPanel {
         paint.setTextSize(56);
         paint.setFakeBoldText(true);
         String t = title + (pages() > 1 ? "  (" + (page + 1) + "/" + pages() + ")" : "");
-        canvas.drawText(t, 30, 76, paint);
+        Icons.drawText(canvas, t, 30, 76, paint);
         paint.setFakeBoldText(false);
         if (items.isEmpty()) {
             paint.setTextSize(44);
             paint.setColor(Color.rgb(170, 200, 255));
-            canvas.drawText("(vide)", 30, TOP + 60, paint);
+            Icons.drawText(canvas, "(vide)", 30, TOP + 60, paint);
         }
     }
 

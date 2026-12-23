@@ -1,5 +1,7 @@
 package org.opengvr.photo;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Rect;
 
@@ -62,16 +64,16 @@ public class PhotoSettingsPanel extends UiPanel {
         paint.setColor(Color.WHITE);
         paint.setTextSize(56);
         paint.setFakeBoldText(true);
-        canvas.drawText("Paramètres PhotoGVR", 30, 72, paint);
+        Icons.drawText(canvas, "Paramètres PhotoGVR", 30, 72, paint);
         paint.setFakeBoldText(false);
         paint.setTextSize(42);
         int vx = 30 + LABEL_W + BTN_W + VALUE_W / 2;
         for (int r = 0; r < LABELS.length; r++) {
             paint.setColor(Color.WHITE);
-            canvas.drawText(LABELS[r], 30, y(r) + 60, paint);
+            Icons.drawText(canvas, LABELS[r], 30, y(r) + 60, paint);
             paint.setColor(Color.rgb(170, 200, 255));
             String v = values[r] == null ? "" : values[r];
-            canvas.drawText(v, vx - paint.measureText(v) / 2, y(r) + 60, paint);
+            Icons.drawText(canvas, v, vx - Icons.measureText(v, paint) / 2, y(r) + 60, paint);
         }
     }
 

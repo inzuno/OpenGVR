@@ -1,5 +1,7 @@
 package org.opengvr.star;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -59,13 +61,13 @@ public class OptionsPanel extends UiPanel {
         paint.setColor(Color.rgb(90, 170, 255));
         paint.setFakeBoldText(true);
         paint.setTextSize(72);
-        canvas.drawText("⚙ Réglages", 60, 96, paint);
+        Icons.drawText(canvas, "⚙ Réglages", 60, 96, paint);
         paint.setFakeBoldText(false);
         for (int r = 0; r < labels.length; r++) {
             int y = TOP + r * STEP;
             paint.setColor(Color.WHITE);
             paint.setTextSize(42);
-            canvas.drawText(labels[r], 60, y + 60, paint);
+            Icons.drawText(canvas, labels[r], 60, y + 60, paint);
             if (bars[r] >= 0) {
                 paint.setColor(Color.argb(200, 40, 40, 55));
                 canvas.drawRoundRect(new RectF(900, y + 22, 1200, y + 70), 18, 18, paint);
@@ -75,7 +77,7 @@ public class OptionsPanel extends UiPanel {
             paint.setColor(Color.WHITE);
             paint.setTextSize(38);
             String v = values[r] == null ? "" : values[r];
-            canvas.drawText(v, 1050 - paint.measureText(v) / 2, y + 59, paint);
+            Icons.drawText(canvas, v, 1050 - Icons.measureText(v, paint) / 2, y + 59, paint);
         }
     }
 

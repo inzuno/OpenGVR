@@ -1,5 +1,7 @@
 package org.opengvr.core;
 
+import org.opengvr.core.ui.Icons;
+
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -203,10 +205,10 @@ public class DiagnosticVrActivity extends Activity implements CinemaScene.Callba
             paint.setColor(Color.WHITE);
             paint.setFakeBoldText(true);
             paint.setTextSize(64);
-            canvas.drawText("Diagnostic Gear VR", 40, 80, paint);
+            Icons.drawText(canvas, "Diagnostic Gear VR", 40, 80, paint);
             paint.setFakeBoldText(false);
             paint.setTextSize(40);
-            canvas.drawText("Manette : " + status, 40, 150, paint);
+            Icons.drawText(canvas, "Manette : " + status, 40, 150, paint);
 
             // Boutons : pastilles allumées quand appuyés
             String[] names = {"Gâchette", "Home", "Retour", "Clic pavé", "Vol +", "Vol −"};
@@ -216,10 +218,10 @@ public class DiagnosticVrActivity extends Activity implements CinemaScene.Callba
             for (int i = 0; i < names.length; i++) {
                 boolean on = s != null && s.pressed(bits[i]);
                 paint.setColor(on ? Color.rgb(90, 200, 120) : Color.rgb(50, 60, 90));
-                float w = paint.measureText(names[i]) + 50;
+                float w = Icons.measureText(names[i], paint) + 50;
                 canvas.drawRoundRect(new RectF(x, 190, x + w, 260), 20, 20, paint);
                 paint.setColor(Color.WHITE);
-                canvas.drawText(names[i], x + 25, 240, paint);
+                Icons.drawText(canvas, names[i], x + 25, 240, paint);
                 x += w + 20;
             }
 
@@ -236,7 +238,7 @@ public class DiagnosticVrActivity extends Activity implements CinemaScene.Callba
             }
             paint.setColor(Color.WHITE);
             paint.setTextSize(34);
-            canvas.drawText("Pavé de la manette", cx - 150, cy + r + 50, paint);
+            Icons.drawText(canvas, "Pavé de la manette", cx - 150, cy + r + 50, paint);
 
             // Valeurs
             paint.setTextSize(38);
@@ -266,12 +268,12 @@ public class DiagnosticVrActivity extends Activity implements CinemaScene.Callba
 
             paint.setColor(Color.rgb(170, 200, 255));
             paint.setTextSize(34);
-            canvas.drawText("Derniers événements (pavé et boutons du casque, manette) :", 40, y, paint);
+            Icons.drawText(canvas, "Derniers événements (pavé et boutons du casque, manette) :", 40, y, paint);
             y += 46;
             paint.setColor(Color.WHITE);
             synchronized (events) {
                 for (String e : events) {
-                    canvas.drawText(e.length() > 95 ? e.substring(0, 94) + "…" : e, 40, y, paint);
+                    Icons.drawText(canvas, e.length() > 95 ? e.substring(0, 94) + "…" : e, 40, y, paint);
                     y += 44;
                 }
             }
@@ -279,7 +281,7 @@ public class DiagnosticVrActivity extends Activity implements CinemaScene.Callba
 
         private void line(String t, float y) {
             paint.setColor(Color.WHITE);
-            canvas.drawText(t, 40, y, paint);
+            Icons.drawText(canvas, t, 40, y, paint);
         }
     }
 }

@@ -90,18 +90,18 @@ public class SettingsPanel extends UiPanel {
         paint.setColor(Color.WHITE);
         paint.setTextSize(56);
         paint.setFakeBoldText(true);
-        canvas.drawText("Réglages", 30, 72, paint);
+        Icons.drawText(canvas, "Réglages", 30, 72, paint);
         paint.setFakeBoldText(false);
         paint.setTextSize(44);
         String[] labels = {"Taille (zoom)", "Distance", "Forme", "Dérive manette", "Fond"};
         for (int i = 0; i < labels.length; i++) {
-            canvas.drawText(labels[i], 30, y(i) + 62, paint);
+            Icons.drawText(canvas, labels[i], 30, y(i) + 62, paint);
         }
         boolean color = settings.backgroundMode == VrSettings.BG_COLOR;
         if (color) {
-            canvas.drawText("   Rouge", 30, y(5) + 62, paint);
-            canvas.drawText("   Vert", 30, y(6) + 62, paint);
-            canvas.drawText("   Bleu", 30, y(7) + 62, paint);
+            Icons.drawText(canvas, "   Rouge", 30, y(5) + 62, paint);
+            Icons.drawText(canvas, "   Vert", 30, y(6) + 62, paint);
+            Icons.drawText(canvas, "   Bleu", 30, y(7) + 62, paint);
         }
         paint.setColor(Color.rgb(170, 200, 255));
         int vx = 30 + LABEL_W + BTN_W + VALUE_W / 2;
@@ -124,7 +124,7 @@ public class SettingsPanel extends UiPanel {
     }
 
     private void drawCentered(String s, int cx, int baseline) {
-        canvas.drawText(s, cx - paint.measureText(s) / 2, baseline, paint);
+        Icons.drawText(canvas, s, cx - Icons.measureText(s, paint) / 2, baseline, paint);
     }
 
     private static int channel(int color, int shift, int delta) {

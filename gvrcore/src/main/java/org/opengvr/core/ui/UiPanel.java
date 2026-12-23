@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
@@ -183,17 +184,47 @@ public class UiPanel {
         canvas.drawRoundRect(new RectF(0, 0, pxW, pxH), 36, 36, paint);
     }
 
+    /**
+     * Parallélogramme penché « /____/ » des boutons OpenGVR : angles obtus arrondis (haut gauche,
+     * bas droite), angles aigus saillants ; pente limitée sur les boutons étroits (touches).
+     */
+    public static Path slantPath(RectF r, float inset) {
+        float l = r.left + inset, t = r.top + inset, rr = r.right - inset, bt = r.bottom - inset;
+        float h = bt - t, k = Math.min(h * 0.42f, (rr - l) * 0.16f), rad = Math.min(h * 0.28f, k);
+        float len = (float) Math.hypot(k, h), dx = k / len, dy = h / len;
+        Path p = new Path();
+        p.moveTo(l, bt);
+        p.lineTo(l + k - dx * rad, t + dy * rad);
+        p.quadTo(l + k, t, l + k + rad, t);
+        p.lineTo(rr, t);
+        p.lineTo(rr - k + dx * rad, bt - dy * rad);
+        p.quadTo(rr - k, bt, rr - k - rad, bt);
+        p.close();
+        return p;
+    }
+
     protected void drawButton(Button b, boolean hovered) {
-        paint.setColor(hovered ? Color.rgb(90, 170, 255) : b.active ? Color.rgb(60, 110, 80) : Color.rgb(50, 60, 90));
-        canvas.drawRoundRect(new RectF(b.rect), 18, 18, paint);
+        RectF r = new RectF(b.rect);
+        Path shape = slantPath(r, 2);
+        paint.setColor(hovered ? Color.rgb(45, 95, 160) : b.active ? Color.rgb(40, 85, 60) : Color.argb(235, 22, 32, 62));
+        canvas.drawPath(shape, paint);
+        Paint.Style st = paint.getStyle();
+        float sw = paint.getStrokeWidth();
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(2.5f, r.height() * 0.035f));
+        paint.setColor(hovered ? Color.rgb(170, 215, 255) : b.active ? Color.rgb(120, 220, 150) : Color.rgb(110, 165, 245));
+        canvas.drawPath(shape, paint);
+        paint.setStyle(st);
+        paint.setStrokeWidth(sw);
         paint.setColor(Color.WHITE);
         paint.setTextSize(Math.min(b.rect.height() * 0.5f, 64));
-        float tw = paint.measureText(b.label);
-        if (tw > b.rect.width() - 16) {
-            paint.setTextSize(paint.getTextSize() * (b.rect.width() - 16) / tw);
-            tw = paint.measureText(b.label);
+        float room = b.rect.width() - 16 - 2 * Math.min(b.rect.height() * 0.42f, b.rect.width() * 0.16f);
+        float tw = Icons.measureText(b.label, paint);
+        if (tw > room) {
+            paint.setTextSize(paint.getTextSize() * room / tw);
+            tw = Icons.measureText(b.label, paint);
         }
-        canvas.drawText(b.label, b.rect.centerX() - tw / 2, b.rect.centerY() + paint.getTextSize() * 0.36f, paint);
+        Icons.drawText(canvas, b.label, b.rect.centerX() - tw / 2, b.rect.centerY() + paint.getTextSize() * 0.36f, paint);
     }
 
     /** Dessin supplémentaire (textes, valeurs) au-dessus des boutons. */

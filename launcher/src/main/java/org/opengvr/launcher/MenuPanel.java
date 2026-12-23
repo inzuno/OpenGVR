@@ -1,5 +1,7 @@
 package org.opengvr.launcher;
 
+import org.opengvr.core.ui.Icons;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -194,7 +196,7 @@ public class MenuPanel {
         float titleX = canGoBack ? backRect.right + 40 : MARGIN;
         boolean showBright = brightness >= 0 && !canGoBack;
         float titleMax = (showBright ? brightMinusRect.left : centerLabel != null ? centerRect.left - 30 : W - 480) - titleX - 20;
-        canvas.drawText(ellipsize(page.title, titleMax), titleX, HEADER - 60, text);
+        Icons.drawText(canvas, ellipsize(page.title, titleMax), titleX, HEADER - 60, text);
         text.setFakeBoldText(false);
 
         if (canGoBack) {
@@ -207,7 +209,7 @@ public class MenuPanel {
             text.setColor(Color.WHITE);
             text.setTextSize(40);
             String l = ellipsize(centerLabel, centerRect.width() - 30);
-            canvas.drawText(l, centerRect.centerX() - text.measureText(l) / 2, centerRect.centerY() + 17, text);
+            Icons.drawText(canvas, l, centerRect.centerX() - Icons.measureText(l, text) / 2, centerRect.centerY() + 17, text);
         }
         if (showBright) {
             // Luminosité : −  ☀ 60 %  +
@@ -217,7 +219,7 @@ public class MenuPanel {
             text.setTextSize(44);
             String b = "☀ " + brightness + " %";
             float cx = (brightMinusRect.right + brightPlusRect.left) / 2f;
-            canvas.drawText(b, cx - text.measureText(b) / 2, brightMinusRect.centerY() + 15, text);
+            Icons.drawText(canvas, b, cx - Icons.measureText(b, text) / 2, brightMinusRect.centerY() + 15, text);
         }
         drawStatus(centerRect.right + 30, prevRect.left - 20, centerRect.centerY());
         // Flèches de pagination toujours affichées (grisées s'il n'y a pas d'autre page)
@@ -228,7 +230,7 @@ public class MenuPanel {
         if (page.tiles.isEmpty()) {
             text.setColor(Color.rgb(170, 180, 200));
             text.setTextSize(56);
-            canvas.drawText(ellipsize(page.emptyMessage, W - 2 * MARGIN), MARGIN, HEADER + 140, text);
+            Icons.drawText(canvas, ellipsize(page.emptyMessage, W - 2 * MARGIN), MARGIN, HEADER + 140, text);
         }
         if (animating() && animPage == page) {
             // Courbe douce (ralentit à l'arrivée)
@@ -248,10 +250,10 @@ public class MenuPanel {
         // Pied de page
         text.setColor(Color.rgb(140, 150, 175));
         text.setTextSize(44);
-        canvas.drawText(ellipsize(footer, W - 2 * MARGIN - 140), MARGIN, H - 40, text);
+        Icons.drawText(canvas, ellipsize(footer, W - 2 * MARGIN - 140), MARGIN, H - 40, text);
         if (page.tiles.size() > PER_PAGE) {
             String p = (page.scroll / PER_PAGE + 1) + " / " + ((page.tiles.size() - 1) / PER_PAGE + 1);
-            canvas.drawText(p, W - MARGIN - text.measureText(p), H - 40, text);
+            Icons.drawText(canvas, p, W - MARGIN - Icons.measureText(p, text), H - 40, text);
         }
     }
 
@@ -279,21 +281,21 @@ public class MenuPanel {
             canvas.drawRect(x + 5, top + 5, x + 5 + (bw - 10) * battery / 100f, top + bh - 5, fill);
             x += bw + 14;
             String t = battery + "%" + (charging ? "⚡" : "");
-            canvas.drawText(t, x, y1 + 12, text);
-            x += text.measureText(t) + 24;
+            Icons.drawText(canvas, t, x, y1 + 12, text);
+            x += Icons.measureText(t, text) + 24;
         }
         if (volume >= 0) {
             String mode = ringerMode == 0 ? "🔕" : ringerMode == 1 ? "📳" : "🔔";
             String t = (volume == 0 ? "🔈" : "🔊") + volume + "% " + mode;
-            canvas.drawText(t, x, y1 + 12, text);
-            x += text.measureText(t) + 24;
+            Icons.drawText(canvas, t, x, y1 + 12, text);
+            x += Icons.measureText(t, text) + 24;
         }
         if (bluetooth >= 0) {
             // BT : gris = coupé, blanc = activé, bleu = appareil connecté
             text.setColor(bluetooth == 0 ? Color.argb(110, 255, 255, 255)
                     : bluetooth == 2 ? Color.rgb(90, 170, 255) : Color.WHITE);
             text.setFakeBoldText(true);
-            canvas.drawText("BT", x, y1 + 12, text);
+            Icons.drawText(canvas, "BT", x, y1 + 12, text);
             text.setFakeBoldText(false);
             text.setColor(Color.WHITE);
         }
@@ -307,8 +309,8 @@ public class MenuPanel {
             return x;
         }
         text.setTextSize(32);
-        canvas.drawText(label, x, cy + 11, text);
-        x += text.measureText(label) + 10;
+        Icons.drawText(canvas, label, x, cy + 11, text);
+        x += Icons.measureText(label, text) + 10;
         for (int i = 0; i < 4; i++) {
             float h = 10 + i * 7;
             fill.setColor(i < level ? Color.WHITE : Color.argb(90, 255, 255, 255));
@@ -330,8 +332,8 @@ public class MenuPanel {
         text.setColor(enabled ? Color.WHITE : Color.rgb(80, 88, 110));
         text.setTextSize(120);
         text.setFakeBoldText(true);
-        float tw = text.measureText(label);
-        canvas.drawText(label, r.centerX() - tw / 2, r.centerY() + 40, text);
+        float tw = Icons.measureText(label, text);
+        Icons.drawText(canvas, label, r.centerX() - tw / 2, r.centerY() + 40, text);
         text.setFakeBoldText(false);
     }
 
@@ -341,8 +343,8 @@ public class MenuPanel {
         canvas.drawRoundRect(dst, 30, 30, fill);
         text.setColor(Color.WHITE);
         text.setTextSize(56);
-        float tw = text.measureText(label);
-        canvas.drawText(label, r.centerX() - tw / 2, r.centerY() + 20, text);
+        float tw = Icons.measureText(label, text);
+        Icons.drawText(canvas, label, r.centerX() - tw / 2, r.centerY() + 20, text);
     }
 
     private void drawTile(Rect r, Tile t, boolean hover) {
@@ -375,12 +377,12 @@ public class MenuPanel {
         text.setTextSize(52);
         text.setFakeBoldText(true);
         float baseline = t.icon != null ? dst.bottom - 80 : dst.centerY();
-        canvas.drawText(ellipsize(t.title, dst.width() - 50), dst.left + 25, baseline, text);
+        Icons.drawText(canvas, ellipsize(t.title, dst.width() - 50), dst.left + 25, baseline, text);
         text.setFakeBoldText(false);
         if (t.subtitle != null) {
             text.setColor(Color.argb(200, 255, 255, 255));
             text.setTextSize(38);
-            canvas.drawText(ellipsize(t.subtitle, dst.width() - 50), dst.left + 25, baseline + 55, text);
+            Icons.drawText(canvas, ellipsize(t.subtitle, dst.width() - 50), dst.left + 25, baseline + 55, text);
         }
     }
 

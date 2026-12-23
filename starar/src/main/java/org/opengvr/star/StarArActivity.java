@@ -105,6 +105,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         loadLocation();
         applyOptions();
         buildUi();
+        scene.visitPointing = false;
         scene.post(scene::startObserve);
         if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
             int d = getIntent().getIntExtra("visit", 0);
@@ -348,13 +349,21 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         // Boutons toujours en haut : une rangée en paysage, deux rangées en portrait (tout reste visible)
         viewButton = button("", v -> cycleView());
         // Portrait : libellés courts pour que tout tienne sans être coupé
-        Button[] all = {viewButton, button(port ? "🎤 Voix" : "🎤 Rechercher", v -> startVoiceSearch()),
-                button(port ? "🌟 Visite" : "🌟 Visite guidée", v -> showTour()), button("🚀 Voyage", v -> showDestinations()),
-                button("⚙ Réglages", v -> showOptions())};
+        // Pendant un voyage, viser ou chercher dans le ciel n'a pas de sens : retour au ciel à la place
+        boolean trip = travelling();
+        Button[] all = trip
+                ? new Button[]{button(port ? "🔭 Retour ciel" : "🔭 Retour au ciel", v -> backToSky()),
+                        button("🚀 Voyage", v -> showDestinations()), button("📖 Fiche", v -> showVisitInfo()),
+                        button("⚙ Réglages", v -> showOptions())}
+                : new Button[]{viewButton, button(port ? "🎤 Voix" : "🎤 Rechercher", v -> startVoiceSearch()),
+                        button(port ? "🌟 Visite" : "🌟 Visite guidée", v -> showTour()), button("🚀 Voyage", v -> showDestinations()),
+                        button("⚙ Réglages", v -> showOptions())};
+        cross.setVisibility(trip ? View.GONE : View.VISIBLE);
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setPadding(dp(4), dp(4), dp(4), 0);
-        int[][] rows = port ? new int[][]{{0, 1, 2}, {3, 4}} : new int[][]{{0, 1, 2, 3, 4}};
+        int[][] rows = trip ? port ? new int[][]{{0, 1}, {2, 3}} : new int[][]{{0, 1, 2, 3}}
+                : port ? new int[][]{{0, 1, 2}, {3, 4}} : new int[][]{{0, 1, 2, 3, 4}};
         for (int[] row : rows) {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
@@ -389,6 +398,16 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         sheet.setLayoutParams(sp);
         updateViewButton();
         updateShift();
+    }
+
+    private boolean travelling() {
+        int s = scene.getState();
+        return s == StarScene.TRAVEL || s == StarScene.VISIT;
+    }
+
+    private void backToSky() {
+        hideSheet();
+        scene.post(scene::startObserve);
     }
 
     /** Voyage, fiche ouverte : l'astre glisse au centre de la moitié libre ; fiche fermée : il revient au centre. */
@@ -428,7 +447,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             if (target != null && scene.getState() == StarScene.OBSERVE) {
                 t = scene.targetCentered ? "🎯 " + target : "› " + target + " · " + Math.round(scene.targetOff) + "°";
             }
-            label.setText(t == null ? "" : nt(t));
+            label.setText(t == null || travelling() ? "" : nt(t));
             ui.postDelayed(this, 80);
         }
     };
@@ -1356,7 +1375,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         // Lacet qui amène -z sur la direction du téléphone ; la vue tournera de l'opposé
         visitYaw = (float) Math.toDegrees(Math.atan2(h[2], h[8]));
         scene.post(() -> scene.travelTo(dest));
-        showHint("Glissez le doigt pour tourner l'astre · Retour : revenir au ciel");
+        showHint("Glissez le doigt pour tourner l'astre");
     }
 
     private void showVisitInfo() {
@@ -1375,11 +1394,16 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     @Override
     public void onStateChanged(int state) {
-        ui.post(this::updateShift);
+        // Les boutons changent entre le ciel et le voyage
+        ui.post(this::layoutForOrientation);
     }
 
     @Override
     public void onArrival(Destinations.Dest d) {
-        ui.post(this::showVisitInfo);
+        ui.post(() -> {
+            if (travelling()) {   // retour au ciel demandé juste à l'arrivée : pas de fiche
+                showVisitInfo();
+            }
+        });
     }
 }

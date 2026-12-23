@@ -51,6 +51,8 @@ public class StarScene implements VrScene {
     public volatile boolean blackHoleEnhanced = true;
     /** Lignes des constellations : 0 non, 1 toutes, 2 seulement la visée. */
     public volatile int constellationMode = 1;
+    /** Constellation visée signalée pendant un voyage (coupé dans StarAR : loin de la Terre, viser n'a pas de sens). */
+    public volatile boolean visitPointing = true;
     public volatile float constellationLight = 0.6f;
     public volatile int viewMode = VIEW_VR;
     public volatile boolean showGround = true;
@@ -585,7 +587,7 @@ public class StarScene implements VrScene {
             aimedBody = -1;
             aimedStar = null;
             aimedConstellation = -1;
-            if (state == VISIT && constellationMode == 2) {
+            if (state == VISIT && constellationMode == 2 && visitPointing) {
                 float[] g = mulT(grab, -head[2], -head[5], -head[8]);
                 visibleConstellation = gfx.constellationAt(g[0], g[1], g[2]);
             } else {

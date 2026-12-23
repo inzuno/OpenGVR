@@ -21,7 +21,8 @@ public class VrView extends GLSurfaceView {
         reverseLandscape = settings.reverseLandscape;
         tracker.setDisplayRotation(landscapeRotation(wm.getDefaultDisplay().getRotation()));
 
-        setEGLContextClientVersion(2);
+        // Contexte ES 3 seulement si la scène veut l'anticrénelage (les shaders ES 2 y marchent aussi)
+        setEGLContextClientVersion(scene.samples() > 0 ? 3 : 2);
         setEGLConfigChooser(8, 8, 8, 8, 16, 0);
         setPreserveEGLContextOnPause(true);
         renderer = new StereoRenderer(tracker, scene, settings, dm.xdpi, dm.ydpi);

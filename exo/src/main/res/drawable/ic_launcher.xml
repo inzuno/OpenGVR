@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône : la vitre du casque, un viseur, les deux écrans latéraux -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#161B22" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#3A414D" android:pathData="M8,30l12,-12h68l12,12v44l-12,12h-68l-12,-12z" />
+    <path android:fillColor="#0E5E7E" android:pathData="M28,32q26,-8 52,0l4,18q-2,16 -10,22q-20,6 -40,0q-8,-6 -10,-22z" />
+    <path android:fillColor="#1D86AC" android:pathData="M30,34q24,-7 48,0l1,7q-25,-7 -50,0z" />
+    <path android:fillColor="#0A1016" android:pathData="M12,36h9v32h-9zM87,36h9v32h-9z" />
+    <path android:fillColor="#FF5A3C" android:pathData="M14,50l5,-5v10zM94,50l-5,-5v10z" />
+    <path android:strokeColor="#FFD060" android:strokeWidth="3" android:fillColor="#00000000"
+        android:pathData="M54,39a12,12 0,1 0,0.01 0zM54,34v9M54,59v9M37,51h9M62,51h9" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,49a2,2 0,1 0,0.01 0z" />
+    <!-- Badge OpenGVR : petit casque VR en bas à droite -->
+    <path android:fillColor="#1B2236" android:strokeColor="#5BB8FF" android:strokeWidth="2.5"
+        android:pathData="M86,68a18,18 0,1 0,0.01 0z" />
+    <group android:translateX="66.6" android:translateY="66.2" android:scaleX="0.36" android:scaleY="0.36">
+        <path android:fillColor="#5BB8FF"
+            android:pathData="M22,38h64a8,8 0,0 1,8 8v18a8,8 0,0 1,-8 8h-18l-8,-10h-12l-8,10h-18a8,8 0,0 1,-8 -8v-18a8,8 0,0 1,8 -8z" />
+        <path android:fillColor="#1B2236" android:pathData="M30,48h14v12h-14zM64,48h14v12h-14z" />
+    </group>
+</vector>

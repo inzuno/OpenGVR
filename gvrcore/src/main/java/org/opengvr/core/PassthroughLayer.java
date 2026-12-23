@@ -185,6 +185,72 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         }
     }
 
+    // --- Image replacée là où regardait la tête au moment de la prise de vue ---
+
+    private static final int HISTORY = 48;
+    private final long[] histTime = new long[HISTORY];
+    private final float[][] histRot = new float[HISTORY][9];
+    private int histCount;
+    private long frameTimeNs;
+    /** Retard supposé de l'image (ms) si l'horodatage de la caméra n'est pas exploitable, et ajustement sinon. */
+    public volatile int latencyMs = 60, latencyTrimMs = 0;
+    private final float[] captureRot = new float[9], captureModel = new float[16], worldView = new float[16];
+
+    /** À appeler à chaque image avec la rotation de la tête (3x3 en lignes), avant drawStabilized. */
+    public void recordHead(float[] headRotation) {
+        int i = histCount++ % HISTORY;
+        histTime[i] = android.os.SystemClock.elapsedRealtimeNanos();
+        System.arraycopy(headRotation, 0, histRot[i], 0, 9);
+        if (texture != null) {
+            frameTimeNs = texture.getTimestamp();
+        }
+    }
+
+    /**
+     * Comme draw(), mais l'image est posée dans la direction où regardait la tête quand elle a été
+     * prise : le décor réel reste fixe quand on tourne la tête, au lieu de traîner derrière.
+     */
+    public void drawStabilized(int eye, float[] view, float[] projection) {
+        if (!wanted || !camera.running) {
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtimeNanos(), target = frameTimeNs + latencyTrimMs * 1_000_000L;
+        long age = now - target;
+        if (frameTimeNs == 0 || age < 0 || age > 400_000_000L) {
+            target = now - latencyMs * 1_000_000L;   // horloge de la caméra différente : retard fixe
+        }
+        int best = -1;
+        long bd = Long.MAX_VALUE;
+        for (int i = 0; i < Math.min(histCount, HISTORY); i++) {
+            long d = Math.abs(histTime[i] - target);
+            if (d < bd) {
+                bd = d;
+                best = i;
+            }
+        }
+        if (best < 0) {
+            draw(eye, projection);
+            return;
+        }
+        System.arraycopy(histRot[best], 0, captureRot, 0, 9);
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                captureModel[c * 4 + r] = captureRot[r * 3 + c];
+            }
+        }
+        captureModel[3] = captureModel[7] = captureModel[11] = captureModel[12] = captureModel[13] = captureModel[14] = 0;
+        captureModel[15] = 1;
+        Matrix.multiplyMM(worldView, 0, view, 0, captureModel, 0);
+        android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_DEPTH_TEST);
+        quad.draw(worldView, projection);
+        android.opengl.GLES20.glEnable(android.opengl.GLES20.GL_DEPTH_TEST);
+    }
+
+    /** Distance à laquelle est dessinée l'image (m). */
+    public static float distance() {
+        return DISTANCE;
+    }
+
     /** Dessine l'image de la caméra, fixée par rapport à la tête. */
     public void draw(int eye, float[] projection) {
         if (!wanted || !camera.running) {

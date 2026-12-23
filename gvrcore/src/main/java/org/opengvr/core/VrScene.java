@@ -11,4 +11,14 @@ public interface VrScene {
     void onFrame(float[] headRotation);
 
     void drawEye(int eye, float[] view, float[] projection);
+
+    /** Anticrénelage souhaité (0 = aucun, 2 ou 4 échantillons) ; demande un contexte OpenGL ES 3. */
+    default int samples() {
+        return 0;
+    }
+
+    /** Facteur appliqué à la résolution de rendu par œil (1 = normale). */
+    default float renderScale() {
+        return 1f;
+    }
 }

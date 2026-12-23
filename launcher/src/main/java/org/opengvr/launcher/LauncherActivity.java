@@ -245,6 +245,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     break;
                 }
             }
+            // ExoGVR (tir en réalité augmentée), s'il est installé
+            for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.exo")) {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null) {
+                    tiles.put("exo", new MenuPanel.Tile("ExoGVR", "Jeu : combinaison blindée, robots dans votre salon",
+                            library.appIcon(li.getComponent()), COLOR_MEDIA, () -> launch(li)));
+                    break;
+                }
+            }
             // StarGVR (astronomie), s'il est installé
             for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.star")) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);

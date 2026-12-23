@@ -69,8 +69,12 @@ public class StereoRenderer implements GLSurfaceView.Renderer {
         height = h;
         // Résolution par œil : environ la moitié de l'écran, arrondie, au plus 1536
         int size = Math.min(1536, Math.max(512, Math.round(Math.max(w / 2f, h) * 0.75f / 64) * 64));
+        size = Math.max(512, Math.min(2048, Math.round(size * scene.renderScale() / 32) * 32));
         for (int i = 0; i < 2; i++) {
-            eyes[i] = new EyeBuffer(size);
+            if (eyes[i] != null) {
+                eyes[i].release();
+            }
+            eyes[i] = new EyeBuffer(size, scene.samples());
         }
         buildDistortion();
         Log.i(TAG, "Surface " + w + "x" + h + ", texture par œil " + size + ", dpi " + xdpi + "x" + ydpi);
@@ -114,6 +118,7 @@ public class StereoRenderer implements GLSurfaceView.Renderer {
             Matrix.translateM(eyeShift, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
             Matrix.multiplyMM(eyeView, 0, eyeShift, 0, headView, 0);
             scene.drawEye(eye, eyeView, proj);
+            eyes[eye].resolve();
         }
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);

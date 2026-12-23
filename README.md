@@ -14,7 +14,7 @@ virtuelle, piloté avec la **manette Gear VR**, le **pavé du casque** ou le reg
 - les outils de **réglage optique** (mire) et de **diagnostic** de la manette. Le réglage optique fait dans
   OpenGVR vaut aussi pour MoonlightGVR.
 
-Le dépôt contient aussi trois applications VR, chacune avec sa tuile dans OpenGVR :
+Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans OpenGVR :
 
 - **PhotoGVR** : appareil photo et caméra dans le casque (photo 4:3 ou 16:9, vidéo jusqu'en 4K, panorama
   en tournant la tête, flash, minuteur, objectifs grand-angle / principal / téléobjectif selon le téléphone) ;
@@ -25,6 +25,12 @@ Le dépôt contient aussi trois applications VR, chacune avec sa tuile dans Open
   vents) et son vaisseau lourd ; armes à ramasser (mitraillette, pompe, double pistolet, bazooka), bouclier,
   tir chargé, radar et frappe de missiles au pad de la manette ; les ennemis hors champ sont signalés par
   une lueur rouge sur le bord, un son placé dans l'espace et la voix robot de l'assistant ;
+- **ExoGVR** : jeu de tir en réalité augmentée ou virtuelle. Vous êtes dans une combinaison blindée : au
+  centre, une vitre (la caméra du téléphone, au plus grand angle, ou un décor virtuel) ; à gauche et à
+  droite, deux écrans dessinent les ennemis hors champ, du bord de la vitre jusque dans le dos. Robots
+  masculins et féminins qui se démontent pièce par pièce, 16 missions avec défis, 4 chefs, survie, défi du
+  jour, entraînement, 6 armes à améliorer, Gantelet qui attrape et renvoie les tirs, ralenti,
+  micro-missiles, esquive en penchant la tête, son spatial, musique qui suit le combat ;
 - **StarGVR** : astronomie. Le ciel en temps réel là où vous êtes (heure et position du téléphone, nord
   donné par la boussole et réglable) : étoiles, constellations, Soleil, Lune et planètes calculés, en VR
   totale (sol, horizon, points cardinaux) ou sur l'image de la caméra, avec ou sans superposition. Visez une
@@ -49,6 +55,7 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `photo/` : PhotoGVR.
 - `web/` : WebGVR.
 - `blaster/` : BlasterGVR.
+- `exo/` : ExoGVR (modèles, décors, sons et musique entièrement calculés par le code).
 - `star/` : StarGVR.
 - `starar/` : StarAR (reprend le code et les données de `star/`).
 

@@ -17,7 +17,7 @@ def zsys(g, n, mat):
         if re.search(r'bronch|lung|Trachea|Pleura|Epiglottis|nasal', n): return RS
         if re.search(r'Ureter|Urethra|Urinary', n): return UR
         if MALE.search(n): return RP
-        if re.search(r'hypophysis|thyroid|Pineal|Suprarenal', n): return EN
+        if re.search(r'hypophysis|[Tt]hyroid|Pineal|Suprarenal', n): return EN
         return DG
     return dict(skeletal=B_, muscular=M_, joints=J_, cardiovascular=V_, nervous=NV, lymphatic=LY)[g]
 def skin_bp():

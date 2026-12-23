@@ -31,7 +31,8 @@ def sysof(x):
     if g == 'Artères': return V_
     if g == 'Neurologie': return M_ if n.startswith('Muscle') else NV
     if re.search('onsil|Rate|Lymphon|Follicule', n): return LY
-    if 'génita' in p or re.search("ovaire|Utérus|utérus|utérine", n): return RP
+    if 'Système urinaire' in x['par']: return UR      # avant la reproduction : « urogénital » contient « génital »
+    if 'Organes génitaux' in p or re.search("ovaire|Utérus|utérus|utérine", n): return RP
     if re.search('Système respiratoire', p) and not re.search('Uret|Urèt', n) or 'Nez' in n: return RS
     if re.search('Système urinaire', p): return UR
     if re.search('larynx|Trach|trach|Poumon|poumon', p + n) and not re.search('oesoph|œsoph|pharyn', n): return RS

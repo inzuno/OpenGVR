@@ -153,9 +153,12 @@ final class Model {
         dirty = true;
     }
 
+    /** Organes d'un autre système qui produisent aussi des hormones : pancréas, ovaires, testicules. */
+    private static final Pattern GLAND = Pattern.compile("^Pancreas$|_of_pancreas$|_ovary$|^Testis$|^CHAT:(3267|3803)$");
+
     synchronized void isolateSystem(int k) {
         Set<Integer> only = new HashSet<>();
-        for (Body.Part p : body.parts) if (p.sys == k) only.add(p.index);
+        for (Body.Part p : body.parts) if (p.sys == k || k == Body.ENDO && GLAND.matcher(p.key).find()) only.add(p.index);
         isolated = only;
         wholeSystem = true;
         dirty = true;

@@ -152,7 +152,7 @@ def main():
         T('Nerf tibial', NV, NER, [([sc[-1], G('T', .08, 1, -12), G('T', .5, 3, -9), G('T', .93, 3, -9), G('MT3', .25, 1, -5), G('MT3', .8, 0, -4)], .8, .45)], s, 'Nervus tibialis')
         T('Nerf fibulaire commun', NV, NER, [([sc[-1], G('P', .03, -4, -4), G('P', .2, -4, 1), G('T', .6, -5, 3), G('T', .95, -2, 7), G('MT3', .6, 0, 5)], .7, .35)], s, 'Nervus fibularis communis')
         T('Nerf fémoral', NV, NER, [([canal('L5')[0] + X(6, -3, -3), canal('L6')[0] * [0, 1, 1] + X(9, -12, -8), X(13, 219, -99), G('F', .2, 5, 9), G('F', .45, 3, 9)], .9, .5)], s, 'Nervus femoralis')
-        # --- lymphe
+            # --- lymphe
         N_ = lambda fr, c, r, lat: add(fr, LY, LYM, WET, [boule(ecarte(np.array([c]), max(r) * .6 * mm)[0], np.array(r) * mm)], s, lat)
         N_('Nœuds lymphatiques mandibulaires', X(25, 221, 205), (2.2, 3, 4), 'Lymphonodi mandibulares'); N_('Nœud lymphatique rétropharyngien médial', X(12, 232, 184), (2, 3, 5.5), 'Lymphonodus retropharyngeus medialis')
         N_('Nœuds lymphatiques cervicaux superficiels', X(25, 213, 151), (2.2, 5, 3.4), 'Lymphonodi cervicales superficiales'); N_('Nœud lymphatique axillaire', G('H', .15, 10, -12), (2, 3, 4), 'Lymphonodus axillaris proprius')
@@ -166,6 +166,14 @@ def main():
     add('Hypophyse', EN, 0xE0A070, WET, [boule(p(0, 243.5, 207.5), np.array([1.6, 1.2, 1.8]) * mm)], 0, 'Hypophysis')
     add('Nœuds lymphatiques jéjunaux', LY, LYM, WET, [boule(p(x, y, z), np.array([2, 2.4, 9]) * mm) for x, y, z in ((3, 207, -38), (-4, 203, -46))], 0, 'Lymphonodi jejunales'); add('Nœuds lymphatiques trachéobronchiques', LY, LYM, WET, [boule(p(x, y, z), np.array([2, 1.8, 3]) * mm) for x, y, z in ((6, 214, 82), (-6, 214, 82), (0, 213, 73))], 0, 'Lymphonodi tracheobronchales')
     add('Nœuds lymphatiques médiastinaux crâniaux', LY, LYM, WET, [boule(p(x, y, z), np.array([1.6, 1.6, 3.2]) * mm) for x, y, z in ((4, 198, 120), (-5, 197, 114))], 0, 'Lymphonodi mediastinales craniales'); add('Nœud lymphatique sternal', LY, LYM, WET, [boule(p(0, 184, 118), np.array([1.6, 1.6, 3.2]) * mm)], 0, 'Lymphonodus sternalis')
+    # Retour de la lymphe du bassin et de l'intestin vers la citerne, puis ganglions du thorax vers le conduit
+    aol = [ao(f'L{k}', 0, 2.2) for k in (3, 4, 5, 6)]
+    add('Nœuds lymphatiques lombaux aortiques', LY, LYM, WET, [boule(q * [0, 1, 1] + p(x, 0, dz), np.array([1.2, 1.4, 2.8]) * mm) for q in aol for x, dz in ((5.2, 3), (-6.8, -4))], 0, 'Lymphonodi lumbales aortici')
+    add('Nœuds lymphatiques hépatiques', LY, LYM, WET, [boule(p(x, y, z), np.array([1.6, 1.8, 3]) * mm) for x, y, z in ((-7, 222, 14), (0, 224, 11))], 0, 'Lymphonodi hepatici [portales]')
+    ci = ao('L4', -1, 1.4); ci2 = ao('L2', -1, 1.4)
+    T('Troncs lymphatiques lombaires', LY, 0x9CCB84, [([p(g * 5.5, 236, -88)] + [q * [0, 1, 1] + p(5.2 if g > 0 else -6.8, 0, 0) for q in aol[::-1][:3]] + [ci], .7, .9) for g in (1, -1)], 0, 'Trunci lumbales')
+    T('Tronc lymphatique intestinal', LY, 0x9CCB84, [([p(0, 196, -62), p(3, 206, -40), p(1, 216, -24), p(0, 230, -10), ci2], .6, .9), ([p(-4, 203, -46), p(0, 212, -30), p(1, 218, -21)], .5, .6), ([p(-3, 223, 13), p(0, 232, 4), ci2], .5, .6)] + [([p(j * 14, 194 - 2 * i, -34 - 11 * i), p(j * 8, 202 - 3 * i, -32 - 9 * i), p(j * 2, 207 - 3 * i, -36 - 7 * i)], .3, .5) for i in range(3) for j in (-1, 1)], 0, 'Truncus intestinalis')
+    T('Vaisseaux lymphatiques du thorax', LY, 0x9CCB84, [([p(6, 214, 82), p(7, 218, 95), p(6, 212, 118), p(5, 203, 136)], .5, .6), ([p(-6, 214, 82), p(-7, 214, 96), p(-6, 200, 116), p(-4, 200, 134)], .5, .6), ([p(0, 213, 73), p(4, 215, 79)], .4, .4), ([p(0, 184, 118), p(3, 191, 121), p(4, 198, 122), p(5, 202, 136)], .4, .5), ([p(-5, 197, 114), p(-5, 200, 124), p(-4, 201, 134)], .4, .5)], 0, 'Vasa lymphatica thoracis', os_=False)
     add('Thymus', LY, 0xE0A890, WET, [boule(p(x, 190, 113), np.array([3.6, 5, 9]) * mm) for x in (3, -3)], 0, 'Thymus')
     T('Conduit thoracique et citerne du chyle', LY, 0x9CCB84, [([ao(f'L{k}', -1, 1.4) for k in (4, 3, 2, 1)], 1.3, 1.5), ([ao('L1', -1, 1.4)] + [ao(f'T{k}', -.6, 1.2) for k in range(13, 5, -1)] + [p(4, 219, 104), p(6, 210, 126), p(5, 202, 138)], .7, .8)], 0, 'Ductus thoracicus, cisterna chyli')
     print(len(OUT), sum(len(x['F']) for x in OUT)); pickle.dump(A + OUT, open(S + '/build/chat_b.pkl', 'wb'))

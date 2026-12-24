@@ -33,7 +33,15 @@ Source : dossiers `Fbx chat`, `Definitions/Cat` et `Resources` du dépôt `Z-Ana
 3. `chat3.py` (avec `chat_peau.py`) : moitiés manquantes, zones, face extérieure de la peau, simplification ;
 4. `chat4.py` : tracés schématiques des vaisseaux, nerfs, nœuds lymphatiques et glandes ;
 5. `chat5.py` : strates musculaires, longueur du pelage, écriture de `chat.ana` (`-r` : écriture seule) ;
-6. `chat_textes1.py`, `chat_textes3.py` : fiches, pages des systèmes, races (textes dans `chat_textes2.py`).
+6. `chat6.py` : intérieur des oreilles et relief du corps adoucis, réécrit `chat.ana` ;
+7. `chat_textes1.py`, `chat_textes3.py` : fiches, pages des systèmes, races (textes dans `chat_textes2.py`).
+
+## Comparer les races à des photos
+
+`comparaison/` : `ref2.py` et `ref3.py` génèrent des vues de référence (ComfyUI, Qwen-Image-Edit), `g3d.py` en tire une forme 3D
+(TRELLIS.2), `pl2.py` monte les planches appli / référence, `cale.py` ajuste pattes, carrure, cou et longueur des chiens.
+Version de test de l'appli : `--ez nu true --es planche tout` photographie chaque race sous sept angles.
+Les images générées servent de guide seulement : elles se trompent sur certaines races et ne sont pas dans l'appli.
 
 ## Le chien
 

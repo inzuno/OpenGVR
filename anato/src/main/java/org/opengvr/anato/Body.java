@@ -79,7 +79,7 @@ final class Body {
         return who >= CAT;
     }
 
-    /** Position d'origine de chaque sommet (chien, mètres réels, 16 bits signés) : la robe ne se déforme pas avec la race. */
+    /** Position d'origine de chaque sommet (animaux, mètres réels, 16 bits signés) : la robe ne se déforme pas avec la race. */
     ByteBuffer rest;
 
     static String sysName(int who, int s) {
@@ -181,7 +181,7 @@ final class Body {
                 }
             }
             ib.position(0);
-            ByteBuffer rest = who == DOG ? rest(parts, v, nv) : null;
+            ByteBuffer rest = race != null ? rest(parts, v, nv, race.unit()) : null;
             if (race != null && !race.plain()) reshape(parts, v, race);
             Body b = new Body(who, race, parts, v, ib, nv, ni);
             b.rest = rest;
@@ -190,11 +190,11 @@ final class Body {
         }
     }
 
-    private static ByteBuffer rest(Part[] parts, ByteBuffer v, int nv) {
+    private static ByteBuffer rest(Part[] parts, ByteBuffer v, int nv, float unit) {
         ByteBuffer r = ByteBuffer.allocateDirect(nv * 8).order(ByteOrder.nativeOrder());
         for (Part p : parts) for (int i = p.v0; i < p.v0 + p.vn; i++) for (int k = 0; k < 3; k++) {
             float a = p.lo[k] + (v.getShort(i * STRIDE + k * 2) & 0xFFFF) / 65535f * (p.hi[k] - p.lo[k]);
-            r.putShort(i * 8 + k * 2, (short) Math.round(a / Race.DOG_UNIT * 32767));
+            r.putShort(i * 8 + k * 2, (short) Math.round(a / unit * 32767));
         }
         return r;
     }

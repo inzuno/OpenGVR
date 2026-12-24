@@ -31,6 +31,8 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private float cb, cr;
     private int w = 1, h = 1;
     private long last;
+    /** Images dessinées depuis le lancement. */
+    volatile int frames;
     private final float[] proj = new float[16], view = new float[16], vp = new float[16], inv = new float[16], eye = new float[3], key = new float[3], fill = new float[3];
 
     BodyView(Context c) {
@@ -243,6 +245,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         tz += (gz - tz) * k;
         cb += (coverBottom - cb) * k;
         cr += (coverRight - cr) * k;
+        frames++;
         glViewport(0, 0, w, h);
         glClearColor(0.055f, 0.066f, 0.085f, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

@@ -47,6 +47,8 @@ for _ in range(5):
     for f in sm:
         nb = lab[A[f].indices]; nb = nb[nb != lab[f]]
         if len(nb): lab[f] = collections.Counter(nb).most_common(1)[0][0]
+# régions minuscules : données à la région voisine, sinon la peau aurait un trou
+nb_ = np.bincount(lab, minlength=len(T)); gr = nb_[lab] >= 40; _, pr = cKDTree(np.c_[G2[gr], .01 * N2[gr]]).query(np.c_[G2[~gr], .01 * N2[~gr]]); lab[~gr] = lab[gr][pr]
 out = []; 
 for j, (nm, s, lat) in enumerate(T):
     f = F2[lab == j]
@@ -107,9 +109,22 @@ if __name__ == '__main__':
     # oreille : intérieur presque nu
     for x in o_:
         if x['fr'].endswith('auriculaire'):
-            s = 1 if x['side'] == 1 else -1; q = ((x['N'] @ np.array([s * .35, -.05, .93])) > .35) & (np.abs(x['V'][:, 0]) > .046 + .3 * np.maximum(0, .745 - x['V'][:, 1])) & (x['V'][:, 1] > .720) & (x['V'][:, 2] < .328); x['W'][q] = np.minimum(x['W'][q], 14); td = cKDTree(np.c_[x['V'], .012 * x['N']]); h_, i_ = td.query(np.c_[x['V'], .012 * x['N']], 10); w = x['W'].astype(float)
-            for _ in range(8): w = w[i_].mean(1)
+            s = 1 if x['side'] == 1 else -1; X = x['V']; q = ((x['N'] @ np.array([s * .35, -.05, .93])) > .35) & (np.abs(X[:, 0]) > .046 + .3 * np.maximum(0, .745 - X[:, 1])) & (X[:, 1] > .720) & (X[:, 2] < .328)
+            # pavillon : feuille mince ; la face avant (l'intérieur) est celle qui est devant le milieu de la feuille
+            te = cKDTree(X[:, :2]); vo = te.query_ball_point(X[:, :2], .004); mi = np.array([(X[k, 2].min() + X[k, 2].max()) / 2 for k in vo]); ep = np.array([np.ptp(X[k, 2]) for k in vo]); bord = np.array([np.linalg.norm(X[k, :2].mean(0) - X[n, :2]) for n, k in enumerate(vo)])
+            hau = X[:, 1] > .742; q = np.where(hau, (X[:, 2] > mi) & (bord < .0009) & (x['N'][:, 2] > -.2), q); x['W'][q] = 4; x['W'][~q & hau] = np.maximum(x['W'][~q & hau], 34); td = cKDTree(np.c_[x['V'], .012 * x['N']]); h_, i_ = td.query(np.c_[x['V'], .012 * x['N']], 10); w = x['W'].astype(float)
+            for _ in range(2): w = w[i_].mean(1)
             x['W'] = np.round(w).astype(np.uint8)
     A_ = B + out; pickle.dump(A_, open(S + '/build/chien_c.pkl', 'wb')); c5.U = U; c5.CHIEN = True
+    # gueule presque refermée : tout ce qui est sous la ligne des lèvres tourne autour de l'articulation de la mâchoire
+    def machoire(V, al=.15):
+        x, y, z = V.T.copy(); dy, dz = y - .672, z - .298; th = np.arctan2(dy, dz); av = st(.055, .085, dz); de = .45 * (1 - av) + .07 * av; a = al * st(-.40 + de * .35, -.40 - de, th) * st(.010, .045, dz) * st(.52, .575, y)
+        c, s = np.cos(a), np.sin(a); return np.c_[x, .672 + dy * c + dz * s, .298 + dz * c - dy * s]
+    for x in A_:
+        V0 = x['V']
+        if V0[:, 2].max() < .30: continue
+        if 'N' in x:
+            N = x['N'] / np.maximum(np.linalg.norm(x['N'], axis=1), 1e-9)[:, None]; u = np.cross(N, np.where(np.abs(N[:, :1]) < .7, [[1., 0, 0]], [[0, 1., 0]])); u /= np.linalg.norm(u, axis=1)[:, None]; w = np.cross(N, u); m0 = machoire(V0); M = np.cross(machoire(V0 + u * 5e-4) - m0, machoire(V0 + w * 5e-4) - m0); x['N'] = M / np.maximum(np.linalg.norm(M, axis=1), 1e-12)[:, None]
+        x['V'] = machoire(V0)
     for x in A_: x['id'] = x['id'][2:] if x['id'].startswith('D:') else x['id']
     c5.write(A_, S + '/build/chien.ana', 'CHIEN:')

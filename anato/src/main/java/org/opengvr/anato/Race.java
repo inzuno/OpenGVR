@@ -100,7 +100,7 @@ final class Race {
         if (dog) return nose;
         int c = colors[pattern == 4 ? 1 : pattern == 6 ? 2 : 0], l = (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 5 + (c & 255)) / 9;
         if (white >= 0.4f && pattern != 4 || l > 200 || fur < 0.02f) return 0xC98C86;
-        if (pattern == 1 || pattern == 2 || pattern == 3 || pattern == 5) return 0xA8645A;
+        if (pattern == 1 || pattern == 2 || pattern == 3 || pattern == 5 || pattern == 7) return 0xA8645A;
         return l > 100 ? 0x5C5A62 : 0x33292A;
     }
 
@@ -140,8 +140,8 @@ final class Race {
             int k = Math.min(i, n - 2);
             float now = (float) Math.atan2(line[k * 3 + 4] - line[k * 3 + 1], line[k * 3 + 2] - line[k * 3 + 5]), u = s / total;
             // carry : 1 enroulée sur le dos, 0,5 relevée en sabre, 0 pendante
-            float goal = carry > 0.7f ? 1.25f + 4.3f * u : 0.55f + 0.9f * u;
-            turn[i] = (goal - now) * Math.min(1, carry > 0.7f ? 1 : carry * 2) * step(0, 0.10f, u);
+            float goal = carry < 0 ? -1.0f + 0.55f * u : carry > 0.7f ? 1.25f + 4.3f * u : 0.55f + 0.9f * u;
+            turn[i] = (goal - now) * Math.min(1, carry > 0.7f ? 1 : Math.abs(carry) * 2) * step(0, 0.10f, u);
             if (carry == 0) turn[i] = 0;
             if (i + 1 < n) s += seg(i);
         }
@@ -198,13 +198,18 @@ final class Race {
             if (small) {
                 // Petite oreille droite : la conque, évasée sur le côté, rentre vers le crâne ;
                 // le pavillon rapetisse autour de son attache et reste un triangle net
-                float t = Math.max(fine < 1 ? 0.75f : 0, Math.min(1, (1 - ears) / 0.4f)), a = Math.abs(x);
+                float t = Math.max(fine < 1 ? 0.5f : 0, Math.min(1, (1 - ears) / 0.4f)), a = Math.abs(x);
                 a -= Math.max(0, a - 0.050f) * 0.78f * t * hm * step(0.640f, 0.690f, y) * step(0.785f, 0.735f, y) * step(0.36f, 0.335f, z) * step(0.045f, 0.058f, a);
                 float e = hm * step(0.700f, 0.735f, y + 0.25f * (a - 0.05f)) * step(0.030f, 0.046f, a) * step(0.345f, 0.325f, z), s = y - 0.722f, up = Math.max(0, s);
-                float nx = 0.054f + 0.24f * up * ears + (a - 0.058f - 0.36f * up) * ears * (1 + 0.18f * t * step(0, 0.03f, s));
+                float nx = 0.054f + 0.24f * up * ears + (a - 0.058f - 0.36f * up) * ears * (1 + 0.60f * t * step(0, 0.03f, s));
                 x = side * (a + (nx - a) * e);
                 y += (0.722f + s * ears * 1.08f - y) * e;
                 z += (0.296f + (z - 0.296f) * ears - z) * e;
+            }
+            if (fold > 0) {
+                float a = Math.abs(x);
+                a -= Math.max(0, a - 0.050f) * 0.80f * hm * step(0.640f, 0.690f, y) * step(0.765f, 0.728f, y) * step(0.36f, 0.335f, z) * step(0.045f, 0.058f, a);
+                x = side * a;
             }
             // Limite oblique, le long de l'attache de l'oreille quand elle se plie
             float e = fold > 0 ? hm * step(-0.004f, 0.016f, y - 0.728f + 0.55f * (Math.abs(x) - 0.050f)) * step(0.036f, 0.050f, Math.abs(x)) * step(0.345f, 0.325f, z)
@@ -212,10 +217,14 @@ final class Race {
             if (e > 0 && !small) {
                 float u = y - 0.733f, s = fold > 0 ? 0.5f * (u + (float) Math.sqrt(u * u + 0.000036f)) : Math.max(0, u), cx = 0.060f + 0.36f * s, cz = 0.295f, ax = Math.abs(x) - cx, az = z - cz;
                 if (fold > 0) {
-                    // Oreille pliée ou tombante : elle pivote, l'ouverture vers la joue, puis se courbe
-                    float f = 1.12f * step(0, 0.03f, s) * Math.max(0.25f, fold * 2 - 1), start = 0.031f * (1 - Math.max(0, fold * 2 - 1)), arc = 0.030f, top = 2.62f + 0.30f * Math.max(0, fold * 2 - 1);
-                    float c = (float) Math.cos(f), q = (float) Math.sin(f), base = step(0, 0.03f, s), wide = ax * (0.6f + 0.4f * base), thick = az * (0.7f + 0.3f * base);
-                    float l = s * ears, h, d, a;
+                    // Oreille pliée ou tombante : elle pivote, l'ouverture vers la joue, puis se courbe ;
+                    // le bas s'élargit en feuille arrondie
+                    float hang = Math.max(0, fold * 2 - 1), base = step(0, 0.03f, s), q0 = Math.min(1, s / 0.074f);
+                    float leaf = (float) Math.sqrt(Math.max(0.02f, 1 - (q0 - 0.52f) * (q0 - 0.52f) / 0.25f)) / Math.max(0.12f, Math.min(1, 1.12f - q0));
+                    float wide = ax * (0.6f + 0.4f * base) * (1 + (Math.max(1, Math.min(4.5f, leaf)) - 1) * (0.5f + 0.5f * hang) * step(0.1f, 0.45f, q0)), thick = az * (0.7f + 0.3f * base);
+                    float s2 = s < 0.074f ? (q0 > 0.8f ? 0.8f + (q0 - 0.8f) * 0.55f : q0) * 0.074f : s;
+                    float f = (0.95f + 0.30f * hang) * base * Math.max(0.35f, hang), start = 0.031f * (1 - hang), arc = 0.020f + 0.006f * hang, top = 2.65f + 0.40f * hang;
+                    float c = (float) Math.cos(f), q = (float) Math.sin(f), l = s2 * ears, h, d, a;
                     if (l < start) {
                         a = 0;
                         h = l;
@@ -228,8 +237,8 @@ final class Race {
                     }
                     h -= thick * (float) Math.sin(a);
                     d += thick * (float) Math.cos(a);
-                    wide *= 1 + (Math.min(1.35f, ears) - 1) * 0.6f;
-                    float nx = side * (0.060f + 0.36f * Math.min(s, start) + wide * c + d * q), nz = cz + d * c - wide * q, ny = 0.733f - 0.010f * Math.max(0, fold * 2 - 1) + (u - s) + h;
+                    wide *= 1 + (Math.min(1.6f, ears) - 1) * 0.75f;
+                    float nx = side * (0.055f + 0.30f * Math.min(s, start) + wide * c + d * q), nz = cz + d * c - wide * q, ny = 0.733f - 0.012f * hang + (u - s) + h;
                     x += (nx - x) * e;
                     y += (ny - y) * e;
                     z += (nz - z) * e;
@@ -263,9 +272,9 @@ final class Race {
             // Front plus haut, crâne plus large
             if (dome > 0) {
                 float up = step(0.700f, 0.735f, y) * (1 - e) * hm * step(0.385f, 0.355f, z);
-                y += dome * 0.020f * up * eye;
+                y += dome * 0.013f * up * eye;
                 z += dome * 0.008f * up * eye * step(0.32f, 0.35f, z);
-                x *= 1 + dome * 0.14f * hm * eye * (1 - 0.4f * e);
+                x *= 1 + dome * 0.07f * hm * eye * (1 - 0.4f * e);
             }
             // Taille de la tête, autour de la nuque
             x *= 1 + (head - 1) * hm;
@@ -276,7 +285,7 @@ final class Race {
         if (neck != 1 && z > 0.1f) {
             float k = step(0, 0.20f, (z - 0.15f) * 0.5f + (y - 0.47f) * 0.87f) * step(0.1f, 0.2f, z);
             y -= (1 - neck) * 0.16f * k;
-            z -= (1 - neck) * 0.05f * k;
+            z += (1 - neck) * 0.045f * k;
         }
         float cut = (1 - legs) * 0.30f, limb = step(0.36f, 0.30f, y) * (1 - wt);
         // Membres : plus ou moins épais, écartés comme le tronc
@@ -286,6 +295,7 @@ final class Race {
         if (z > -0.05f && z < 0.3f) z += (z - 0.150f) * (thick - 1) * limb * step(0.02f, 0.07f, y);
         if (build != 1 && z > -0.32f && z < 0.26f) y -= (build - 1) * 0.16f * step(0.50f, 0.37f, y) * step(0.25f, 0.34f, y) * step(-0.32f, -0.2f, z) * step(0.26f, 0.18f, z);
         y -= wt > 0.5f ? cut : cut * Math.max(0, Math.min(1, (y - 0.05f) / 0.29f));
+        if (!plain() && z < -0.25f) z += 0.125f * step(0.44f, 0.06f, y) * step(-0.25f, -0.36f, z) * (1 - wt);
         z += (length - 1) * Math.max(-0.28f, Math.min(0.2f, z));
         p[0] = x * DOG_UNIT;
         p[1] = Math.max(y, 0) * DOG_UNIT;
@@ -340,6 +350,9 @@ final class Race {
                 y = by + (y - by) * k;
                 z = bz + (z - bz) * k;
             }
+            // Crâne bombé entre les oreilles
+            float roof = Math.max(0, 1 - (x / 0.026f) * (x / 0.026f));
+            y += 0.0065f * roof * hm * step(0.250f, 0.268f, y) * step(0.165f, 0.195f, z) * (1 - e);
             // Museau : raccourci ou allongé ; un nez écrasé remonte entre les yeux
             // Le tour de l'œil n'est pas étiré, pour que les paupières restent contre le globe
             float ox = Math.abs(x) - 0.018f, oy = y - 0.241f, oz = z - 0.237f, eye = step(0.0145f, 0.027f, (float) Math.sqrt(ox * ox + oy * oy + oz * oz));
@@ -349,12 +362,24 @@ final class Race {
             x *= 1 + (head - 1) * hm;
             y += (y - 0.24f) * (head - 1) * 0.45f * hm * (1 - e);
         }
+        // Le modèle marche tête baissée : elle est relevée, le regard à l'horizontale
+        if (hm > 0) {
+            float a = 0.21f * hm, dy = y - 0.232f, dz = z - 0.172f, c = (float) Math.cos(a), s = (float) Math.sin(a);
+            y = 0.232f + dy * c + dz * s;
+            z = 0.172f + dz * c - dy * s;
+        }
+        // Port de tête d'un chat arrêté : l'encolure se redresse
+        if (z > 0.07f && wt == 0) {
+            float k = step(0.075f, 0.185f, z) * step(0.13f, 0.20f, y);
+            y += 0.042f * k;
+            z -= 0.016f * k;
+        }
         // Pattes : seule la partie sous le coude et le genou change ; les pieds restent entiers
         float cut = (1 - legs) * 0.12f;
         y -= wt > 0.5f ? cut : cut * Math.max(0, Math.min(1, (y - 0.03f) / 0.12f));
         x *= 1 + (build - 1) * (1 - hm) * (0.45f + 0.55f * step(0.05f, 0.17f, y));
         if (build != 1 && y < 0.2f && z > -0.1f && z < 0.12f) y -= (build - 1) * 0.09f * step(0.2f, 0.16f, y) * step(0.12f, 0.16f, y + cut);
-        z += (length - 1) * Math.max(-0.15f, Math.min(0.15f, z));
+        z += (length * 0.93f - 1) * Math.max(-0.15f, Math.min(0.15f, z));
         p[0] = x * CAT_UNIT * size;
         p[1] = y * CAT_UNIT * size;
         p[2] = z * CAT_UNIT * size;

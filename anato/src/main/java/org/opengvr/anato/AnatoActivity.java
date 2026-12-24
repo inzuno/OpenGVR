@@ -342,11 +342,75 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     private boolean remoteDone;
 
+    private static final String[] SHOTS = {"corps34", "profil", "face", "dos", "teteface", "tete34", "teteprofil"};
+
+    /** Version de test : chaque race sous sept angles, enregistrée en images pour la comparer à des photos. */
+    private void sheetOf(List<Race> all, int r, int v, java.io.File dir) {
+        String only = getIntent().getStringExtra("planche");
+        while (r < all.size() && !only.equals("tout") && !("," + only + ",").contains("," + r + ",")) r++;
+        if (r >= all.size()) {
+            android.util.Log.i("AnatoGVR", "planche finie");
+            return;
+        }
+        final int race = r, shot = v;
+        Race q = all.get(race);
+        if (model.body.race != q) {
+            view.post(() -> {
+                afterLoad = () -> sheetOf(all, race, shot, dir);
+                model.stage = 0;
+                show(who, q.name);
+            });
+            return;
+        }
+        model.stage = 0;
+        model.touch();
+        float[] lo = model.body.lo, hi = model.body.hi;
+        float u = q.unit() * q.size, len = Math.max(hi[2] - lo[2], (hi[1] - lo[1]) * 1.1f);
+        float[] yaw = {42, 90, 4, 142, 0, 42, 90};
+        if (v < 4) {
+            view.aim(0, (lo[1] + hi[1]) / 2, v == 2 ? 0 : (lo[2] + hi[2]) / 2);
+            view.look(yaw[v] / 57.3f, 0.06f, len * (v == 2 ? 2.1f : 2.6f));
+        } else {
+            if (who == Body.DOG) view.aim(0, (0.70f - (1 - q.legs) * 0.30f - (1 - q.neck) * 0.16f) * u, (0.335f + 0.03f * q.muzzle) * u);
+            else view.aim(0, (0.291f - (1 - q.legs) * 0.12f) * u, 0.196f * u);
+            view.look(yaw[v] / 57.3f, 0.05f, (who == Body.DOG ? 1.05f : 0.95f) * Math.max(1, q.head));
+        }
+        after(view.frames + (v == 0 ? 45 : 14), () -> {
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(view.getWidth(), view.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            if (android.os.Build.VERSION.SDK_INT < 24) return;
+            android.view.PixelCopy.request(view, b, ok -> {
+                dir.mkdirs();
+                try (java.io.OutputStream o = new java.io.FileOutputStream(new java.io.File(dir, String.format(java.util.Locale.ROOT, "%d_%02d_%s.jpg", who, race, SHOTS[shot])))) {
+                    int w = b.getWidth(), h = Math.min(b.getHeight(), Math.round(w * 1.1f));
+                    android.graphics.Bitmap.createBitmap(b, 0, (b.getHeight() - h) / 2, w, h).compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, o);
+                } catch (Exception e) {
+                    android.util.Log.e("AnatoGVR", "planche", e);
+                }
+                int next = shot + 1;
+                String some = getIntent().getStringExtra("vues");
+                while (some != null && next < SHOTS.length && !("," + some + ",").contains("," + SHOTS[next] + ",")) next++;
+                if (next < SHOTS.length) sheetOf(all, race, next, dir);
+                else sheetOf(all, race + 1, 0, dir);
+            }, new android.os.Handler(getMainLooper()));
+        });
+    }
+
+    private void after(int frame, Runnable r) {
+        if (view.frames >= frame) r.run();
+        else view.postDelayed(() -> after(frame, r), 40);
+    }
+
     /** Essais à distance (version de test). */
     private void remote() {
         Intent i = getIntent();
         if (!BuildConfig.DEBUG || remoteDone) return;
         remoteDone = true;
+        // Rendu sans commandes, pour les planches de comparaison
+        if (i.getBooleanExtra("nu", false)) for (View v : new View[]{top, tools, stages}) v.setVisibility(View.GONE);
+        if (i.hasExtra("planche")) {
+            sheetOf(texts.races(who), 0, 0, new java.io.File(getExternalFilesDir(null), "planche"));
+            return;
+        }
         if (i.hasExtra("couche")) {
             model.stage = i.getIntExtra("couche", 0);
             model.touch();
@@ -370,7 +434,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             if (who == Body.DOG) {
                 Race q = model.body.race;
                 view.aim(0, model.body.race == null ? 0 : (0.68f - (1 - q.legs) * 0.30f - (1 - q.neck) * 0.16f) * Race.DOG_UNIT, (0.345f + 0.04f * q.muzzle) * Race.DOG_UNIT);
-            } else view.aim(0, 0.243f * Race.CAT_UNIT * model.body.race.size, 0.215f * Race.CAT_UNIT * model.body.race.size);
+            } else view.aim(0, 0.285f * Race.CAT_UNIT * model.body.race.size, 0.215f * Race.CAT_UNIT * model.body.race.size);
             view.look(i.getIntExtra("lacet", 30) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, 0.75f);
         } else if (i.hasExtra("lacet") && who >= Body.CAT) view.look(i.getIntExtra("lacet", 0) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, i.getFloatExtra("distance", 2.7f));
         else if (i.hasExtra("lacet")) view.look(i.getIntExtra("lacet", 0) / 57.3f, 0.05f, 2.9f);

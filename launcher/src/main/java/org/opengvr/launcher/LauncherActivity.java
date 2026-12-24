@@ -594,6 +594,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 null, COLOR_TOOL, this::openOrganizer));
         page.tiles.add(new MenuPanel.Tile("Réglage optique", "Mire, écran, manette (dérive, calibration)", null, COLOR_TOOL,
                 () -> launch(new Intent(this, VrTestActivity.class))));
+        boolean tv = org.opengvr.core.tv.TvLink.isEnabled(this);
+        page.tiles.add(new MenuPanel.Tile("Diffuser sur la télé", !tv ? "Désactivé (ouvrir « OpenGVR TV » sur la télé)"
+                : org.opengvr.core.tv.TvLink.mayStutter() ? "Activé · téléphone ancien : saccades possibles" : "Activé pour toutes les applis", null,
+                tv ? COLOR_APP : COLOR_TOOL, () -> {
+            org.opengvr.core.tv.TvLink.setEnabled(this, !tv);
+            vrView.refreshTv();
+            stack.pop();
+            openConfiguration();
+        }));
         page.tiles.add(new MenuPanel.Tile("Manette", "Correction de dérive, calibration", null, COLOR_TOOL,
                 this::openControllerSettings));
         page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,

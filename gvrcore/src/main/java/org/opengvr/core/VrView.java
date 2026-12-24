@@ -5,17 +5,23 @@ import android.opengl.GLSurfaceView;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 
+import org.opengvr.core.tv.TvLink;
+
 /** Vue plein écran qui affiche une VrScene en stéréo pour le Gear VR. */
 public class VrView extends GLSurfaceView {
     private final HeadTracker tracker;
     private final StereoRenderer renderer;
     private final boolean reverseLandscape;
     private DockWatcher dockWatcher;
-    /** Essais : adresse de la télé (« hôte:port ») au lieu de la recherche automatique. */
-    public String tvAddress;
 
     public VrView(Context context, VrScene scene, VrSettings settings) {
         super(context);
+        // Essais à distance (versions de test) : s'afficher par-dessus l'écran verrouillé, sans le déverrouiller
+        if (debuggable() && ((android.app.Activity) context).getIntent().getBooleanExtra("essai", false)
+                && android.os.Build.VERSION.SDK_INT >= 27) {
+            ((android.app.Activity) context).setShowWhenLocked(true);
+            ((android.app.Activity) context).setTurnScreenOn(true);
+        }
         tracker = new HeadTracker(context);
         DisplayMetrics dm = new DisplayMetrics();
         WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
@@ -100,22 +106,13 @@ public class VrView extends GLSurfaceView {
             dockWatcher.start();
         }
         setAndroidVrMode(true);
-        if (org.opengvr.core.tv.TvLink.isEnabled(getContext()) && renderer.tv == null) {
-            org.opengvr.core.tv.TvLink t = new org.opengvr.core.tv.TvLink(getContext());
-            t.start(tvAddress);
-            renderer.tv = t;
-        }
+        startTv();
     }
 
     @Override
     public void onPause() {
         VrDevMode.onPause(getContext());
-        org.opengvr.core.tv.TvLink t = renderer.tv;
-        if (t != null) {
-            renderer.tv = null;
-            t.stop();
-            queueEvent(t::release);
-        }
+        stopTv();
         // Le DockWatcher reste actif pendant le court passage de RefocusActivity : on ne
         // l'arrête que si l'activité se termine.
         if (dockWatcher != null && getContext() instanceof android.app.Activity
@@ -124,5 +121,42 @@ public class VrView extends GLSurfaceView {
         }
         tracker.stop();
         super.onPause();
+    }
+
+    private boolean debuggable() {
+        return getContext() instanceof android.app.Activity
+                && (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    private void startTv() {
+        if (renderer.tv != null) {
+            return;
+        }
+        // Essais (versions de test) : « tv » = hôte:port, oui ou non, sans toucher au réglage enregistré
+        String test = null;
+        if (debuggable()) {
+            test = ((android.app.Activity) getContext()).getIntent().getStringExtra("tv");
+        }
+        if (test == null ? !TvLink.isEnabled(getContext()) : test.equals("non")) {
+            return;
+        }
+        TvLink t = new TvLink(getContext());
+        t.start(test != null && test.contains(":") ? test : null);
+        renderer.tv = t;
+    }
+
+    private void stopTv() {
+        TvLink t = renderer.tv;
+        if (t != null) {
+            renderer.tv = null;
+            t.stop();
+            queueEvent(t::release);
+        }
+    }
+
+    /** À appeler quand le réglage « Diffuser sur la télé » vient de changer. */
+    public void refreshTv() {
+        stopTv();
+        startTv();
     }
 }

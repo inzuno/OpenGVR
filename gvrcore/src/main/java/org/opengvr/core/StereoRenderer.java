@@ -91,6 +91,19 @@ public class StereoRenderer implements GLSurfaceView.Renderer {
         Matrix.frustumM(proj, 0, -t, t, -t, t, NEAR, FAR);
     }
 
+    /** Petit point rouge en haut de chaque œil, dans le casque seulement : l'image est visible sur la télé. */
+    private void tvLight() {
+        int d = Math.max(6, height / 130);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+        GLES20.glClearColor(0.9f, 0.12f, 0.1f, 1);
+        for (int eye = 0; eye < 2; eye++) {
+            GLES20.glScissor((eye * 2 + 1) * width / 4 - d / 2, Math.round(height * 0.80f), d, d);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        }
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+    }
+
     @Override
     public void onDrawFrame(GL10 unused) {
         if (settingsChanged) {
@@ -132,7 +145,10 @@ public class StereoRenderer implements GLSurfaceView.Renderer {
             distortion.draw(eye, eyes[eye].texture);
         }
         org.opengvr.core.tv.TvLink t = tv;
-        if (t != null) t.frame(eyes[0].texture);
+        if (t != null) {
+            t.frame(eyes[0].texture);
+            if (t.isLive()) tvLight();
+        }
 
         frames++;
         long now = System.nanoTime();

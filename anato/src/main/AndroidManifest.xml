@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Réseau local : diffusion de l'image sur la télé, seulement si elle est activée -->
-    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Caméra : le corps posé dans la pièce réelle (mode casque) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

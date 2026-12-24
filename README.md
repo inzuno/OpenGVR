@@ -65,7 +65,7 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `blaster/` : BlasterGVR.
 - `exo/` : ExoGVR (modèles, décors, sons et musique entièrement calculés par le code).
 - `tv/` : OpenGVR TV, à installer sur une télé ou un boîtier Google TV : affiche l'image du casque reçue par le réseau
-  local (un œil, sans la déformation des lentilles). Envoi : `gvrcore/.../core/tv/TvLink.java`, activé dans AnatoGVR (⚙) ;
+  local (un œil, sans la déformation des lentilles). Envoi : `gvrcore/.../core/tv/TvLink.java`, activé pour toutes les applis dans le lanceur (Configuration) ;
 - `anato/` : AnatoGVR. Les modèles et les textes (`anato/src/main/assets/`) sont sous licence CC BY-SA 4.0,
   voir `LICENCE.txt` dans ce dossier ; `tools/anatomie/` contient les scripts qui les fabriquent.
 - `star/` : StarGVR.

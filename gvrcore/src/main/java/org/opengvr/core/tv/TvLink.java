@@ -18,6 +18,7 @@ import android.preference.PreferenceManager;
 import android.util.Log;
 import android.view.Surface;
 
+import org.opengvr.core.VrSettings;
 import org.opengvr.core.gl.GlUtil;
 
 import java.io.DataInputStream;
@@ -35,12 +36,30 @@ import java.util.concurrent.TimeUnit;
  * et envoyée à l'application « OpenGVR TV » trouvée sur le réseau local. Rien ne sort de ce réseau.
  */
 public final class TvLink {
-    private static final String TAG = "TvLink", PREF = "gvr_tv";
+    private static final String TAG = "TvLink", PREF = VrSettings.KEY_TV;
     public static final String SERVICE = "_opengvr._tcp.";
     public static final int MAGIC = 0x4F475456, WIDTH = 1280, HEIGHT = 720, RATE = 30, BITS = 6_000_000;
 
+    /** Réglage commun à toutes les applications : celui du lanceur s'il est installé. */
     public static boolean isEnabled(Context c) {
+        String master = VrSettings.masterPackage(c);
+        if (master != null) {
+            try (android.database.Cursor q = c.getContentResolver().query(android.net.Uri.parse("content://" + master + ".optics"), null, null, null, null)) {
+                int i = q != null && q.moveToFirst() ? q.getColumnIndex(PREF) : -1;
+                if (i >= 0) return q.getInt(i) != 0;
+            } catch (Exception e) {
+                Log.w(TAG, "Réglage du lanceur inaccessible", e);
+            }
+        }
+        return local(c);
+    }
+
+    public static boolean local(Context c) {
         return PreferenceManager.getDefaultSharedPreferences(c).getBoolean(PREF, false);
+    }
+
+    public static void setLocal(Context c, boolean on) {
+        PreferenceManager.getDefaultSharedPreferences(c).edit().putBoolean(PREF, on).apply();
     }
 
     /** Téléphones d'avant 2021 (S9…) : compresser la vidéo en plus du rendu VR peut provoquer des saccades. */
@@ -49,7 +68,16 @@ public final class TvLink {
     }
 
     public static void setEnabled(Context c, boolean on) {
-        PreferenceManager.getDefaultSharedPreferences(c).edit().putBoolean(PREF, on).apply();
+        setLocal(c, on);
+        String master = VrSettings.masterPackage(c);
+        if (master == null) return;
+        try {
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(PREF, on);
+            c.getContentResolver().update(android.net.Uri.parse("content://" + master + ".optics"), v, null, null);
+        } catch (Exception e) {
+            Log.w(TAG, "Réglage du lanceur non modifié", e);
+        }
     }
 
     private static final class Packet {
@@ -88,6 +116,11 @@ public final class TvLink {
         live = false;
         stopDiscovery();
         close(socket);
+    }
+
+    /** Vrai si l'image est en train de partir vers la télé. */
+    public boolean isLive() {
+        return live && codec != null;
     }
 
     // --- Recherche de la télé ---

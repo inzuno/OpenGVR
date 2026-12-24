@@ -64,6 +64,13 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - **⚙ Réglages** : le même panneau que MoonlightGVR (taille, distance, incurvé, dérive, fond…).
 - **Questions des sites** : Autoriser / Refuser (micro, caméra, stockage, position, notifications…).
 
+## Diffuser sur la télé (toutes les applis VR)
+- Télé ou boîtier Google TV : installer et ouvrir **OpenGVR TV** (module `tv/`), sur le même réseau que le téléphone.
+- Téléphone : lanceur → Configuration → **Diffuser sur la télé** (vaut pour toutes les applis ; aussi dans AnatoGVR, ⚙).
+- Un point rouge en haut de l'image, dans le casque, rappelle que tout ce qui est affiché est visible sur la télé,
+  y compris la caméra, les photos et les pages web. Image seulement, pas de son. Réseau local, sans chiffrement.
+- Téléphones anciens (Galaxy S9…) : saccades et échauffement possibles.
+
 ## 5 bis. ExoGVR — menu Réglages
 - Vitre : caméra ou décor, objectif, champ (grandeur nature / panoramique), taille, format, luminosité, calage de l'image.
 - Affichage : opacité, taille des textes, sous-titres, points, couleurs contrastées, éclairs réduits, rouge de nuit.

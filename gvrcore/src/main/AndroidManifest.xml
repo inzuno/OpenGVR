@@ -4,6 +4,9 @@
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
+    <!-- Réseau local : diffusion de l'image sur la télé, seulement si elle est activée -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Manette Gear VR (Bluetooth LE) -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -36,6 +39,7 @@
             android:name="org.opengvr.core.OpticsProvider"
             android:authorities="${applicationId}.optics"
             android:readPermission="org.opengvr.permission.LIBRARY"
+            android:writePermission="org.opengvr.permission.LIBRARY"
             android:exported="true" />
         <!-- Mode VR standard d'Android (voir VrListener) -->
         <service

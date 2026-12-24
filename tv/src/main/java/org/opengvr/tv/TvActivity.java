@@ -66,10 +66,15 @@ public class TvActivity extends Activity implements SurfaceHolder.Callback {
         waiting();
     }
 
+    /** Message d'attente ; retardé quand une diffusion vient de finir, le temps de passer d'une appli à l'autre. */
+    private final Runnable idle = () -> message.setVisibility(View.VISIBLE);
+
     private void waiting() {
         runOnUiThread(() -> {
-            message.setText("OpenGVR TV\n\nEn attente du casque…\nDans l'application du téléphone : ⚙ puis « Diffuser sur la télé »");
-            message.setVisibility(View.VISIBLE);
+            message.setText("OpenGVR TV\n\nEn attente du casque…\nDans le lanceur OpenGVR : Configuration, puis « Diffuser sur la télé »");
+            message.setBackgroundColor(0xFF000000);
+            message.removeCallbacks(idle);
+            message.postDelayed(idle, message.getVisibility() == View.VISIBLE ? 0 : 6000);
         });
     }
 
@@ -173,7 +178,10 @@ public class TvActivity extends Activity implements SurfaceHolder.Callback {
                 if (first) {
                     first = false;
                     Log.i(TAG, "Première image affichée");
-                    runOnUiThread(() -> message.setVisibility(View.GONE));
+                    runOnUiThread(() -> {
+                        message.removeCallbacks(idle);
+                        message.setVisibility(View.GONE);
+                    });
                 }
             }
         } catch (Exception ignored) {

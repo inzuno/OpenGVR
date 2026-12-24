@@ -47,7 +47,7 @@ final class Body {
     }
 
     static final int CAGE = 1, GREAT = 2, COVER = 4, CENTRAL = 8, KEEP = 32, OUTSIDE = 64, SCHEMA = 128;
-    static final int MAN = 0, WOMAN = 1, CAT = 2;
+    static final int MAN = 0, WOMAN = 1, CAT = 2, DOG = 3;
     static final int STRIDE = 12;
     final int who;
     final Race race;
@@ -75,16 +75,19 @@ final class Body {
         }
     }
 
-    boolean cat() {
-        return who == CAT;
+    boolean animal() {
+        return who >= CAT;
     }
 
+    /** Position d'origine de chaque sommet (chien, mètres réels, 16 bits signés) : la robe ne se déforme pas avec la race. */
+    ByteBuffer rest;
+
     static String sysName(int who, int s) {
-        return who == CAT && s == SKIN ? "Peau et pelage" : SYS[s];
+        return who >= CAT && s == SKIN ? "Peau et pelage" : SYS[s];
     }
 
     static Body load(Context c, int who, Race race) throws Exception {
-        try (InputStream raw = c.getAssets().open(who == CAT ? "chat.ana" : who == WOMAN ? "femme.ana" : "homme.ana");
+        try (InputStream raw = c.getAssets().open(who == DOG ? "chien.ana" : who == CAT ? "chat.ana" : who == WOMAN ? "femme.ana" : "homme.ana");
              DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(raw, 1 << 16), 1 << 16))) {
             byte[] h = new byte[16];
             in.readFully(h);
@@ -178,19 +181,30 @@ final class Body {
                 }
             }
             ib.position(0);
+            ByteBuffer rest = who == DOG ? rest(parts, v, nv) : null;
             if (race != null && !race.plain()) reshape(parts, v, race);
             Body b = new Body(who, race, parts, v, ib, nv, ni);
+            b.rest = rest;
             if (h[3] == '6') b.textures(c, in);
             return b;
         }
     }
 
-    /** Donne au chat les proportions de la race : positions et normales recalculées, structure par structure. */
+    private static ByteBuffer rest(Part[] parts, ByteBuffer v, int nv) {
+        ByteBuffer r = ByteBuffer.allocateDirect(nv * 8).order(ByteOrder.nativeOrder());
+        for (Part p : parts) for (int i = p.v0; i < p.v0 + p.vn; i++) for (int k = 0; k < 3; k++) {
+            float a = p.lo[k] + (v.getShort(i * STRIDE + k * 2) & 0xFFFF) / 65535f * (p.hi[k] - p.lo[k]);
+            r.putShort(i * 8 + k * 2, (short) Math.round(a / Race.DOG_UNIT * 32767));
+        }
+        return r;
+    }
+
+    /** Donne à l'animal les proportions de la race : positions et normales recalculées, structure par structure. */
     private static void reshape(Part[] parts, ByteBuffer v, Race race) {
-        float[] line = new float[48];
+        float[] line = new float[63];
         int n = 0;
-        for (int id = 7600; id < 7616; id++) for (Part p : parts) if (p.key.equals("CHAT:" + id)) {
-            for (int k = 0; k < 3; k++) line[n++] = (p.lo[k] + p.hi[k]) / 2 / Race.UNIT;
+        for (int id = race.dog ? 1 : 7600; id < (race.dog ? 22 : 7616); id++) for (Part p : parts) if (p.key.equals(race.dog ? "CHIEN:Vertèbre caudale " + id : "CHAT:" + id)) {
+            for (int k = 0; k < 3; k++) line[n++] = race.dog && k == 0 ? 0 : (p.lo[k] + p.hi[k]) / 2 / race.unit();
         }
         race.tailLine(java.util.Arrays.copyOf(line, n));
         float[] a = new float[3], b = new float[3], c = new float[3], d = new float[3], nn = new float[3], q = {};

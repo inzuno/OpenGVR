@@ -18,7 +18,7 @@ final class Texts {
         /** Page de la structure la plus proche, faute de page propre ; texte traduit automatiquement. */
         boolean near, translated;
         /** Fiche du chat ; écrite pour l'application ; tracé ajouté au modèle. */
-        boolean cat, own, schema;
+        boolean cat, own, schema, dog, moved;
         String plain, more;
     }
 
@@ -37,16 +37,19 @@ final class Texts {
         String title, text, page;
     }
 
-    final Page[] human, cat;
-    final List<Race> races;
+    final Page[] human, cat, dog;
+    final List<Race> races, dogs;
 
     Texts(Context c) throws Exception {
         JSONObject s = new JSONObject(Race.read(c, "systemes.json"));
         human = pages(s.getJSONArray("humain"));
         cat = pages(s.getJSONArray("chat"));
-        races = Race.all(c);
+        dog = pages(s.getJSONArray("chien"));
+        races = Race.all(c, false);
+        dogs = Race.all(c, true);
         add(new JSONObject(Race.read(c, "textes.json")), false);
         add(new JSONObject(Race.read(c, "textes_chat.json")), true);
+        add(new JSONObject(Race.read(c, "textes_chien.json")), true);
     }
 
     private static Page[] pages(org.json.JSONArray a) throws Exception {
@@ -62,18 +65,25 @@ final class Texts {
     }
 
     Page system(Body b, int s) {
-        return (b.cat() ? cat : human)[s];
+        return (b.who == Body.DOG ? dog : b.animal() ? cat : human)[s];
     }
 
-    Race race(String name) {
-        for (Race r : races) if (r.name.equals(name)) return r;
-        return races.get(0);
+    List<Race> races(int who) {
+        return who == Body.DOG ? dogs : races;
+    }
+
+    /** Race montrée, ou null pour un humain. */
+    Race race(int who, String name) {
+        if (who < Body.CAT) return null;
+        for (Race r : races(who)) if (r.name.equals(name)) return r;
+        return races(who).get(0);
     }
 
     /** D'où vient le texte de la fiche. */
     static String source(Entry e) {
         if (e.cat) {
-            String t = e.schema ? "Tracé schématique, absent du modèle d'origine. " : "";
+            String t = e.schema ? "Tracé schématique, absent du modèle d'origine. " : e.moved ? "Forme reprise du modèle de chat et adaptée au chien. " : "";
+            if (e.dog) return t + (e.own ? "Fiche rédigée pour AnatoGVR." : "Texte : fiches vétérinaires de Z-Anatomy et VetAgro Sup (CC BY-SA), écrites pour le chat.");
             return t + (e.own ? "Fiche rédigée pour AnatoGVR." : "Texte : Anatomie du chat, Z-Anatomy et VetAgro Sup (CC BY-SA).");
         }
         String src = e.translated ? "Texte traduit automatiquement de la Wikipédia en anglais (CC BY-SA)." : e.page != null && !e.near && !e.text.isEmpty() ? "Texte : Wikipédia (CC BY-SA)." : "";
@@ -93,6 +103,8 @@ final class Texts {
             x.near = e.optInt("p", 0) == 1;
             x.translated = e.optInt("a", 0) == 1;
             x.cat = cat;
+            x.dog = k.startsWith("CHIEN:");
+            x.moved = e.optInt("r", 0) == 1;
             x.own = e.optInt("m", 0) == 1;
             x.schema = e.optInt("s", 0) == 1;
             x.plain = plain(x.name + " " + (x.latin == null ? "" : x.latin));
@@ -127,7 +139,7 @@ final class Texts {
     /** Structures dont le nom contient tous les mots cherchés ; les noms qui commencent pareil d'abord. */
     List<Body.Part> search(Body b, String q) {
         q = " " + plain(q) + " ";
-        if (b.cat()) for (String[] c : COMMON_CAT) q = q.replace(" " + c[0] + " ", " " + c[1] + " ");
+        if (b.animal()) for (String[] c : COMMON_CAT) if (b.who == Body.CAT || !c[0].equals("truffe")) q = q.replace(" " + c[0] + " ", " " + c[1] + " ");
         for (String[] c : COMMON) q = q.replace(" " + c[0] + " ", " " + c[1] + " ");
         String[] w = q.trim().split(" ");
         List<Body.Part> r = new ArrayList<>(), other = new ArrayList<>();

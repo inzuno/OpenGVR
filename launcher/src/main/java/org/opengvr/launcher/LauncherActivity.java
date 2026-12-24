@@ -258,7 +258,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
             for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.anato")) {
                 if (getPackageManager().getLaunchIntentForPackage(pkg) != null) {
                     Intent li = new Intent().setClassName(pkg, "org.opengvr.anato.AnatoVrActivity");
-                    tiles.put("anato", new MenuPanel.Tile("AnatoGVR", "Le corps humain et le chat, couche par couche",
+                    tiles.put("anato", new MenuPanel.Tile("AnatoGVR", "Le corps humain, le chat et le chien, couche par couche",
                             library.appIcon(getPackageManager().getLaunchIntentForPackage(pkg).getComponent()), COLOR_MEDIA, () -> launch(li)));
                     break;
                 }

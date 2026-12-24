@@ -50,7 +50,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
     private volatile boolean cam;
     private volatile int who;
     private volatile boolean real;
-    private String race;
+    private String race, dog;
     private int busy;
     // Placement du corps : point du corps amené devant les yeux, échelle, orientation
     private volatile float gx, gy = 0.88f, gz, gScale = 1, gYaw, gH = FLOOR + 0.88f;
@@ -76,9 +76,14 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         camera = new PassthroughLayer(this);
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
+        dog = prefs.getString("anato_chien", AnatoActivity.DOG_FIRST);
         if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
             who = Body.CAT;
             race = getIntent().getStringExtra("race");
+        }
+        if (BuildConfig.DEBUG && getIntent().hasExtra("chien")) {
+            who = Body.DOG;
+            dog = getIntent().getStringExtra("chien");
         }
         stages.setPlacement(0.86f, 1.75f, 0.02f);
         stages.yawDeg = 35;
@@ -96,16 +101,16 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
     private void load(int stage) {
         int id = ++busy;
         int f = who;
-        String r = race;
+        String r = breed();
         refresh();
         new Thread(() -> {
             try {
                 if (texts == null) texts = new Texts(this);
-                Model m = new Model(Body.load(this, f, f == Body.CAT ? texts.race(r) : null));
+                Model m = new Model(Body.load(this, f, texts.race(f, r)));
                 m.stage = stage;
                 ui.post(() -> {
                     if (id != busy) return;
-                    boolean frame = model == null || model.body.who != f || model.body.cat();
+                    boolean frame = model == null || model.body.who != f || model.body.animal();
                     model = m;
                     if (frame) whole();
                     if (BuildConfig.DEBUG && getIntent().hasExtra("couche")) setStage(getIntent().getIntExtra("couche", 0));
@@ -134,32 +139,38 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         Race r = model.body.race;
         if (r == null) return;
         model.select(-1);
-        sheet.page(r.name, "Race de chat · " + r.weight, 0xFFFFC98A, r.text(), "Illustration : le modèle est déformé pour évoquer la race", "Race suivante ›");
+        sheet.page(r.name, (r.dog ? "Race de chien · " : "Race de chat · ") + r.weight, 0xFFFFC98A, r.text(), "Illustration : le modèle est déformé pour évoquer la race", "Race suivante ›");
         pageSystem = -1;
     }
 
     private void showSystem(int k) {
         Texts.Page g = texts.system(model.body, k);
         model.select(-1);
-        sheet.page(g.title, model.body.cat() ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR", "Système suivant ›");
+        sheet.page(g.title, model.body.who == Body.DOG ? "Chez le chien" : model.body.animal() ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR", "Système suivant ›");
         pageSystem = k;
     }
 
     private int pageSystem = -1;
 
     private void nextRace() {
-        int i = texts.races.indexOf(texts.race(race));
-        race = texts.races.get((i + 1) % texts.races.size()).name;
-        prefs.edit().putString("anato_race", race).apply();
+        java.util.List<Race> l = texts.races(who);
+        String next = l.get((l.indexOf(texts.race(who, breed())) + 1) % l.size()).name;
+        if (who == Body.DOG) dog = next;
+        else race = next;
+        prefs.edit().putString("anato_race", race).putString("anato_chien", dog).apply();
         after = this::showRace;
         load(0);
     }
 
+    private String breed() {
+        return who == Body.DOG ? dog : race;
+    }
+
     private void refresh() {
-        stages.yawDeg = who == Body.CAT ? 41 : 35;      // le chat est plus large que l'humain
-        sheet.yawDeg = who == Body.CAT ? -42 : -37;
+        stages.yawDeg = who >= Body.CAT ? 41 : 35;      // un animal est plus large que l'humain
+        sheet.yawDeg = who >= Body.CAT ? -42 : -37;
         Model m = model;
-        stages.set(m == null ? 0 : m.stage, who, race, real, m == null ? 0 : m.cutAxis, cam);
+        stages.set(m == null ? 0 : m.stage, who, breed(), real, m == null ? 0 : m.cutAxis, cam);
     }
 
     private void setStage(int s) {
@@ -180,9 +191,10 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         gy = (p.lo[1] + p.hi[1]) / 2;
         gz = (p.lo[2] + p.hi[2]) / 2;
         gScale = Math.max(1, Math.min(9, 0.75f / p.size()));
-        if (model.body.cat()) {
+        if (model.body.animal()) {
+            float end = model.body.who == Body.DOG ? 0.36f : 0.55f;
             gH = -0.1f;
-            gYaw = -(float) Math.atan2(gx >= -0.01f ? 1 : -1, Math.max(0, gz - 0.55f) * 3 - Math.max(0, -gz - 0.55f) * 2);
+            gYaw = -(float) Math.atan2(gx >= -0.01f ? 1 : -1, Math.max(0, gz - end) * 3 - Math.max(0, -gz - end) * 2);
             return;
         }
         gH = gScale > 1.3f ? -0.05f : FLOOR + gy;
@@ -191,13 +203,13 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
 
     private void whole() {
         Model m = model;
-        if (m != null && m.body.cat()) {
-            // Le chat, agrandi ou à sa taille, posé sur un socle
+        if (m != null && m.body.animal()) {
+            // L'animal, agrandi ou à sa taille, posé sur un socle
             gx = 0;
             gy = m.body.lo[1];
             gz = (m.body.lo[2] + m.body.hi[2]) / 2;
-            gScale = real ? 1 / Race.UNIT : 0.66f;
-            gH = real ? -0.42f : -0.62f;
+            gScale = real ? m.body.race.real / m.body.race.unit() : 0.66f;
+            gH = real ? m.body.who == Body.DOG ? -0.95f : -0.42f : -0.62f;
             gYaw = -0.95f;
             return;
         }
@@ -213,7 +225,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         if (p == stages) {
             if (b < Model.STAGES.length) setStage(b);
             else if (b == VrPanels.Stages.SEX) {
-                who = (who + 1) % 3;
+                who = (who + 1) % 4;
                 prefs.edit().putInt("anato_corps", who).apply();
                 sheet.setVisible(false);
                 load(who == Body.WOMAN ? m.stage : 1);
@@ -228,7 +240,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
                 cam = !cam;
             } else if (b == VrPanels.Stages.WHOLE) {
                 m.showAll();
-                if (m.body.cat()) real = !real;
+                if (m.body.animal()) real = !real;
                 whole();
             } else finish();
             refresh();
@@ -449,7 +461,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
         }
         Model now = model;
-        if (now != null && now.body.cat() && gScale < 1 && Math.abs(cy - now.body.lo[1]) < 0.05f) {
+        if (now != null && now.body.animal() && gScale < 1.2f && Math.abs(cy - now.body.lo[1]) < 0.05f) {
             glUseProgram(pBase);
             glUniformMatrix4fv(glGetUniformLocation(pBase, "uVP"), 1, false, vp, 0);
             glUniform3f(glGetUniformLocation(pBase, "uB"), Math.min(0.85f, (now.body.hi[2] - now.body.lo[2]) * 0.52f * scale), 0.06f, hy - 0.002f);

@@ -85,9 +85,10 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         gy = (p.lo[1] + p.hi[1]) / 2;
         gz = (p.lo[2] + p.hi[2]) / 2;
         gDist = Math.max(0.2f, Math.min(3.0f, p.size() * 2.6f + 0.14f));
-        if (model != null && model.body.cat()) {
+        if (model != null && model.body.animal()) {
+            float end = model.body.who == Body.DOG ? 0.36f : 0.55f;
             // Quadrupède : de profil, de face pour la tête, de dos pour la croupe
-            float a = (float) Math.atan2(gx >= -0.01f ? 1 : -1, Math.max(0, gz - 0.55f) * 3 - Math.max(0, -gz - 0.55f) * 2);
+            float a = (float) Math.atan2(gx >= -0.01f ? 1 : -1, Math.max(0, gz - end) * 3 - Math.max(0, -gz - end) * 2);
             while (a - yaw > Math.PI) a -= 2 * (float) Math.PI;
             while (a - yaw < -Math.PI) a += 2 * (float) Math.PI;
             gYaw = a;
@@ -109,7 +110,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
     void home() {
         gx = gz = 0;
         Model m = model;
-        if (m != null && m.body.cat()) {
+        if (m != null && m.body.animal()) {
             float[] a = m.body.lo, b = m.body.hi;
             float len = Math.max(b[2] - a[2], (b[1] - a[1]) * 1.1f), asp = getHeight() > 0 ? (float) getWidth() / getHeight() : 0.5f;
             gz = (a[2] + b[2]) / 2;

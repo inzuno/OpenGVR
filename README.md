@@ -36,7 +36,9 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
   fiche en français, son nom latin et un lien Wikipédia ; recherche, coupes, systèmes à afficher ou masquer,
   structure isolée, une page d'explication par système. Sur l'écran du téléphone ou grandeur nature dans le
   casque. **Extension animaux, le chat** : environ 1 770 structures, 29 races avec leur pelage, leurs
-  proportions et leur fiche (morphologie, caractère, santé), agrandi ou à sa taille réelle dans le casque ;
+  proportions et leur fiche (morphologie, caractère, santé), agrandi ou à sa taille réelle dans le
+  casque. **Le chien** : os, muscles, peau et yeux d'un vrai modèle de chien, organes, vaisseaux et nerfs
+  adaptés du chat ou schématiques ; environ 1 240 structures, 38 races avec robe, oreilles, queue et fiche ;
 - **StarGVR** : astronomie. Le ciel en temps réel là où vous êtes (heure et position du téléphone, nord
   donné par la boussole et réglable) : étoiles, constellations, Soleil, Lune et planètes calculés, en VR
   totale (sol, horizon, points cardinaux) ou sur l'image de la caméra, avec ou sans superposition. Visez une

@@ -33,7 +33,19 @@ Modifications : maillages simplifiés, moitiés manquantes complétées par sym�
 extérieure ; vaisseaux (hors cœur), nerfs, moelle, tronc cérébral, nœuds lymphatiques, thymus et glandes
 hormonales ajoutés sous forme de tracés schématiques ; déformations illustratives pour les races.
 
-systemes.json, races.json — textes rédigés pour l'application, CC BY-SA 4.0.
+chien.ana — œuvre dérivée de :
+- modèle anatomique de chien de dm_control (dog_assets), © 2020 The dm_control Authors (Google DeepMind),
+  licence Apache 2.0, https://github.com/google-deepmind/dm_control
+  (texte de la licence : http://www.apache.org/licenses/LICENSE-2.0) : squelette, muscles, peau, forme de l'œil ;
+- chat.ana (ci-dessus, CC BY-SA 4.0) : organes, cerveau, ligaments, glandes, moustaches et tracés
+  schématiques, déformés pour suivre le squelette du chien.
+Modifications : maillages renommés en français et en latin, peau affinée et découpée en régions, yeux, griffes,
+moelle et queue de cheval refaits, strates musculaires, longueur du pelage, déformations illustratives des races.
+Le fichier obtenu est sous licence CC BY-SA 4.0.
+
+textes_chien.json — fiches rédigées pour l'application et définitions de Z-Anatomy / VetAgro Sup, CC BY-SA 4.0.
+
+systemes.json, races.json, races_chien.json — textes rédigés pour l'application, CC BY-SA 4.0.
 
 textes.json — noms : Terminologia Anatomica 2 et sa traduction française par Z-Anatomy (CC BY-SA 4.0).
 Descriptions : introductions d'articles de la Wikipédia en français, ou en anglais avec traduction

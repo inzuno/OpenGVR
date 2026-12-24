@@ -76,7 +76,7 @@ final class Model {
     }
 
     private boolean skin(Body.Part p) {
-        return body.cat() ? p.sys == Body.SKIN : p.tex > 0 || p.key.equals("HRA:skin");
+        return body.animal() ? p.sys == Body.SKIN : p.tex > 0 || p.key.equals("HRA:skin");
     }
 
     /** 0 caché, 1 montré, 2 translucide. */
@@ -154,7 +154,7 @@ final class Model {
     }
 
     /** Organes d'un autre système qui produisent aussi des hormones : pancréas, ovaires, testicules. */
-    private static final Pattern GLAND = Pattern.compile("^Pancreas$|_of_pancreas$|_ovary$|^Testis$|^CHAT:(3267|3803)$");
+    private static final Pattern GLAND = Pattern.compile("^Pancreas$|_of_pancreas$|_ovary$|^Testis$|^CH(AT|IEN):(3267|3803)$");
 
     synchronized void isolateSystem(int k) {
         Set<Integer> only = new HashSet<>();
@@ -202,7 +202,7 @@ final class Model {
             lo[0] = -0.3f;
             hi[0] = 0.3f;
         }
-        if (body.cat()) {
+        if (body.animal()) {
             // La queue, déportée sur le côté, ne compte pas
             lo = new float[]{-0.2f * body.race.size, 0, body.lo[2]};
             hi = new float[]{0.2f * body.race.size, body.hi[1], body.hi[2]};

@@ -39,14 +39,14 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private BodyView view;
     private StageBar stages;
     private LinearLayout top, tools, cutBox, sysBox, raceBox, searchBox;
-    private Slant bMan, bWoman, bCat, bRace, bCut, bSys, bAll;
+    private Slant bMan, bWoman, bCat, bDog, bRace, bCut, bSys, bAll;
     private TextView loading;
     private Texts texts;
     private Model model;
     private boolean night;
-    /** Corps montré : Body.MAN, WOMAN ou CAT ; race du chat. */
+    /** Corps montré : Body.MAN, WOMAN, CAT ou DOG ; race du chat et du chien. */
     private int who;
-    private String race;
+    private String race, dog;
     private int busy;
     private float dp;
     private int insTop, insBottom, insLeft, insRight, insKeyboard;
@@ -69,12 +69,17 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         prefs = PreferenceManager.getDefaultSharedPreferences(this);
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
+        dog = prefs.getString("anato_chien", DOG_FIRST);
         night = prefs.getBoolean("anato_nuit", false);
         Slant.night = night;
         if (BuildConfig.DEBUG && getIntent().hasExtra("femme")) who = getIntent().getBooleanExtra("femme", false) ? Body.WOMAN : Body.MAN;
         if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
             who = Body.CAT;
             race = getIntent().getStringExtra("race");
+        }
+        if (BuildConfig.DEBUG && getIntent().hasExtra("chien")) {
+            who = Body.DOG;
+            dog = getIntent().getStringExtra("chien");
         }
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         getWindow().setStatusBarColor(0);
@@ -118,11 +123,12 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private void build() {
         if (top != null) for (View v : new View[]{top, stages, tools, cutBox, sysBox, raceBox, searchBox, sheet, loading}) root.removeView(v);
         top = row();
-        bMan = add(top, "Homme", () -> show(Body.MAN, race));
-        bWoman = add(top, "Femme", () -> show(Body.WOMAN, race));
+        bMan = add(top, "Homme", () -> show(Body.MAN, null));
+        bWoman = add(top, "Femme", () -> show(Body.WOMAN, null));
         bCat = add(top, "Chat", () -> show(Body.CAT, race));
-        add(top, "🔭", this::openSearch).setContentDescription("Chercher une structure");
+        bDog = add(top, "Chien", () -> show(Body.DOG, dog));
         add(top, "⚙", this::openSettings).setContentDescription("Réglages");
+        for (int i = 0; i < 4; i++) ((Slant) top.getChildAt(i)).textDp = 13.5f;      // cinq boutons sur un écran étroit
         root.addView(top, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         stages = new StageBar(this, s -> {
             if (model == null) return;
@@ -142,6 +148,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         add(tools, "⌂ Entier", () -> {
             view.home();
         });
+        add(tools, "🔭 Chercher", this::openSearch);
         bAll = add(tools, "👁 Tout montrer", () -> {
             if (model == null) return;
             model.showAll();
@@ -270,7 +277,8 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         bMan.setOn(who == Body.MAN);
         bWoman.setOn(who == Body.WOMAN);
         bCat.setOn(who == Body.CAT);
-        bRace.setVisibility(who == Body.CAT ? View.VISIBLE : View.GONE);
+        bDog.setOn(who == Body.DOG);
+        bRace.setVisibility(who >= Body.CAT ? View.VISIBLE : View.GONE);
         bRace.setOn(raceBox.getVisibility() == View.VISIBLE);
         bCut.setOn(model != null && model.cutAxis != 0);
         bSys.setOn(sysBox.getVisibility() == View.VISIBLE);
@@ -285,11 +293,18 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     // --- Chargement ---
 
+    static final String DOG_FIRST = "Labrador";
+
+    private String breed() {
+        return who == Body.DOG ? dog : race;
+    }
+
     private void show(int w, String r) {
-        if (w == who && r.equals(race) && model != null) return;
+        if (w == who && (r == null || r.equals(breed())) && model != null) return;
         who = w;
-        race = r;
-        prefs.edit().putInt("anato_corps", w).putString("anato_race", r).apply();
+        if (w == Body.CAT) race = r;
+        else if (w == Body.DOG) dog = r;
+        prefs.edit().putInt("anato_corps", w).putString("anato_race", race).putString("anato_chien", dog).apply();
         raceBox.setVisibility(View.GONE);
         closeSheet();
         refresh();
@@ -299,15 +314,15 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private void load() {
         int id = ++busy;
         int f = who;
-        String r = race;
+        String r = breed();
         loading.setText("Chargement…");
         loading.setVisibility(View.VISIBLE);
-        boolean frame = model == null || model.body.cat() != (f == Body.CAT);
+        boolean frame = model == null || (model.body.animal() || f >= Body.CAT) && model.body.who != f;
         int stage = frame && afterLoad == null ? 1 : model == null ? 0 : model.stage;      // au lancement et en changeant d'espèce : sous la peau
         new Thread(() -> {
             try {
                 if (texts == null) texts = new Texts(this);
-                Model m = new Model(Body.load(this, f, f == Body.CAT ? texts.race(r) : null));
+                Model m = new Model(Body.load(this, f, texts.race(f, r)));
                 m.stage = stage;
                 runOnUiThread(() -> {
                     if (id != busy || isFinishing()) return;
@@ -352,13 +367,16 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (i.hasExtra("seul")) model.isolateSystem(i.getIntExtra("systeme", 0));
         if (i.hasExtra("systeme")) openSystem(i.getIntExtra("systeme", 0));
         if (i.hasExtra("fiche")) openRace(model.body.race);
-        if (i.hasExtra("tete") && who != Body.CAT) {
+        if (i.hasExtra("tete") && who < Body.CAT) {
             view.aim(0, model.body.hi[1] - 0.14f, 0.02f);
             view.look(i.getIntExtra("lacet", 25) / 57.3f, 0.02f, 0.62f);
         } else if (i.hasExtra("tete")) {
-            view.aim(0, 0.243f * Race.UNIT * model.body.race.size, 0.215f * Race.UNIT * model.body.race.size);
+            if (who == Body.DOG) {
+                Race q = model.body.race;
+                view.aim(0, model.body.race == null ? 0 : (0.68f - (1 - q.legs) * 0.30f - (1 - q.neck) * 0.16f) * Race.DOG_UNIT, (0.345f + 0.04f * q.muzzle) * Race.DOG_UNIT);
+            } else view.aim(0, 0.243f * Race.CAT_UNIT * model.body.race.size, 0.215f * Race.CAT_UNIT * model.body.race.size);
             view.look(i.getIntExtra("lacet", 30) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, 0.75f);
-        } else if (i.hasExtra("lacet") && who == Body.CAT) view.look(i.getIntExtra("lacet", 0) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, i.getFloatExtra("distance", 2.7f));
+        } else if (i.hasExtra("lacet") && who >= Body.CAT) view.look(i.getIntExtra("lacet", 0) / 57.3f, i.getIntExtra("tangage", 5) / 57.3f, i.getFloatExtra("distance", 2.7f));
         else if (i.hasExtra("lacet")) view.look(i.getIntExtra("lacet", 0) / 57.3f, 0.05f, 2.9f);
     }
 
@@ -468,12 +486,12 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private void fillRaces() {
         raceBox.removeAllViews();
         if (texts == null) return;
-        raceBox.addView(text("Races de chat", 17, 0xFFFFFFFF, true));
+        raceBox.addView(text(who == Body.DOG ? "Races de chien" : "Races de chat", 17, 0xFFFFFFFF, true));
         ScrollView sc = new ScrollView(this);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         sc.addView(l);
-        for (Race r : texts.races) {
+        for (Race r : texts.races(who)) {
             Slant s = new Slant(this, r.name, () -> {
                 if (model == null) return;
                 raceBox.setVisibility(View.GONE);
@@ -484,16 +502,16 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
                 // La race se voit d'abord à sa robe
                 model.stage = 0;
                 afterLoad = () -> openRace(r);
-                show(Body.CAT, r.name);
+                show(who, r.name);
             });
             s.textDp = 14;
-            s.setOn(who == Body.CAT && r.name.equals(race));
+            s.setOn(who >= Body.CAT && r.name.equals(breed()));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, px(44));
             p.topMargin = px(5);
             l.addView(s, p);
         }
         int max = getResources().getDisplayMetrics().heightPixels - insTop - insBottom - px(170);
-        raceBox.addView(sc, new LinearLayout.LayoutParams(-1, Math.min(max, px(49 * texts.races.size() + 6))));
+        raceBox.addView(sc, new LinearLayout.LayoutParams(-1, Math.min(max, px(49 * texts.races(who).size() + 6))));
         LinearLayout r = row();
         add(r, "✔ Fermer", () -> toggle(raceBox));
         raceBox.addView(r);
@@ -502,14 +520,14 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private Runnable afterLoad;
 
     private void openRace(Race r) {
-        page(() -> openRace(r), r.name, "Race de chat · " + r.weight, 0xFFFFC98A, r.text(), "Fiche rédigée pour AnatoGVR. Le modèle est déformé et recoloré pour évoquer la race : c'est une illustration, pas un relevé.", r.page, -1);
+        page(() -> openRace(r), r.name, (r.dog ? "Race de chien · " : "Race de chat · ") + r.weight, 0xFFFFC98A, r.text(), "Fiche rédigée pour AnatoGVR. Le modèle est déformé et recoloré pour évoquer la race : c'est une illustration, pas un relevé.", r.page, -1);
     }
 
     private void openSystem(int k) {
         if (model == null) return;
         sysBox.setVisibility(View.GONE);
         Texts.Page g = texts.system(model.body, k);
-        page(() -> openSystem(k), g.title, who == Body.CAT ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR, à but pédagogique.", g.page, k);
+        page(() -> openSystem(k), g.title, who == Body.DOG ? "Chez le chien" : who == Body.CAT ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR, à but pédagogique.", g.page, k);
     }
 
     /** Fiche générale : race ou système. */
@@ -809,6 +827,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             + "Peau, visages et cheveux : MakeHuman (CC0), ajustés au squelette et aux muscles, grain de la peau enrichi par un modèle de génération d'images (Qwen-Image-Edit, Apache 2.0). Ces personnes n'existent pas.\n\n"
             + "Chat : « Anatomie du chat » par Z-Anatomy, pour le service d'anatomie de VetAgro Sup, le Musée d'histoire de l'enseignement vétérinaire de Lyon et le service d'anatomie de la Faculté de médecine vétérinaire de l'Université de Montréal, avec le soutien de la Région Auvergne-Rhône-Alpes (CC BY-SA 4.0). Modèles : Gauthier Kervyn, Colline Brassard, Christophe Céleste. Références : « Felis catus 1952.10.20.1 », Phenome10K (CC BY-NC 4.0) ; « Cat vertebral column », Mammal Morphology Lab (CC BY).\n\n"
             + "Ajouts au chat : vaisseaux, nerfs, moelle, ganglions et glandes hormonales sont des tracés schématiques posés sur les repères du modèle. Les races sont des déformations illustratives. Pages des systèmes et des races rédigées pour AnatoGVR.\n\n"
+            + "Chien : squelette, muscles, peau et yeux du modèle de dm_control, © 2020 The dm_control Authors, Google DeepMind (Apache 2.0). Organes, cerveau, ligaments et glandes : ceux du chat, déformés pour suivre ce squelette ; leur place est bonne, leur forme est approchée. Vaisseaux, nerfs et ganglions : tracés schématiques. Les races sont des déformations illustratives.\n\n"
             + "Nerfs crâniens : University of Dundee, CAHID (CC BY 4.0). Cerveau : Brainder et University of Washington.\n\n"
             + "Noms : Terminologia Anatomica 2, traduction française de Z-Anatomy. Descriptions : Wikipédia (CC BY-SA 4.0), en partie traduites automatiquement de l'anglais.\n\n"
             + "Modifications : maillages simplifiés, assemblés et recalés. Les fichiers obtenus sont sous licence CC BY-SA 4.0. L'oreille interne humaine manque : le modèle d'origine n'est pas libre.";
@@ -843,7 +862,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (s >= 0 && model != null) open(model.body.parts[s]);
         else if (page != null) page.run();
         view.post(() -> {
-            if (model != null && model.body.cat() && shown < 0) view.home();
+            if (model != null && model.body.animal() && shown < 0) view.home();
         });
         root.requestApplyInsets();
     }

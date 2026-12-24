@@ -36,14 +36,14 @@ final class VrPanels {
                 l.add(b);
             }
             int y = 730;
-            l.add(new Button(SEX, new Rect(40, y, 372, y + 84), new String[]{"Homme ›", "Femme ›", "Chat ›"}[who]));
+            l.add(new Button(SEX, new Rect(40, y, 372, y + 84), new String[]{"Homme ›", "Femme ›", "Chat ›", "Chien ›"}[who]));
             l.add(new Button(CUT, new Rect(388, y, 720, y + 84), new String[]{"Coupe : non", "Coupe : profil", "Coupe : hauteur", "Coupe : face"}[cut]));
-            l.add(new Button(WHOLE, new Rect(40, y + 98, 372, y + 182), who == Body.CAT ? real ? "⌂ Agrandi" : "⌂ Taille réelle" : "⌂ Entier"));
+            l.add(new Button(WHOLE, new Rect(40, y + 98, 372, y + 182), who >= Body.CAT ? real ? "⌂ Agrandi" : "⌂ Taille réelle" : "⌂ Entier"));
             Button c = new Button(CAMERA, new Rect(388, y + 98, 720, y + 182), "📷 Ma pièce");
             c.active = camera;
             l.add(c);
-            if (who == Body.CAT) l.add(new Button(RACE, new Rect(40, y + 196, 480, y + 280), race + " ›"));
-            l.add(new Button(QUIT, new Rect(who == Body.CAT ? 496 : 40, y + 196, 720, y + 280), "✖ Quitter"));
+            if (who >= Body.CAT) l.add(new Button(RACE, new Rect(40, y + 196, 480, y + 280), race + " ›"));
+            l.add(new Button(QUIT, new Rect(who >= Body.CAT ? 496 : 40, y + 196, 720, y + 280), "✖ Quitter"));
             setButtons(l);
         }
 
@@ -86,7 +86,7 @@ final class VrPanels {
             setVisible(true);
         }
 
-        /** Fiche générale : race de chat ou système du corps. */
+        /** Fiche générale : race ou système du corps. */
         void page(String title, String sub, int color, String text, String src, String nextLabel) {
             this.title = title;
             this.sub = sub;

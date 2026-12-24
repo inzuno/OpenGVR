@@ -12,25 +12,34 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Une race de chat : fiche, robe et proportions. Le modèle de base est un chat européen ; les autres
- * races en sont des déformations (illustration, pas un relevé).
+ * Une race de chat ou de chien : fiche, robe et proportions. Les modèles de base sont un chat européen et
+ * un chien du pharaon ; les autres races en sont des déformations (illustration, pas un relevé).
  */
 final class Race {
     /** Le fichier du chat est agrandi de ce facteur : détails et distances comparables au corps humain. */
-    static final float UNIT = 3.2f;
+    static final float CAT_UNIT = 3.2f, DOG_UNIT = 1.3f;
 
     String name, page, origin, weight, anatomy, coat, character, health;
     float size, legs, head, muzzle, ears, fold, tail, build, length, fur, white;
     int pattern;
     final int[] colors = new int[3];
+    /** Chien seulement : port de queue, front bombé, masque, barbe, poil frisé, poil égal partout, taille réelle, cuir. */
+    boolean dog;
+    float carry, neck = 1, dome, mask, beard, curl, even, real = 1;
+    int nose;
     int eyes;
 
-    static List<Race> all(Context c) throws Exception {
-        JSONArray a = new JSONArray(read(c, "races.json"));
+    float unit() {
+        return dog ? DOG_UNIT : CAT_UNIT;
+    }
+
+    static List<Race> all(Context c, boolean dog) throws Exception {
+        JSONArray a = new JSONArray(read(c, dog ? "races_chien.json" : "races.json"));
         List<Race> l = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i), s = o.getJSONObject("s");
             Race r = new Race();
+            r.dog = dog;
             r.name = o.getString("n");
             r.page = o.isNull("w") ? null : o.getString("w");
             r.origin = o.getString("o");
@@ -52,6 +61,18 @@ final class Race {
             r.white = (float) s.optDouble("b", 0);
             r.pattern = s.optInt("d", 0);
             r.eyes = s.optInt("y", 0x9AA83A);
+            if (dog) {
+                r.real = r.size;       // montré à la même taille que les autres ; vraie taille au casque
+                r.size = 1;
+                r.carry = (float) s.optDouble("e", 0);
+                r.neck = (float) s.optDouble("w", 1);
+                r.dome = (float) s.optDouble("r", 0);
+                r.mask = (float) s.optDouble("g", 0);
+                r.beard = (float) s.optDouble("j", 0);
+                r.curl = (float) s.optDouble("i", 0);
+                r.even = (float) s.optDouble("u", 0);
+                r.nose = s.optInt("n", 0x1E191A);
+            }
             JSONArray k = s.getJSONArray("k");
             for (int q = 0; q < 3; q++) r.colors[q] = k.getInt(q);
             l.add(r);
@@ -75,6 +96,7 @@ final class Race {
 
     /** Peau de la truffe et des coussinets : rose si le poil est clair, brique s'il est rayé, sombre s'il est foncé. */
     int leather() {
+        if (dog) return nose;
         int c = colors[pattern == 4 ? 1 : pattern == 6 ? 2 : 0], l = (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 5 + (c & 255)) / 9;
         if (white >= 0.4f && pattern != 4 || l > 200 || fur < 0.02f) return 0xC98C86;
         if (pattern == 1 || pattern == 2 || pattern == 3 || pattern == 5) return 0xA8645A;
@@ -82,7 +104,7 @@ final class Race {
     }
 
     boolean plain() {
-        return size == 1 && legs == 1 && head == 1 && muzzle == 1 && ears == 1 && fold == 0 && tail == 1 && build == 1 && length == 1;
+        return size == 1 && legs == 1 && head == 1 && muzzle == 1 && ears == 1 && fold == 0 && carry == 0 && dome == 0 && neck == 1 && tail == 1 && build == 1 && length == 1;
     }
 
     // --- Déformation (mètres réels : x gauche, y haut, z vers la tête) ---
@@ -91,6 +113,7 @@ final class Race {
 
     /** L'œil reste rond, à l'échelle de la tête. */
     float eyeScale() {
+        if (dog) return head;
         return size * (1 + (head - 1) * (head > 1 ? 0.5f : 0.8f));
     }
 
@@ -103,8 +126,160 @@ final class Race {
         return x * x * (3 - 2 * x);
     }
 
+    /** Queue du chien redressée ou enroulée : angles et points de la nouvelle ligne. */
+    private float[] turn, bent;
+
+    private void bend() {
+        int n = line.length / 3;
+        turn = new float[n];
+        bent = new float[n * 3];
+        float total = 0, s = 0;
+        for (int i = 0; i + 1 < n; i++) total += seg(i);
+        for (int i = 0; i < n; i++) {
+            int k = Math.min(i, n - 2);
+            float now = (float) Math.atan2(line[k * 3 + 4] - line[k * 3 + 1], line[k * 3 + 2] - line[k * 3 + 5]), u = s / total;
+            // carry : 1 enroulée sur le dos, 0,5 relevée en sabre, 0 pendante
+            float goal = carry > 0.7f ? 1.25f + 4.3f * u : 0.55f + 0.9f * u;
+            turn[i] = (goal - now) * Math.min(1, carry > 0.7f ? 1 : carry * 2) * step(0, 0.10f, u);
+            if (carry == 0) turn[i] = 0;
+            if (i + 1 < n) s += seg(i);
+        }
+        bent[0] = line[0];
+        bent[1] = line[1];
+        bent[2] = line[2];
+        for (int i = 0; i + 1 < n; i++) {
+            float a = (turn[i] + turn[i + 1]) / 2, dy = line[i * 3 + 4] - line[i * 3 + 1], dz = line[i * 3 + 2] - line[i * 3 + 5], c = (float) Math.cos(a), q = (float) Math.sin(a), k = tail;
+            bent[i * 3 + 3] = 0;
+            bent[i * 3 + 4] = bent[i * 3 + 1] + (dy * c + dz * q) * k;
+            bent[i * 3 + 5] = bent[i * 3 + 2] - (dz * c - dy * q) * k;
+        }
+    }
+
+    private float seg(int i) {
+        return (float) Math.hypot(line[i * 3 + 4] - line[i * 3 + 1], line[i * 3 + 5] - line[i * 3 + 2]);
+    }
+
+    private void warpDog(float[] p) {
+        float x = p[0] / DOG_UNIT, y = p[1] / DOG_UNIT, z = p[2] / DOG_UNIT, wt = 0;
+        // Queue : chaque point garde sa place autour de l'axe, l'axe change de courbe et de longueur
+        if (z < -0.29f && line.length >= 6 && (carry != 0 || tail != 1)) {
+            if (turn == null) bend();
+            float best = 1e9f, at = 0, arc = 0;
+            int bi = 0;
+            float bt = 0;
+            for (int i = 0; i + 5 < line.length; i += 3) {
+                float dy = line[i + 4] - line[i + 1], dz = line[i + 5] - line[i + 2], l2 = dy * dy + dz * dz;
+                float t = ((y - line[i + 1]) * dy + (z - line[i + 2]) * dz) / l2;
+                t = Math.max(0, i + 8 < line.length ? Math.min(1, t) : t);
+                float ey = y - line[i + 1] - dy * t, ez = z - line[i + 2] - dz * t, d = x * x + ey * ey + ez * ez;
+                if (d < best) {
+                    best = d;
+                    bi = i;
+                    bt = t;
+                    at = arc + t * (float) Math.sqrt(l2);
+                }
+                arc += (float) Math.sqrt(l2);
+            }
+            wt = step(0.045f, 0.028f, (float) Math.sqrt(best)) * step(-0.002f, 0.03f, at);
+            if (wt > 0) {
+                int i = bi / 3;
+                float tc = Math.min(1, bt), oy = y - (line[bi + 1] + (line[bi + 4] - line[bi + 1]) * bt), oz = z - (line[bi + 2] + (line[bi + 5] - line[bi + 2]) * bt);
+                float a = turn[i] + (turn[i + 1] - turn[i]) * tc, c = (float) Math.cos(a), s = (float) Math.sin(a);
+                float ny = bent[bi + 1] + (bent[bi + 4] - bent[bi + 1]) * bt + oy * c - oz * s, nz = bent[bi + 2] + (bent[bi + 5] - bent[bi + 2]) * bt + oz * c + oy * s;
+                y += (ny - y) * wt;
+                z += (nz - z) * wt;
+            }
+        }
+        float hm = p[2] / DOG_UNIT < 0.2f ? 0 : step(0.235f, 0.30f, z) * step(0.55f, 0.62f, y);
+        float side = x < 0 ? -1 : 1;
+        if (hm > 0) {
+            // Limite oblique, le long de l'attache de l'oreille quand elle se plie
+            float e = fold > 0 ? hm * step(-0.004f, 0.016f, y - 0.728f + 0.55f * (Math.abs(x) - 0.050f)) * step(0.036f, 0.050f, Math.abs(x)) * step(0.345f, 0.325f, z)
+                    : hm * step(0.722f, 0.745f, y) * step(0.040f, 0.056f, Math.abs(x)) * step(0.34f, 0.322f, z);
+            if (e > 0) {
+                float u = y - 0.733f, s = fold > 0 ? 0.5f * (u + (float) Math.sqrt(u * u + 0.000036f)) : Math.max(0, u), cx = 0.060f + 0.36f * s, cz = 0.295f, ax = Math.abs(x) - cx, az = z - cz;
+                if (fold > 0) {
+                    // Oreille pliée ou tombante : elle pivote, l'ouverture vers la joue, puis se courbe
+                    float f = 1.12f * step(0, 0.03f, s) * Math.max(0.25f, fold * 2 - 1), start = 0.031f * (1 - Math.max(0, fold * 2 - 1)), arc = 0.030f, top = 2.62f + 0.30f * Math.max(0, fold * 2 - 1);
+                    float c = (float) Math.cos(f), q = (float) Math.sin(f), base = step(0, 0.03f, s), wide = ax * (0.6f + 0.4f * base), thick = az * (0.7f + 0.3f * base);
+                    float l = s * ears, h, d, a;
+                    if (l < start) {
+                        a = 0;
+                        h = l;
+                        d = 0;
+                    } else {
+                        a = Math.min(1, (l - start) / arc) * top;
+                        float rad = arc / top, rest = Math.max(0, l - start - arc);
+                        h = start + rad * (float) Math.sin(a) + rest * (float) Math.cos(a);
+                        d = rad * (1 - (float) Math.cos(a)) + rest * (float) Math.sin(a);
+                    }
+                    h -= thick * (float) Math.sin(a);
+                    d += thick * (float) Math.cos(a);
+                    wide *= 1 + (Math.min(1.35f, ears) - 1) * 0.6f;
+                    float nx = side * (0.060f + 0.36f * Math.min(s, start) + wide * c + d * q), nz = cz + d * c - wide * q, ny = 0.733f - 0.010f * Math.max(0, fold * 2 - 1) + (u - s) + h;
+                    x += (nx - x) * e;
+                    y += (ny - y) * e;
+                    z += (nz - z) * e;
+                } else {
+                    float k = 1 + (ears - 1) * e;
+                    x = side * (cx + ax * k + 0.36f * s * (k - 1));
+                    y = 0.733f + (y - 0.733f) * k;
+                    z = cz + az * k;
+                    if (fold < 0) {
+                        // Oreille « en rose » : couchée vers l'arrière
+                        float a = -1.75f * -fold * step(0.008f, 0.05f, s) * e, dy = y - 0.742f, dz = z - 0.295f, c = (float) Math.cos(a), q = (float) Math.sin(a);
+                        if (s > 0.008f) {
+                            y = 0.742f + dy * c + dz * q * 0.5f;
+                            z = 0.295f + dz * c * 0.8f + dy * q;
+                        }
+                    }
+                }
+            }
+            // Museau ; le tour de l'œil n'est pas étiré
+            float ox = Math.abs(x) - 0.026f, oy = y - 0.704f, oz = z - 0.359f, eye = step(0.0145f, 0.052f, (float) Math.sqrt(ox * ox + oy * oy + oz * oz));
+            float dz = Math.max(0, z - 0.345f), f = hm * eye * (1 - e);
+            z += dz * (muzzle - 1) * f;
+            float shortness = Math.max(0, 1 - muzzle);
+            y += dz * shortness * 0.22f * f;
+            x *= 1 + shortness * 0.75f * step(0.0f, 0.05f, dz) * f;
+            // Front plus haut, crâne plus large
+            if (dome > 0) {
+                float up = step(0.700f, 0.735f, y) * (1 - e) * hm * step(0.385f, 0.355f, z);
+                y += dome * 0.020f * up * eye;
+                z += dome * 0.008f * up * eye * step(0.32f, 0.35f, z);
+                x *= 1 + dome * 0.14f * hm * eye * (1 - 0.4f * e);
+            }
+            // Taille de la tête, autour de la nuque
+            x *= 1 + (head - 1) * hm;
+            y += (y - 0.655f) * (head - 1) * hm;
+            z += (z - 0.285f) * (head - 1) * hm;
+        }
+        // Cou plus court : la tête descend vers les épaules
+        if (neck != 1 && z > 0.1f) {
+            float k = step(0, 0.20f, (z - 0.15f) * 0.5f + (y - 0.47f) * 0.87f) * step(0.1f, 0.2f, z);
+            y -= (1 - neck) * 0.16f * k;
+            z -= (1 - neck) * 0.05f * k;
+        }
+        float cut = (1 - legs) * 0.30f, limb = step(0.36f, 0.30f, y) * (1 - wt);
+        // Membres : plus ou moins épais, écartés comme le tronc
+        float ax = z > -0.05f ? 0.060f : 0.080f, ox = Math.abs(x) - ax, thick = 1 + (build - 1) * 1.3f;
+        float bx = x * (1 + (build - 1) * (1 - hm) * (1 - wt)), lx = side * (ax * build + ox * thick);
+        x = bx + (lx - bx) * limb * step(0.012f, 0.03f, Math.abs(x));
+        if (z > -0.05f && z < 0.3f) z += (z - 0.150f) * (thick - 1) * limb * step(0.02f, 0.07f, y);
+        if (build != 1 && z > -0.32f && z < 0.26f) y -= (build - 1) * 0.16f * step(0.50f, 0.37f, y) * step(0.25f, 0.34f, y) * step(-0.32f, -0.2f, z) * step(0.26f, 0.18f, z);
+        y -= wt > 0.5f ? cut : cut * Math.max(0, Math.min(1, (y - 0.05f) / 0.29f));
+        z += (length - 1) * Math.max(-0.28f, Math.min(0.2f, z));
+        p[0] = x * DOG_UNIT;
+        p[1] = Math.max(y, 0) * DOG_UNIT;
+        p[2] = z * DOG_UNIT;
+    }
+
     void warp(float[] p) {
-        float x = p[0] / UNIT, y = p[1] / UNIT, z = p[2] / UNIT, wt = 0;
+        if (dog) {
+            warpDog(p);
+            return;
+        }
+        float x = p[0] / CAT_UNIT, y = p[1] / CAT_UNIT, z = p[2] / CAT_UNIT, wt = 0;
         // Queue : ramenée vers sa base
         if (z < -0.135f && line.length >= 6) {
             float best = 1e9f, arc = 0, at = 0;
@@ -162,8 +337,8 @@ final class Race {
         x *= 1 + (build - 1) * (1 - hm) * (0.45f + 0.55f * step(0.05f, 0.17f, y));
         if (build != 1 && y < 0.2f && z > -0.1f && z < 0.12f) y -= (build - 1) * 0.09f * step(0.2f, 0.16f, y) * step(0.12f, 0.16f, y + cut);
         z += (length - 1) * Math.max(-0.15f, Math.min(0.15f, z));
-        p[0] = x * UNIT * size;
-        p[1] = y * UNIT * size;
-        p[2] = z * UNIT * size;
+        p[0] = x * CAT_UNIT * size;
+        p[1] = y * CAT_UNIT * size;
+        p[2] = z * CAT_UNIT * size;
     }
 }

@@ -64,7 +64,7 @@ def drapeaux(x):
     if n.startswith(('Bulbe', 'Nez externe')): g |= DEHORS
     if x.get('tr'): g |= SCHEMA
     return g
-def write(out, path):
+def write(out, path, prefixe='CHAT:'):
     L = []; Q = []; O = []; Z_ = []; Y_ = []; I = []; LX = []; nv = ni = 0; y0 = min(x['V'][:, 1].min() for x in out)
     for x in sorted(out, key=lambda x: (x['sys'], x['kind'], x.get('str', 0), x['fr'], x['side'])):
         V = (x['V'] - [0, y0, 0]) * U; F = x['F']; W = x['W']; Z2 = x.get('Z2', np.zeros(len(V), np.uint8)); fur = x['kind'] == FUR
@@ -97,7 +97,7 @@ def write(out, path):
         c = V - V.mean(0); w, E = np.linalg.eigh(c.T @ c)
         ax = E[:, 2]
         if x['kind'] == EYE: q = V[W > 140].mean(0) - (lo + hi) / 2; ax = q / np.linalg.norm(q); print('œil', x['side'], ax.round(3), np.degrees(np.arccos(np.clip(((V[W > 140] - (lo + hi) / 2) / np.linalg.norm(V[W > 140] - (lo + hi) / 2, axis=1)[:, None]) @ ax, -1, 1))).max())
-        d = dict(e='CHAT:' + x['id'], c=x['side'], s=x['sys'], m=x['mats'][0] if x['mats'] else '', o=nv, n=len(V), i=ni, t=len(F), lo=lo.round(5).tolist(), hi=(lo + ext).round(5).tolist(), ax=ax.round(3).tolist(), q=x['rgb'], h=x['kind'], g=drapeaux(x)); nv += len(V); ni += len(F) * 3
+        d = dict(e=prefixe + x['id'], c=x['side'], s=x['sys'], m=x['mats'][0] if x['mats'] else '', o=nv, n=len(V), i=ni, t=len(F), lo=lo.round(5).tolist(), hi=(lo + ext).round(5).tolist(), ax=ax.round(3).tolist(), q=x['rgb'], h=x['kind'], g=drapeaux(x)); nv += len(V); ni += len(F) * 3
         if 'str' in x: d['k'] = x['str']
         LX.append((d, lods)); L.append(d)
     full = ni

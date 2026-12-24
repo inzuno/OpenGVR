@@ -21,7 +21,8 @@ Source : MakeHuman et ses packs `makehuman_system_assets`, `hair01`, `skins01`, 
 1. `mh_pose.py` : pose le corps MakeHuman sur les articulations du squelette ;
 2. `mh_ajuste.py` : l'ajuste à l'enveloppe des muscles, sans toucher au visage ;
 3. `peau_ia.py vues`, `humains.py` (ComfyUI, `gen.py`), `peau_ia.py report` : grain de peau réaliste, reporté sur la texture ;
-4. `peau_app.py` : écrit `homme.ana`, `femme.ana` et leurs textures.
+4. `cuisses.py` : redonne du volume aux muscles des cuisses, aplatis sur le côté (repart de ses sauvegardes) ;
+5. `peau_app.py` : écrit `homme.ana`, `femme.ana` et leurs textures.
 
 ## Le chat
 
@@ -33,3 +34,13 @@ Source : dossiers `Fbx chat`, `Definitions/Cat` et `Resources` du dépôt `Z-Ana
 4. `chat4.py` : tracés schématiques des vaisseaux, nerfs, nœuds lymphatiques et glandes ;
 5. `chat5.py` : strates musculaires, longueur du pelage, écriture de `chat.ana` (`-r` : écriture seule) ;
 6. `chat_textes1.py`, `chat_textes3.py` : fiches, pages des systèmes, races (textes dans `chat_textes2.py`).
+
+## Le chien
+
+Source : `dm_control/suite/dog_assets` du dépôt `google-deepmind/dm_control` (Apache 2.0), dans `chien/src/`.
+Le chat doit avoir été fabriqué avant.
+
+1. `chien1.py` : lecture des maillages, noms français et latins, repère de l'application ;
+2. `chien2.py` : organes, vaisseaux, nerfs et ligaments du chat reportés sur le chien (déformation guidée par les os communs) ;
+3. `chien3.py` : peau en régions, yeux, gueule, truffe, griffes, strates musculaires, pelage, écriture de `chien.ana` ;
+4. `chien_textes2.py` : fiches, pages des systèmes, races (textes dans `chien_textes1.py`), copie dans l'application.

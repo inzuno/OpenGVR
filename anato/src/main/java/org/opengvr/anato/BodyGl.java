@@ -162,14 +162,30 @@ final class BodyGl {
     private int shownSelected = -2;
 
     void init() {
-        String fs = FS.replace("%c", COAT.replace("%r", ROBE) + LID), vs = VS.replace("%l", LID);
-        progs[0] = GlUtil.program(vs, fs.replace("%s", ""));
-        progs[1] = GlUtil.program(vs, fs.replace("%s", "#define TROUS"));
+        all[0] = all[1] = null;
         pTex = GlUtil.program(VT, FT);
-        pFur = GlUtil.program(VF, FF.replace("%c", COAT.replace("%r", ROBE)));
         noise();
         vao = 0;
         model = null;
+    }
+
+    /** Ombrages compilés à part pour le chien : son calcul de robe ne doit pas ralentir le chat ni l'humain. */
+    private final int[][] all = new int[2][];
+
+    private void species(boolean dog) {
+        int k = dog ? 1 : 0;
+        if (all[k] == null) {
+            String coat = COAT.replace("%r", dog ? ROBE : "in vec3 vR;uniform vec4 uRobe;uniform vec3 uNose;float bout(vec3 r){return 9.;}float museau(vec3 r){return 0.;}vec3 robe(vec3 N){return N;}\n");
+            String fs = only(FS.replace("%c", coat + LID), dog), vs = VS.replace("%l", LID);
+            all[k] = new int[]{GlUtil.program(vs, fs.replace("%s", "")), GlUtil.program(vs, fs.replace("%s", "#define TROUS")), GlUtil.program(only(VF, dog), only(FF.replace("%c", coat), dog))};
+        }
+        progs[0] = all[k][0];
+        progs[1] = all[k][1];
+        pFur = all[k][2];
+    }
+
+    private static String only(String s, boolean dog) {
+        return s.replace("uRobe.w>.5", dog ? "true" : "false").replace("uRobe.w<.5", dog ? "false" : "true").replace("uPoil.w>.5", dog ? "true" : "false").replace("uPoil.y>0.", dog ? "uPoil.y>0." : "false");
     }
 
     private void use(int p) {
@@ -241,6 +257,7 @@ final class BodyGl {
         model = m;
         if (m == null) return;
         Body b = m.body;
+        species(b.who == Body.DOG);
         glGenVertexArrays(1, id, 0);
         vao = id[0];
         glGenBuffers(3, buf, 0);
@@ -443,8 +460,6 @@ final class BodyGl {
         glDisable(GL_CULL_FACE);
         glCullFace(GL_BACK);
         glUniform1i(uPass, 0);
-        for (int[] r : solid) glDrawElements(GL_TRIANGLES, r[1], GL_UNSIGNED_INT, r[0] * 4);
-        if (!skins.isEmpty()) drawSkins(vp, eye, key, fill, c);
         if (!fur.isEmpty()) {
             Race r = model.body.race;
             use(pFur);
@@ -462,7 +477,8 @@ final class BodyGl {
             glUniform1f(glGetUniformLocation(pFur, "uFine"), 1 / r.size);
             int uH = glGetUniformLocation(pFur, "uH"), n = r.fur < 0.6f ? Math.max(5, shells * 2 / 3) : shells;
             glEnable(GL_CULL_FACE);
-            for (int k = 1; k <= n; k++) {
+            // De la pointe vers la racine : ce qui est caché par un poil déjà tracé n'est pas calculé
+            for (int k = n; k >= 1; k--) {
                 glUniform1f(uH, (float) k / n);
                 for (int[] q : fur) glDrawElements(GL_TRIANGLES, q[1], GL_UNSIGNED_INT, q[0] * 4);
             }
@@ -478,6 +494,10 @@ final class BodyGl {
             glUniform1f(uDim, dim);
             glUniform1i(uPar, 0);
         }
+        // Après le pelage : la peau cachée par les poils n'est pas calculée
+        glUniform1i(uPass, 0);
+        for (int[] r : solid) glDrawElements(GL_TRIANGLES, r[1], GL_UNSIGNED_INT, r[0] * 4);
+        if (!skins.isEmpty()) drawSkins(vp, eye, key, fill, c);
         // La structure choisie se devine à travers ce qui la cache
         int sel = model.selected;
         if (sel >= 0 && model.vis[sel] > 0.5f && model.isolated == null && model.body.parts[sel].kind != Look.FUR && model.body.parts[sel].tex == 0) {

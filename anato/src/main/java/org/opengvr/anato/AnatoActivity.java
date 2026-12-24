@@ -43,7 +43,6 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     private TextView loading;
     private Texts texts;
     private Model model;
-    private boolean night;
     /** Corps montré : Body.MAN, WOMAN, CAT ou DOG ; race du chat et du chien. */
     private int who;
     private String race, dog;
@@ -70,8 +69,6 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
         dog = prefs.getString("anato_chien", DOG_FIRST);
-        night = prefs.getBoolean("anato_nuit", false);
-        Slant.night = night;
         if (BuildConfig.DEBUG && getIntent().hasExtra("femme")) who = getIntent().getBooleanExtra("femme", false) ? Body.WOMAN : Body.MAN;
         if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
             who = Body.CAT;
@@ -88,7 +85,6 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         root.setBackgroundColor(0xFF0E1116);
         view = new BodyView(this);
         view.listener = this;
-        view.night = night;
         root.addView(view, -1, -1);
         build();
         setContentView(root);
@@ -193,7 +189,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(Slant.tint(color));
+        t.setTextColor(color);
         if (bold) t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
         return t;
     }
@@ -210,9 +206,9 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     private android.graphics.drawable.GradientDrawable back() {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(Slant.tint(0xF0101820));
+        g.setColor(0xF0101820);
         g.setCornerRadius(px(16));
-        g.setStroke(px(1), Slant.tint(0xFF2F4658));
+        g.setStroke(px(1), 0xFF2F4658);
         return g;
     }
 
@@ -680,8 +676,8 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         field.setHint("Foie, fémur, biceps…");
         field.setSingleLine();
         field.setTextSize(18);
-        field.setTextColor(Slant.tint(0xFFFFFFFF));
-        field.setHintTextColor(Slant.tint(0xFF7E93A3));
+        field.setTextColor(0xFFFFFFFF);
+        field.setHintTextColor(0xFF7E93A3);
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         r.addView(field, new LinearLayout.LayoutParams(0, px(52), 1));
         r.addView(new Slant(this, "✖", this::closeSearch), new LinearLayout.LayoutParams(px(58), px(46)));
@@ -789,18 +785,6 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         addWide(b, "🎮 Voir dans le casque Gear VR", () -> {
             d.dismiss();
             startActivity(new Intent(this, AnatoVrActivity.class));
-        });
-        addWide(b, night ? "☀ Couleurs normales" : "☀ Lumière rouge de nuit", () -> {
-            night = !night;
-            Slant.night = night;
-            prefs.edit().putBoolean("anato_nuit", night).apply();
-            view.night = night;
-            d.dismiss();
-            int s = shown;
-            Runnable page = reopen;
-            build();
-            if (s >= 0 && model != null) open(model.body.parts[s]);
-            else if (page != null) page.run();
         });
         addWide(b, "📖 Sources et licences", () -> {
             d.dismiss();

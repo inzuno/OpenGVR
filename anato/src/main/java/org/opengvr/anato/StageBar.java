@@ -68,18 +68,18 @@ class StageBar extends View {
         float x = 20 * dp, fade = Math.max(0, Math.min(1, 1 - (android.os.SystemClock.uptimeMillis() - shownAt) / 500f));
         if (fade > 0) postInvalidateDelayed(16);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Slant.tint(0xAA1A2632));
+        p.setColor(0xAA1A2632);
         c.drawRoundRect(new RectF(x - 3 * dp, y(0), x + 3 * dp, y(Model.LAST)), 3 * dp, 3 * dp, p);
         for (int i = 0; i <= Model.LAST; i++) {
             boolean on = i == stage;
             float r = (on ? 11 : 6) * dp;
-            p.setColor(Slant.tint(COLOR[i]));
+            p.setColor(COLOR[i]);
             p.setAlpha(on ? 255 : 170);
             c.drawCircle(x, y(i), r, p);
             if (on) {
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(2.4f * dp);
-                p.setColor(Slant.tint(0xFFFFFFFF));
+                p.setColor(0xFFFFFFFF);
                 c.drawCircle(x, y(i), r, p);
                 p.setStyle(Paint.Style.FILL);
             }
@@ -88,7 +88,7 @@ class StageBar extends View {
             p.setTextSize((on ? 14 : 11.5f) * dp);
             String t = Model.STAGES[i];
             p.setShadowLayer(4 * dp, 0, 0, 0xFF000000);
-            p.setColor(Slant.tint(on ? 0xFFFFFFFF : 0xFFA9BBC9));
+            p.setColor(on ? 0xFFFFFFFF : 0xFFA9BBC9);
             if (!on) p.setAlpha((int) (255 * fade));
             float w = p.measureText(t), room = getWidth() - x - 18 * dp;
             if (w > room) p.setTextSize(p.getTextSize() * room / w);

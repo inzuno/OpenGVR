@@ -31,7 +31,6 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private float cb, cr;
     private int w = 1, h = 1;
     private long last;
-    volatile boolean night;
     private final float[] proj = new float[16], view = new float[16], vp = new float[16], inv = new float[16], eye = new float[3], key = new float[3], fill = new float[3];
 
     BodyView(Context c) {
@@ -245,8 +244,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         cb += (coverBottom - cb) * k;
         cr += (coverRight - cr) * k;
         glViewport(0, 0, w, h);
-        if (night) glClearColor(0.05f, 0.004f, 0.002f, 1);
-        else glClearColor(0.055f, 0.066f, 0.085f, 1);
+        glClearColor(0.055f, 0.066f, 0.085f, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         Model m = model;
         gl.set(m);
@@ -269,26 +267,11 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         gl.dim = 1;
         gl.cull(vp, eye, h / 2f * proj[5], 0);
         gl.draw(vp, eye, key, fill);
-        if (night) redden();
     }
 
     /** Direction donnée dans le repère de la caméra -> repère du corps. */
     private void dir(float[] o, float x, float y, float z) {
         float l = (float) Math.sqrt(x * x + y * y + z * z);
         for (int i = 0; i < 3; i++) o[i] = (view[i * 4] * x + view[i * 4 + 1] * y + view[i * 4 + 2] * z) / l;
-    }
-
-    private int pRed;
-
-    private void redden() {
-        if (pRed == 0 || !glIsProgram(pRed)) {
-            pRed = org.opengvr.core.gl.GlUtil.program("#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}\n", "#version 300 es\nprecision mediump float;out vec4 o;void main(){o=vec4(.8,.17,.1,1.);}\n");
-        }
-        glUseProgram(pRed);
-        glDisable(GL_DEPTH_TEST);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_DST_COLOR, GL_ZERO);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        glDisable(GL_BLEND);
     }
 }

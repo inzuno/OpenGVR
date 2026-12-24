@@ -42,14 +42,6 @@ class Slant extends View {
         invalidate();
     }
 
-    static boolean night;
-
-    static int tint(int c) {
-        if (!night) return c;
-        int l = (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 4 + (c & 255)) / 8;
-        return c & 0xFF000000 | l << 16 | (l / 6) << 8 | l / 9;
-    }
-
     @Override
     protected void onMeasure(int ws, int hs) {
         p.setTextSize(textDp * dp * getResources().getConfiguration().fontScale);
@@ -69,14 +61,14 @@ class Slant extends View {
         float in = 2 * dp;
         android.graphics.Path q = UiPanel.slantPath(new RectF(0, 0, getWidth(), getHeight()), in);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(tint(isPressed() ? 0xF0305C80 : on ? 0xE6205070 : 0xD9121C28));
+        p.setColor(isPressed() ? 0xF0305C80 : on ? 0xE6205070 : 0xD9121C28);
         c.drawPath(q, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth((on ? 2.2f : 1.3f) * dp);
-        p.setColor(tint(on ? color : 0xFF4E6E86));
+        p.setColor(on ? color : 0xFF4E6E86);
         c.drawPath(q, p);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(tint(on ? 0xFFFFFFFF : 0xFFE2EAF2));
+        p.setColor(on ? 0xFFFFFFFF : 0xFFE2EAF2);
         p.setTextSize(textDp * dp * getResources().getConfiguration().fontScale);
         p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         float tw = Icons.measureText(label, p), room = getWidth() - 26 * dp;

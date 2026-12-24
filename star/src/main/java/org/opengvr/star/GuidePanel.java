@@ -25,10 +25,10 @@ public class GuidePanel extends UiPanel {
         paint.setAntiAlias(true);
         if (ring) {
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(16);
-            paint.setColor(Color.argb(200, 0, 10, 25));
+            paint.setStrokeWidth(9);
+            paint.setColor(Color.argb(170, 0, 10, 25));
             canvas.drawCircle(128, 128, 100, paint);
-            paint.setStrokeWidth(8);
+            paint.setStrokeWidth(4.5f);
             paint.setColor(Color.rgb(255, 210, 90));
             canvas.drawCircle(128, 128, 100, paint);
         } else {

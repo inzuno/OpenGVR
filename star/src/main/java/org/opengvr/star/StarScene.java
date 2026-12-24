@@ -131,6 +131,11 @@ public class StarScene implements VrScene {
     /** Écart angulaire entre le regard et l'astre recherché (degrés) ; vrai si l'astre est dans le cercle. */
     public volatile float targetOff;
     public volatile boolean targetCentered;
+    /** Téléphone : partie de l'écran non couverte (gauche, droite, bas, haut, de -1 à 1) ; null dans le casque. */
+    public volatile float[] guideArea;
+    /** Téléphone : même chose sans les boutons ni les textes, pour y placer la flèche. */
+    public volatile float[] arrowArea;
+    private static final float[] VR_AREA = {-0.62f, 0.62f, -0.62f, 0.62f};
     /** Téléphone (StarAR) : direction visée imposée (doigt sur l'écran), ou null pour le centre du regard. */
     public volatile float[] aimOverride;
     private final GuidePanel ringPanel = new GuidePanel(true), arrowPanel = new GuidePanel(false);
@@ -428,6 +433,11 @@ public class StarScene implements VrScene {
         Matrix.rotateM(tmpRot, 0, pitchDeg, 1, 0, 0);
         Matrix.multiplyMM(grabT, 0, tmpRot, 0, grab, 0);
         System.arraycopy(grabT, 0, grab, 0, 16);
+    }
+
+    /** Direction du zénith dans le repère ciel. */
+    public float[] zenithSky() {
+        return mulT(skyToWorld, 0, 1, 0);
     }
 
     public void clearTarget() {
@@ -955,31 +965,70 @@ public class StarScene implements VrScene {
         float hz = head[2] * t[0] + head[5] * t[1] + head[8] * t[2];
         float off = (float) Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, -hz))));
         targetOff = off;
-        targetCentered = off < 14;
+        // Place de l'astre à l'écran (-1..1) : le cercle l'entoure dès qu'il est dans la partie visible,
+        // la flèche ne sert que lorsqu'il en est sorti
+        float[] a = guideArea;
+        boolean phone = a != null;
+        float[] box = phone ? a : VR_AREA;
+        float px = proj[0], py = proj[5], qx = proj[8], qy = proj[9];
+        float nx = hz < -1e-3f ? px * hx / -hz - qx : 9, ny = hz < -1e-3f ? py * hy / -hz - qy : 9;
+        targetCentered = nx > box[0] && nx < box[1] && ny > box[2] && ny < box[3];
         Matrix.setIdentityM(eyeView, 0);
-        Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+        // Téléphone : une seule vue, sans écart entre les yeux
+        if (!phone) Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
         UiPanel p;
-        float ex, ey, ez, roll = 0;
+        float ex, ey, ez, roll = 0, size = 1.25f;
         if (targetCentered) {
             ex = hx;
             ey = hy;
             ez = hz;
             p = ringPanel;
+            // Téléphone : même taille à l'écran quel que soit le zoom
+            if (phone) size = 0.092f / (0.0326f * Math.max(px, py));
         } else {
-            float l = (float) Math.sqrt(hx * hx + hy * hy);
-            float ax = l > 1e-4f ? hx / l : 1, ay = l > 1e-4f ? hy / l : 0;
-            float s16 = (float) Math.sin(Math.toRadians(16)), c16 = (float) Math.cos(Math.toRadians(16));
-            ex = s16 * ax;
-            ey = s16 * ay;
-            ez = -c16;
-            roll = (float) Math.toDegrees(Math.atan2(ay, ax));
             p = arrowPanel;
+            if (phone) {
+                // Flèche au bord de la partie visible, sur le trajet le plus court vers l'astre
+                float[] free = arrowArea;
+                if (free != null) box = free;
+                float mx = (box[0] + box[1]) / 2, my = (box[2] + box[3]) / 2, wx = (box[1] - box[0]) / 2, wy = (box[3] - box[2]) / 2;
+                float l = (float) Math.sqrt(hx * hx + hy * hy);
+                float ax = l > 1e-4f ? hx / l : 1, ay = l > 1e-4f ? hy / l : 0;
+                if (hz < -0.2f) {
+                    // Devant nous : direction réelle à l'écran, depuis le milieu de la partie visible
+                    ax = (nx - mx) / px;
+                    ay = (ny - my) / py;
+                    l = (float) Math.sqrt(ax * ax + ay * ay);
+                    ax /= l;
+                    ay /= l;
+                }
+                float sx = ax * px, sy = ay * py, k = 0.80f / Math.max(Math.abs(sx) / wx, Math.abs(sy) / wy);
+                ex = (mx + sx * k + qx) / px;
+                ey = (my + sy * k + qy) / py;
+                ez = -1;
+                float n = (float) Math.sqrt(ex * ex + ey * ey + 1);
+                ex /= n;
+                ey /= n;
+                ez /= n;
+                roll = (float) Math.toDegrees(Math.atan2(ay, ax));
+                size = 0.105f / (0.0417f * Math.max(px, py));
+            } else {
+                float l = (float) Math.sqrt(hx * hx + hy * hy);
+                float ax = l > 1e-4f ? hx / l : 1, ay = l > 1e-4f ? hy / l : 0;
+                float s16 = (float) Math.sin(Math.toRadians(16)), c16 = (float) Math.cos(Math.toRadians(16));
+                ex = s16 * ax;
+                ey = s16 * ay;
+                ez = -c16;
+                roll = (float) Math.toDegrees(Math.atan2(ay, ax));
+                size = 1;
+            }
         }
         float yaw = (float) Math.toDegrees(Math.atan2(-ex, -ez));
         float pitch = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, ey))));
         Matrix.setRotateM(guideM, 0, yaw, 0, 1, 0);
         Matrix.rotateM(guideM, 0, pitch, 1, 0, 0);
         Matrix.rotateM(guideM, 0, roll, 0, 0, 1);
+        Matrix.scaleM(guideM, 0, size, size, 1);
         Matrix.multiplyMM(guideV, 0, eyeView, 0, guideM, 0);
         p.draw(guideV, proj);
     }

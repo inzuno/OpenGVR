@@ -36,6 +36,12 @@ public final class DeepSky {
 
     private static final String W = "https://fr.wikipedia.org/wiki/";
 
+    /** Taille apparente (minutes d'arc : grand axe, petit axe) et angle de position du grand axe (degrés), dans l'ordre de ALL. */
+    public static final float[][] SIZE = {{190, 60, 35}, {110, 110, 0}, {85, 60, 0}, {20, 20, 0}, {1.4f, 1.0f, 60}, {8, 5.7f, 125},
+            {60, 30, 100}, {0.6f, 0.6f, 0}, {12, 12, 0}, {95, 95, 0}, {11, 7, 10}, {45, 20, 0}, {70, 40, 23}, {6, 4, 125}, {90, 40, 90},
+            {28, 28, 0}, {20, 15, 0}, {32, 32, 0}, {80, 80, 0}, {9, 4, 90}, {120, 100, 0}, {330, 330, 0}, {55, 55, 0}, {44, 44, 0},
+            {645, 550, 0}, {320, 205, 45}, {120, 120, 0}};
+
     public static final Obj[] ALL = {
             new Obj("Galaxie d'Andromède", "Galaxie", "M31 andromede", 10.685, 41.269, 3.4f, 10,
                     "La plus lointaine chose visible à l'œil nu (2,5 millions d'années-lumière). Aux jumelles : un fuseau laiteux ; au télescope, son noyau et ses deux galaxies compagnes M32 et M110.",

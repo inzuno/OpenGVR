@@ -48,6 +48,9 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
   d'observation au télescope et la page Wikipédia ;
 - **StarAR** : StarGVR sans casque, sur l'écran du téléphone tenu vers le ciel (caméra ou ciel seul) :
   toucher un astre pour sa fiche, pincer pour zoomer, mêmes recherche vocale, visite guidée et voyage.
+  « Mon matériel » : boîtiers, objectifs, télescopes et oculaires enregistrés, champ couvert dessiné à l'échelle
+  dans le ciel (rectangle pour une photo, cercle pour un oculaire) et aperçu du cadrage sur chaque astre. En vue
+  « ciel seul », un doigt fait défiler le ciel ; le bouton aux flèches circulaires rend le suivi du téléphone.
 
 À venir : vidéos depuis le NAS, traductions (anglais, italien, espagnol, allemand).
 

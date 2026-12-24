@@ -78,6 +78,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private List<SkyGuide.TourItem> tour = new ArrayList<>();
     private int tourIndex = -1;
     private SpeechRecognizer recognizer;
+    private GearUi gearUi;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,12 +105,41 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }
         loadLocation();
         applyOptions();
+        gearUi = new GearUi(this, new Gear(prefs));
         buildUi();
         scene.visitPointing = false;
         scene.post(scene::startObserve);
+        if (BuildConfig.DEBUG) {
+            debugExtras();
+        }
         if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
             int d = getIntent().getIntExtra("visit", 0);
             ui.postDelayed(() -> travel(d), 1500);
+        }
+    }
+
+    /** Essais : gear (liste JSON, seulement si rien n'est enregistré), montage, focale, fiche et aperçu d'un astre. */
+    private void debugExtras() {
+        Intent i = getIntent();
+        if (i.hasExtra("gear") && !prefs.contains("starar_gear")) {
+            prefs.edit().putString("starar_gear", i.getStringExtra("gear")).apply();
+            gearUi.gear.reload();
+        }
+        if (i.hasExtra("montage")) gearUi.gear.chosen = i.getIntExtra("montage", -1);
+        if (i.hasExtra("focale")) gearUi.gear.focal = i.getFloatExtra("focale", 50);
+        if (i.hasExtra("zoom")) zoom = i.getFloatExtra("zoom", 1);
+        if (i.hasExtra("materiel")) ui.postDelayed(gearUi::showGear, 2500);
+        for (int kind : new int[]{SkyGuide.K_BODY, SkyGuide.K_DSO}) {
+            String k = kind == SkyGuide.K_BODY ? "astre" : "objet";
+            if (!i.hasExtra(k)) continue;
+            int n = i.getIntExtra(k, 0);
+            ui.postDelayed(() -> {
+                showObjectInfo(kind, n, null, true);
+                if (i.hasExtra("cadrage")) {
+                    float size = kind == SkyGuide.K_DSO ? DeepSky.SIZE[n][0] / 60 : (float) Math.toDegrees(PreviewView.angular(scene.ephemeris(), n));
+                    gearUi.showPreview(sheetTitle.getText().toString(), kind == SkyGuide.K_DSO ? DeepSky.ALL[n].dir() : scene.ephemeris().dir[n].clone(), size);
+                } else if (i.hasExtra("ferme")) hideSheet();
+            }, 3000);
         }
     }
 
@@ -119,7 +149,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private boolean night;
 
     /** Couleur selon le mode : de jour, ou rouge sombre de nuit (même opacité). */
-    private int col(int day) {
+    int col(int day) {
         if (!night) {
             return day;
         }
@@ -132,7 +162,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
      * Mode nuit : texte sans émojis (ils s'affichent toujours en couleur, quel que soit le thème) ;
      * « ✕ », flèches et ponctuation sont gardés.
      */
-    private String nt(String t) {
+    String nt(String t) {
         if (t == null) {
             return null;
         }
@@ -156,7 +186,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     /** Boîte de dialogue affichée aux couleurs du mode (boutons compris). */
-    private void styleDialog(AlertDialog d) {
+    void styleDialog(AlertDialog d) {
         if (!night) {
             return;
         }
@@ -175,7 +205,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     /** Boîte de dialogue au thème du mode (rouge sur noir la nuit). */
-    private AlertDialog.Builder dialog() {
+    AlertDialog.Builder dialog() {
         return night ? new AlertDialog.Builder(this, R.style.NightDialog) : new AlertDialog.Builder(this);
     }
 
@@ -218,12 +248,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 col(Color.rgb(120, 175, 255)), dp(1.6f));
     }
 
-    private int dp(float v) {
+    int dp(float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
     /** Bouton en parallélogramme « /____/ » (voir SlantDrawable). */
-    private Button button(String text, View.OnClickListener l) {
+    Button button(String text, View.OnClickListener l) {
         Button b = new Button(this);
         // Icône plate dessinée (à la place de l'émoji du libellé), dans la couleur du texte
         b.setText(nt(text));
@@ -266,7 +296,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     /** Décalage de l'image (repère écran -1..1) : l'astre visité se place dans la moitié libre. */
     private volatile float shiftX, shiftY, shiftTargetX, shiftTargetY;
 
-    private boolean portrait() {
+    boolean portrait() {
         return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
     }
 
@@ -276,6 +306,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         glView.setEGLContextClientVersion(2);
         glView.setRenderer(renderer);
         root.addView(glView);
+        gearUi.attachFrame(root);
 
         cross = text(30);
         cross.setText("＋");
@@ -293,6 +324,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         hp.bottomMargin = dp(8);
         root.addView(hint, hp);
+
+        follow = new FollowButton(this);
+        follow.setVisibility(View.GONE);
+        follow.setOnClickListener(v -> stopManual());
+        root.addView(follow, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START));
 
         // Fiche descriptive
         sheet = new LinearLayout(this);
@@ -333,11 +369,15 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
         setContentView(root);
         applyNight();
-        // Plein écran : barres du système masquées (elles reviennent d'un glissement depuis le bord)
+        fullScreen();
+        layoutForOrientation();
+    }
+
+    /** Plein écran : barres du système masquées (elles reviennent d'un glissement depuis le bord). */
+    void fullScreen() {
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-        layoutForOrientation();
     }
 
     /** Barre d'outils : colonne à gauche en paysage, rangée en haut en portrait ; fiche sur une moitié. */
@@ -396,6 +436,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         // Sous la barre de boutons en paysage
         sp.setMargins(dp(6), port ? dp(6) : dp(58), dp(6), dp(6));
         sheet.setLayoutParams(sp);
+        // Bouton de suivi : sous la barre, à gauche (jamais sous la fiche)
+        FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) follow.getLayoutParams();
+        fp.setMargins(dp(10), dp(port ? 108 : 60), 0, 0);
+        follow.setLayoutParams(fp);
+        follow.colors(col(Color.WHITE), night ? Color.argb(190, 20, 0, 0) : Color.argb(180, 14, 24, 52));
         updateViewButton();
         updateShift();
     }
@@ -426,6 +471,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         tracker.setDisplayRotation(rot);
         passthrough.setDisplayRotation(rot);
         layoutForOrientation();
+        gearUi.rotated();
     }
 
     private void hideSheet() {
@@ -448,9 +494,49 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 t = scene.targetCentered ? "🎯 " + target : "› " + target + " · " + Math.round(scene.targetOff) + "°";
             }
             label.setText(t == null || travelling() ? "" : nt(t));
+            updateGuideArea();
+            if (manual && !canExplore()) {
+                stopManual();   // réalité augmentée ou voyage : retour au suivi
+            }
+            follow.setVisibility(manual ? View.VISIBLE : View.GONE);
+            gearUi.updateFrame(scene.getState() == StarScene.OBSERVE, proj[0], proj[5]);
             ui.postDelayed(this, 80);
         }
     };
+
+    /** Partie du ciel que l'on voit réellement : sans la fiche ouverte (et, pour la flèche, sans les boutons ni les textes). */
+    private void updateGuideArea() {
+        float w = Math.max(1, root.getWidth()), h = Math.max(1, root.getHeight());
+        float right = w, bottom = h;
+        if (sheet.getVisibility() == View.VISIBLE && sheet.getWidth() > 0) {
+            if (portrait()) bottom = sheet.getTop();
+            else right = sheet.getLeft();
+        }
+        scene.guideArea = new float[]{-1, 2 * right / w - 1, 1 - 2 * bottom / h, 1};
+        float top = toolbar.getBottom(), low = Math.min(bottom, label.getTop());
+        scene.arrowArea = new float[]{-1, 2 * right / w - 1, 1 - 2 * low / h, 1 - 2 * top / h};
+    }
+
+    // Accès pour GearUi
+    LinearLayout settingsBox() {
+        return settingsRows;
+    }
+
+    FrameLayout root() {
+        return root;
+    }
+
+    boolean isNight() {
+        return night;
+    }
+
+    float[] zenith() {
+        return scene.zenithSky();
+    }
+
+    Ephemeris ephemeris() {
+        return scene.ephemeris();
+    }
 
     private void showHint(String text) {
         hint.setText(nt(text));
@@ -459,6 +545,56 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     private final Runnable clearHint = () -> hint.setText("");
+
+    // --- Exploration au doigt (vue « ciel seul ») : le ciel ne suit plus le téléphone ---
+
+    /** Vrai quand la vue est tenue au doigt ; direction regardée (radians), inclinaison résorbée en douceur. */
+    private volatile boolean manual;
+    private volatile float manYaw, manPitch, manRoll;
+    private FollowButton follow;
+
+    private boolean canExplore() {
+        return scene.getState() == StarScene.OBSERVE && scene.viewMode == StarScene.VIEW_VR;
+    }
+
+    private void startManual() {
+        // On part de la vue actuelle : pas de saut à l'écran
+        float[] h = head.clone();
+        float fx = -h[2], fy = -h[5], fz = -h[8];
+        manPitch = (float) Math.asin(Math.max(-1, Math.min(1, fy)));
+        manYaw = (float) Math.atan2(fx, -fz);
+        manRoll = 0;
+        float[] m = new float[9];
+        manualHead(m);
+        // Inclinaison du téléphone : angle entre les deux axes x
+        manRoll = (float) Math.atan2(m[1] * h[0] + m[4] * h[3] + m[7] * h[6], m[0] * h[0] + m[3] * h[3] + m[6] * h[6]);
+        scene.compassOn = false;   // la boussole ne doit pas corriger une vue tenue au doigt
+        manual = true;
+        showHint("Exploration au doigt · bouton rond : suivi du téléphone");
+    }
+
+    private void stopManual() {
+        manual = false;
+        scene.compassOn = true;
+    }
+
+    private void drag(float dx, float dy) {
+        float k = 2 / (Math.max(0.05f, proj[5]) * Math.max(1, glView.getHeight()));
+        manYaw -= dx * k / Math.max(0.2f, (float) Math.cos(manPitch));
+        manPitch = Math.max(-1.55f, Math.min(1.55f, manPitch + dy * k));
+    }
+
+    /** Rotation tête → monde (en lignes) : lacet, hauteur, inclinaison. */
+    private void manualHead(float[] m) {
+        float cy = (float) Math.cos(manYaw), sy = (float) Math.sin(manYaw), cp = (float) Math.cos(manPitch), sp = (float) Math.sin(manPitch);
+        float cr = (float) Math.cos(manRoll), sr = (float) Math.sin(manRoll);
+        float[] x = {cy, 0, sy}, y = {-sy * sp, cp, cy * sp}, z = {-sy * cp, -sp, cy * cp};
+        for (int i = 0; i < 3; i++) {
+            m[i * 3] = x[i] * cr + y[i] * sr;
+            m[i * 3 + 1] = -x[i] * sr + y[i] * cr;
+            m[i * 3 + 2] = z[i];
+        }
+    }
 
     // --- Rendu : une seule vue, plein écran, orientée par les capteurs du téléphone ---
 
@@ -481,12 +617,18 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
         @Override
         public void onDrawFrame(GL10 gl) {
-            tracker.getHeadRotation(head, 0.02f);
+            boolean hand = manual && canExplore();
+            if (hand) {
+                manRoll *= 0.88f;
+                manualHead(head);
+            } else {
+                tracker.getHeadRotation(head, 0.02f);
+            }
             if (scene.getState() == StarScene.TRAVEL || scene.getState() == StarScene.VISIT) {
                 // Voyage : l'astre est posé devant la direction du téléphone à l'arrivée
                 rotateYaw(head, -visitYaw);
             }
-            if (alignPitch != 0 || alignRoll != 0) {
+            if (!hand && (alignPitch != 0 || alignRoll != 0)) {
                 applyAlignment(head, alignPitch, alignRoll);
             }
             scene.onFrame(head);
@@ -579,6 +721,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private ScaleGestureDetector scaler;
     private float lastX, lastY, downX, downY;
     private long downTime;
+    private boolean oneFinger, dragging;
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
@@ -597,6 +740,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         scaler.onTouchEvent(ev);
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                oneFinger = true;
+                dragging = false;
                 lastX = downX = ev.getX();
                 lastY = downY = ev.getY();
                 downTime = SystemClock.uptimeMillis();
@@ -607,11 +752,24 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                     float dx = (ev.getX() - lastX) * k, dy = (ev.getY() - lastY) * k;
                     scene.post(() -> scene.rotateScene(dx * 1.5f, dy * 1.5f));
                 }
+                if (oneFinger && ev.getPointerCount() == 1 && canExplore()) {
+                    if (!dragging && Math.hypot(ev.getX() - downX, ev.getY() - downY) > dp(10)) {
+                        dragging = true;
+                        if (!manual) {
+                            startManual();
+                        }
+                    } else if (dragging) {
+                        drag(ev.getX() - lastX, ev.getY() - lastY);
+                    }
+                }
                 lastX = ev.getX();
                 lastY = ev.getY();
                 break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                oneFinger = false;   // pincement : le doigt restant ne déplace pas le ciel
+                break;
             case MotionEvent.ACTION_UP:
-                boolean tap = Math.hypot(ev.getX() - downX, ev.getY() - downY) < 30
+                boolean tap = oneFinger && !dragging && Math.hypot(ev.getX() - downX, ev.getY() - downY) < 30
                         && SystemClock.uptimeMillis() - downTime < 400 && !scaler.isInProgress();
                 if (tap) {
                     onTap(ev.getX(), ev.getY());
@@ -712,6 +870,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     @Override
     public void onBackPressed() {
+        if (gearUi.closePreview()) {
+            return;
+        }
         if (settingsVisible()) {
             hideSettings();
             return;
@@ -747,7 +908,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             night = n;
             applyNight();
         }
-        scene.compassOn = true;
+        scene.compassOn = !manual;
         scene.manualYaw = prefs.getFloat("star_north_f", pref("star_north", 0));
         alignPitch = prefs.getFloat("starar_pitch", 0);
         alignRoll = prefs.getFloat("starar_roll", 0);
@@ -819,7 +980,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     /** Ouvre une page du panneau : titre et fond aux couleurs du mode, lignes vidées. */
-    private void openSettingsPage(String title) {
+    void openSettingsPage(String title) {
         ensureSettingsPanel();
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(night ? Color.argb(240, 0, 0, 0) : Color.argb(235, 8, 13, 30));
@@ -847,7 +1008,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         return settingsPanel != null && settingsPanel.getVisibility() == View.VISIBLE;
     }
 
-    private void section(String name) {
+    void section(String name) {
         TextView h = new TextView(this);
         h.setText(name);
         h.setAllCaps(true);
@@ -859,14 +1020,14 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     }
 
     /** Ligne de réglage en parallélogramme : nom à gauche, valeur actuelle à droite. */
-    private void row(String name, String value, Runnable onClick) {
+    void row(String name, String value, Runnable onClick) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setBackground(slant());
         int h = dp(48);
         int pad = Math.round(SlantDrawable.slant(h)) + dp(8);
-        r.setPadding(pad, 0, pad, 0);
+        r.setPadding(pad, dp(7), pad, dp(7));
         r.setMinimumHeight(h);
         r.setClickable(true);
         r.setOnClickListener(v -> onClick.run());
@@ -906,7 +1067,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         row("◀ Retour aux réglages", null, this::showOptions);
     }
 
-    private void showOptions() {
+    void showOptions() {
         List<org.opengvr.core.CameraLenses.Lens> lenses = org.opengvr.core.CameraLenses.available(this);
         int lc = lensChoice();
         org.opengvr.core.CameraLenses.Lens lens = lc >= 0 ? org.opengvr.core.CameraLenses.find(lenses, lc) : null;
@@ -934,6 +1095,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             hideSettings();
             showAlignment();
         });
+
+        section("Observation");
+        Gear.Setup setup = gearUi.gear.current();
+        row("🔭 Mon matériel (photo, télescope)", setup == null ? "›" : setup.name(), gearUi::showGear);
 
         section("Affichage");
         int li = StarScene.limitIndex(pref("star_limit", 60));
@@ -981,6 +1146,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     private void calibrate(boolean north) {
         hideSettings();
+        if (manual) {
+            // Vue tenue au doigt : elle ne dit rien de la direction réelle du téléphone
+            stopManual();
+            showHint("Suivi du téléphone rétabli : visez puis recommencez");
+            return;
+        }
         scene.post(() -> {
             float yaw = north ? scene.calibrateOnNorth() : scene.calibrateOnPole();
             ui.post(() -> {
@@ -1104,11 +1275,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }
     }
 
-    private interface FloatSetter {
+    interface FloatSetter {
         void set(float v);
     }
 
-    private void addSlider(LinearLayout box, String name, String unit, float min, float max, float value, float step,
+    void addSlider(LinearLayout box, String name, String unit, float min, float max, float value, float step,
                            FloatSetter setter) {
         TextView t = new TextView(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -1179,6 +1350,13 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         if (tourIndex >= 0 && tourIndex + 1 < tour.size()) {
             b.add("▶ Suivant de la visite (" + (tourIndex + 2) + "/" + tour.size() + ")");
             a.add(() -> startTourItem(tourIndex + 1));
+        }
+        float[] dir = kind == SkyGuide.K_BODY ? scene.ephemeris().dir[index].clone() : sh.dir;
+        if (dir != null) {
+            float size = kind == SkyGuide.K_BODY ? (float) Math.toDegrees(PreviewView.angular(scene.ephemeris(), index))
+                    : kind == SkyGuide.K_DSO ? DeepSky.SIZE[index][0] / 60 : 0;
+            b.add("🔭 Voir avec mon matériel");
+            a.add(() -> gearUi.showPreview(sh.title, dir, size));
         }
         b.add("📖 Page Wikipédia");
         a.add(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(sh.wiki))));

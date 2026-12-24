@@ -84,6 +84,13 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - Hors réglages : corps (homme, femme, chat, chien) en haut, race de l'animal à droite (retenus d'une fois sur l'autre).
   La couche affichée au lancement est toujours « Sous la peau ».
 
+## 5 quater. StarAR — Réglages › Mon matériel
+- Cadre dans le ciel : montage affiché (aucun, boîtier + objectif, boîtier + télescope, télescope + oculaire),
+  focale du zoom, cadre horizontal ou vertical, Barlow ou réducteur (×0,5 à ×5).
+- Boîtiers (taille du capteur), objectifs (focales), télescopes (diamètre, focale), oculaires (focale, champ
+  apparent, 52° par défaut) : ajouter, toucher pour modifier ou supprimer.
+- Fiche d'un astre › « Voir avec mon matériel » : aperçu du cadrage à l'échelle.
+
 ## 6. Lecteur « Vidéos et photos » (dans le lanceur)
 - Format de l'image : plat, 180°, 360°, mono / 3D côte à côte / dessus-dessous (choix par fichier).
 

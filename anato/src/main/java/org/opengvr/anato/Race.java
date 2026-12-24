@@ -25,7 +25,7 @@ final class Race {
     final int[] colors = new int[3];
     /** Chien seulement : port de queue, front bombé, masque, barbe, poil frisé, poil égal partout, taille réelle, cuir. */
     boolean dog;
-    float carry, neck = 1, dome, mask, beard, curl, even, real = 1;
+    float carry, neck = 1, fine = 1, dome, mask, beard, curl, even, real = 1;
     int nose;
     int eyes;
 
@@ -66,6 +66,7 @@ final class Race {
                 r.size = 1;
                 r.carry = (float) s.optDouble("e", 0);
                 r.neck = (float) s.optDouble("w", 1);
+                r.fine = (float) s.optDouble("x", 1);
                 r.dome = (float) s.optDouble("r", 0);
                 r.mask = (float) s.optDouble("g", 0);
                 r.beard = (float) s.optDouble("j", 0);
@@ -104,7 +105,7 @@ final class Race {
     }
 
     boolean plain() {
-        return size == 1 && legs == 1 && head == 1 && muzzle == 1 && ears == 1 && fold == 0 && carry == 0 && dome == 0 && neck == 1 && tail == 1 && build == 1 && length == 1;
+        return size == 1 && legs == 1 && head == 1 && muzzle == 1 && ears == 1 && fold == 0 && carry == 0 && dome == 0 && neck == 1 && fine == 1 && tail == 1 && build == 1 && length == 1;
     }
 
     // --- Déformation (mètres réels : x gauche, y haut, z vers la tête) ---
@@ -193,10 +194,22 @@ final class Race {
         float hm = p[2] / DOG_UNIT < 0.2f ? 0 : step(0.235f, 0.30f, z) * step(0.55f, 0.62f, y);
         float side = x < 0 ? -1 : 1;
         if (hm > 0) {
+            boolean small = fold == 0 && (ears < 1 || fine < 1);
+            if (small) {
+                // Petite oreille droite : la conque, évasée sur le côté, rentre vers le crâne ;
+                // le pavillon rapetisse autour de son attache et reste un triangle net
+                float t = Math.max(fine < 1 ? 0.75f : 0, Math.min(1, (1 - ears) / 0.4f)), a = Math.abs(x);
+                a -= Math.max(0, a - 0.050f) * 0.78f * t * hm * step(0.640f, 0.690f, y) * step(0.785f, 0.735f, y) * step(0.36f, 0.335f, z) * step(0.045f, 0.058f, a);
+                float e = hm * step(0.700f, 0.735f, y + 0.25f * (a - 0.05f)) * step(0.030f, 0.046f, a) * step(0.345f, 0.325f, z), s = y - 0.722f, up = Math.max(0, s);
+                float nx = 0.054f + 0.24f * up * ears + (a - 0.058f - 0.36f * up) * ears * (1 + 0.18f * t * step(0, 0.03f, s));
+                x = side * (a + (nx - a) * e);
+                y += (0.722f + s * ears * 1.08f - y) * e;
+                z += (0.296f + (z - 0.296f) * ears - z) * e;
+            }
             // Limite oblique, le long de l'attache de l'oreille quand elle se plie
             float e = fold > 0 ? hm * step(-0.004f, 0.016f, y - 0.728f + 0.55f * (Math.abs(x) - 0.050f)) * step(0.036f, 0.050f, Math.abs(x)) * step(0.345f, 0.325f, z)
                     : hm * step(0.722f, 0.745f, y) * step(0.040f, 0.056f, Math.abs(x)) * step(0.34f, 0.322f, z);
-            if (e > 0) {
+            if (e > 0 && !small) {
                 float u = y - 0.733f, s = fold > 0 ? 0.5f * (u + (float) Math.sqrt(u * u + 0.000036f)) : Math.max(0, u), cx = 0.060f + 0.36f * s, cz = 0.295f, ax = Math.abs(x) - cx, az = z - cz;
                 if (fold > 0) {
                     // Oreille pliée ou tombante : elle pivote, l'ouverture vers la joue, puis se courbe
@@ -241,7 +254,12 @@ final class Race {
             z += dz * (muzzle - 1) * f;
             float shortness = Math.max(0, 1 - muzzle);
             y += dz * shortness * 0.22f * f;
-            x *= 1 + shortness * 0.75f * step(0.0f, 0.05f, dz) * f;
+            if (fine < 1) {
+                // Museau fin : resserré autour de son axe, truffe comprise
+                float q = step(-0.015f, 0.075f, z - 0.345f) * hm * (1 - e) * step(0.0145f, 0.045f, (float) Math.sqrt(ox * ox + oy * oy + oz * oz)) * (1 - fine) * 1.15f;
+                x *= 1 - q;
+                y += (0.664f - y) * q;
+            } else x *= 1 + shortness * 0.75f * step(0.0f, 0.05f, dz) * f;
             // Front plus haut, crâne plus large
             if (dome > 0) {
                 float up = step(0.700f, 0.735f, y) * (1 - e) * hm * step(0.385f, 0.355f, z);

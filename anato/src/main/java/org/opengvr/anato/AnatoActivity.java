@@ -850,6 +850,13 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             d.dismiss();
             startActivity(new Intent(this, AnatoVrActivity.class));
         });
+        boolean tv = org.opengvr.core.tv.TvLink.isEnabled(this);
+        addWide(b, tv ? "🖥 Diffuser sur la télé : oui" : "🖥 Diffuser sur la télé : non", () -> {
+            org.opengvr.core.tv.TvLink.setEnabled(this, !tv);
+            d.dismiss();
+            if (tv) openSettings();
+            else tvHelp();
+        });
         addWide(b, "📖 Sources et licences", () -> {
             d.dismiss();
             credits();
@@ -879,6 +886,27 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             + "Nerfs crâniens : University of Dundee, CAHID (CC BY 4.0). Cerveau : Brainder et University of Washington.\n\n"
             + "Noms : Terminologia Anatomica 2, traduction française de Z-Anatomy. Descriptions : Wikipédia (CC BY-SA 4.0), en partie traduites automatiquement de l'anglais.\n\n"
             + "Modifications : maillages simplifiés, assemblés et recalés. Les fichiers obtenus sont sous licence CC BY-SA 4.0. L'oreille interne humaine manque : le modèle d'origine n'est pas libre.";
+
+    /** Mode d'emploi de la diffusion, avec un avertissement sur les téléphones anciens. */
+    private void tvHelp() {
+        String t = "Ouvrez « OpenGVR TV » sur la télé, puis passez en mode casque : l'image s'affiche toute seule. Le téléphone et la télé doivent être sur le même réseau.";
+        if (org.opengvr.core.tv.TvLink.mayStutter()) t += "\n\nCe téléphone est un peu ancien : l'image dans le casque peut saccader et l'appareil chauffer davantage. Si cela vous gêne, désactivez la diffusion.";
+        TextView v = text(t, 16, 0xFFE2EAF2, false);
+        v.setPadding(px(20), px(18), px(20), px(6));
+        v.setLineSpacing(0, 1.15f);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackground(back());
+        l.addView(v);
+        AlertDialog d = new AlertDialog.Builder(this).create();
+        LinearLayout r = row();
+        r.setPadding(0, 0, 0, px(12));
+        add(r, "✔ Compris", d::dismiss);
+        l.addView(r);
+        d.setView(l);
+        d.show();
+        if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+    }
 
     private void credits() {
         ScrollView sc = new ScrollView(this);

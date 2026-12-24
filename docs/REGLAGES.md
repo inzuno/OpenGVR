@@ -73,7 +73,7 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - Image : détails, lissage, finesse (les deux derniers au prochain lancement).
 
 ## 5 ter. AnatoGVR — roue dentée
-- Voir dans le casque, sources et licences.
+- Voir dans le casque, diffuser sur la télé (application OpenGVR TV ; avertissement sur les téléphones anciens), sources et licences.
 - Hors réglages : corps (homme, femme, chat, chien) en haut, race de l'animal à droite (retenus d'une fois sur l'autre).
   La couche affichée au lancement est toujours « Sous la peau ».
 

@@ -11,6 +11,8 @@ public class VrView extends GLSurfaceView {
     private final StereoRenderer renderer;
     private final boolean reverseLandscape;
     private DockWatcher dockWatcher;
+    /** Essais : adresse de la télé (« hôte:port ») au lieu de la recherche automatique. */
+    public String tvAddress;
 
     public VrView(Context context, VrScene scene, VrSettings settings) {
         super(context);
@@ -98,11 +100,22 @@ public class VrView extends GLSurfaceView {
             dockWatcher.start();
         }
         setAndroidVrMode(true);
+        if (org.opengvr.core.tv.TvLink.isEnabled(getContext()) && renderer.tv == null) {
+            org.opengvr.core.tv.TvLink t = new org.opengvr.core.tv.TvLink(getContext());
+            t.start(tvAddress);
+            renderer.tv = t;
+        }
     }
 
     @Override
     public void onPause() {
         VrDevMode.onPause(getContext());
+        org.opengvr.core.tv.TvLink t = renderer.tv;
+        if (t != null) {
+            renderer.tv = null;
+            t.stop();
+            queueEvent(t::release);
+        }
         // Le DockWatcher reste actif pendant le court passage de RefocusActivity : on ne
         // l'arrête que si l'activité se termine.
         if (dockWatcher != null && getContext() instanceof android.app.Activity

@@ -1,0 +1,26 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.opengvr.tv'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId "org.opengvr.tv"
+        minSdk 26
+        targetSdk 36
+        versionCode versionCodeOf("0.1.0")
+        versionName "0.1.0"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+        }
+    }
+
+    compileOptions {
+        encoding "UTF-8"
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

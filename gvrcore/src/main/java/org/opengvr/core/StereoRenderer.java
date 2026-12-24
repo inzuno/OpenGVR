@@ -39,6 +39,8 @@ public class StereoRenderer implements GLSurfaceView.Renderer {
     private volatile boolean settingsChanged;
     private long frames, lastFpsNs;
     public volatile float fps;
+    /** Diffusion sur la télé, ou null. */
+    volatile org.opengvr.core.tv.TvLink tv;
 
     public StereoRenderer(HeadTracker tracker, VrScene scene, VrSettings settings, float xdpi, float ydpi) {
         this.tracker = tracker;
@@ -129,6 +131,8 @@ public class StereoRenderer implements GLSurfaceView.Renderer {
         for (int eye = 0; eye < 2; eye++) {
             distortion.draw(eye, eyes[eye].texture);
         }
+        org.opengvr.core.tv.TvLink t = tv;
+        if (t != null) t.frame(eyes[0].texture);
 
         frames++;
         long now = System.nanoTime();

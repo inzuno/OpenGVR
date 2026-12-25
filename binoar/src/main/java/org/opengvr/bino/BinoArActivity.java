@@ -1,5 +1,8 @@
 package org.opengvr.bino;
 
+import org.opengvr.core.Heading;
+import org.opengvr.core.SteadyTracker;
+import org.opengvr.core.Turn;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -152,6 +155,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         }
         buildUi();
         CompassMemory.load(prefs, scene.heading);
+        scene.heading.setScale(prefs.getFloat("bino_scale", 0));
         applyOptions();
         List<String> perms = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -211,6 +215,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             ui.postDelayed(() -> testAim = new float[]{testAim[0] + 3, testAim[1] + 0.5f}, t + 1500);
             if (i.hasExtra("valide")) ui.postDelayed(() -> validateRecal(SystemClock.uptimeMillis()), t + 4000);
         }
+        if (i.hasExtra("etalonne")) ui.postDelayed(() -> startCalibration(SPIN_START), 9000);
         if (i.hasExtra("etalonnage")) ui.postDelayed(this::startCalibration, 9000);
         if (i.hasExtra("photo")) ui.postDelayed(this::takePhoto, 10000);
         if (i.hasExtra("reglages")) ui.postDelayed(this::showOptions, 2000);
@@ -511,7 +516,15 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         }
         sheet.setVisibility(View.GONE);
         settingsPanel.setVisibility(View.GONE);
+        if (step == SPIN_TURN && scene.turnProgress() < Turn.ENOUGH) {
+            return;   // les touches de volume ne figent rien avant la fin du tour
+        }
         scene.post(() -> {
+            if (step == SPIN_TURN) {
+                scene.freeze(scene.turnPlace());
+                ui.post(this::layoutForOrientation);
+                return;
+            }
             Place p = wanted != null ? wanted : scene.aimed != null ? scene.aimed : scene.nearestLabel();
             if (p == null) {
                 showHint("Visez d'abord un lieu affiché (un sommet bien net, par exemple)");
@@ -526,6 +539,20 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     /** Étape 2 : l'amer réel est sous le repère, la correction est calculée. */
     private void validateRecal(long pressed) {
         scene.post(() -> {
+            if (step == SPIN_TURN) {
+                int k = scene.validateTurn(pressed);
+                String r = Turn.text(k, scene.heading.scale(), "lieu");
+                Log.i("Bino", String.format(Locale.ROOT, "Tour : %s, échelle %.3f %%", r, scene.heading.scale() * 100));
+                if (k == Turn.DONE && testAim == null) {
+                    prefs.edit().putFloat("bino_scale", (float) scene.heading.scale()).putFloat(pitchKey(), scene.alignPitch).apply();
+                }
+                if (k == Turn.DONE || k == Turn.WRONG_PLACE) {
+                    step = 0;
+                }
+                showHint(r);
+                ui.post(this::layoutForOrientation);
+                return;
+            }
             float[] c = scene.validate(pressed);
             if (c == null) {
                 showHint("Hauteur trop différente : est-ce bien le même lieu ?");
@@ -540,7 +567,11 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 prefs.edit().putFloat(pitchKey(), scene.alignPitch).apply();
                 CompassMemory.save(prefs, scene.heading);
             }
-            if (step > 0) {
+            if (step == SPIN_START) {
+                scene.beginTurn();
+                step = SPIN_TURN;
+                showHint("Lieu enregistré. Faites un tour complet sur vous-même");
+            } else if (step > 0) {
                 ui.post(() -> nextLandmark(c));
             } else {
                 showHint(Finder.corrected(c, scene.heading));
@@ -553,10 +584,16 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
 
     /** Amer attendu (1 à 3), ou 0 hors étalonnage ; caps des amers déjà pris. */
     private int step;
+    /** Étalonnage sur un tour (voir Turn) : valeurs de step à part. */
+    private static final int SPIN_START = 11, SPIN_TURN = 12;
     private final List<Double> taken = new ArrayList<>();
     private double frozenAz;
 
     private void startCalibration() {
+        startCalibration(1);
+    }
+
+    private void startCalibration(int first) {
         if (elsewhere != null && testAim == null) {
             settingsPanel.setVisibility(View.GONE);
             showHint("Revenez d'abord à votre position");
@@ -571,7 +608,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         updateViewButton();
         guideTo(null);
         taken.clear();
-        step = 1;
+        step = first;
         layoutForOrientation();
     }
 
@@ -843,7 +880,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             all.add(ok);
             all.add(button("✖ Annuler", this::cancelRecal));
         } else if (step > 0) {
-            all.add(button("⌖ Figer l'amer " + step, () -> startRecal(null)));
+            all.add(button(step >= SPIN_START ? "⌖ Figer le lieu" : "⌖ Figer l'amer " + step, () -> startRecal(null)));
             all.add(button("✖ Arrêter", this::stopCalibration));
         } else {
             viewButton = button("", this::cycleView);
@@ -958,6 +995,13 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 detail.setText("Bougez le téléphone, le décor reste figé, puis Valider ou une touche de volume");
             } else {
                 Place a = scene.aimed;
+                if (step >= SPIN_START) {
+                    label.setText(step == SPIN_TURN ? "Étalonnage sur un tour" : a == null ? "Visez un lieu net et lointain" : a.name);
+                    detail.setText(step == SPIN_START ? "Un lieu que vous reconnaissez bien, à plus de 500 m, puis touchez Figer"
+                            : Turn.progressText(scene.turnProgress(), "lieu") + (scene.turnProgress() < Turn.ENOUGH ? "" : ", puis touchez Figer"));
+                    ui.postDelayed(this, 100);
+                    return;
+                }
                 if (step > 0) {
                     label.setText("Amer " + step + " sur 3" + (a == null ? "" : " : " + a.name));
                     detail.setText(step == 1 ? "Visez un lieu que vous reconnaissez bien, puis touchez Figer"
@@ -1347,6 +1391,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         section("Recalage");
         row("Étalonnage avancé (3 amers)", scene.heading.known() ? String.format(Locale.FRANCE, "cap ±%.1f°",
                 Math.min(99, scene.heading.sigma())) : "›", this::startCalibration);
+        row("Étalonner sur un tour (facultatif)", Turn.value(scene.heading.scale()), () -> startCalibration(SPIN_START));
         row("Réglage fin à la main", "›", this::showFineTuning);
         row("Remettre à zéro", null, () -> {
             CompassMemory.clear(prefs);

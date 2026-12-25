@@ -1,4 +1,4 @@
-package org.opengvr.bino;
+package org.opengvr.core;
 
 import android.content.Context;
 import android.hardware.Sensor;
@@ -18,8 +18,13 @@ import android.view.Surface;
  *
  * Mêmes repères que HeadTracker : monde GL (x droite, y haut, -z devant), cap de départ quelconque.
  */
-class SteadyTracker implements SensorEventListener {
-    interface Listener {
+public class SteadyTracker implements SensorEventListener {
+    /** Journal des capteurs, pour les essais. */
+    public interface Log {
+        void sensor(int type, long time, float[] values);
+    }
+
+    public interface Listener {
         /** Direction du nord magnétique dans le repère du suivi (degrés, sens horaire depuis « devant »). */
         void onNorth(double az, float microTesla);
 
@@ -45,26 +50,26 @@ class SteadyTracker implements SensorEventListener {
     private long secondStart;
     private double secondAz, agitation;
     /** Journal des capteurs (versions de test), ou null. */
-    volatile SensorLog log;
+    public volatile Log log;
 
-    SteadyTracker(Context c, Listener l) {
+    public SteadyTracker(Context c, Listener l) {
         sensors = (SensorManager) c.getSystemService(Context.SENSOR_SERVICE);
         listener = l;
     }
 
     /** Vrai si le téléphone a les capteurs nécessaires ; sinon utiliser HeadTracker. */
-    static boolean supported(Context c) {
+    public static boolean supported(Context c) {
         SensorManager s = (SensorManager) c.getSystemService(Context.SENSOR_SERVICE);
         return s.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED) != null
                 && s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
                 && s.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null;
     }
 
-    void setDisplayRotation(int r) {
+    public void setDisplayRotation(int r) {
         displayRotation = r;
     }
 
-    void start() {
+    public void start() {
         if (thread != null) {
             return;
         }
@@ -79,7 +84,7 @@ class SteadyTracker implements SensorEventListener {
         sensors.registerListener(this, sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD), 20000, h);
     }
 
-    void stop() {
+    public void stop() {
         sensors.unregisterListener(this);
         if (thread != null) {
             thread.quitSafely();
@@ -93,7 +98,7 @@ class SteadyTracker implements SensorEventListener {
 
     @Override
     public void onSensorChanged(SensorEvent e) {
-        SensorLog g = log;
+        Log g = log;
         if (g != null) {
             g.sensor(e.sensor.getType(), e.timestamp, e.values);
         }
@@ -174,9 +179,9 @@ class SteadyTracker implements SensorEventListener {
             agitation = 0;
             return;
         }
-        agitation = Math.max(agitation, Math.abs(Geo.wrap(az - secondAz)));
+        agitation = Math.max(agitation, Math.abs(Turn.wrap(az - secondAz)));
         if (t - secondStart >= 1_000_000_000L) {
-            listener.onSecond(Geo.wrap(az - secondAz) / ((t - secondStart) / 1e9), agitation);
+            listener.onSecond(Turn.wrap(az - secondAz) / ((t - secondStart) / 1e9), agitation);
             secondStart = t;
             secondAz = az;
             agitation = 0;
@@ -237,7 +242,7 @@ class SteadyTracker implements SensorEventListener {
     }
 
     /** Rotation caméra → monde GL (3×3 en lignes), prolongée jusqu'à l'instant de l'affichage. */
-    void getHeadRotation(float[] out, float prediction) {
+    public void getHeadRotation(float[] out, float prediction) {
         double[] p;
         synchronized (lock) {
             p = q.clone();

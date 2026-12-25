@@ -14,7 +14,7 @@ import java.util.zip.GZIPOutputStream;
  * Journal des capteurs, dans les versions de test seulement : sert à régler le calcul du cap sur de vraies
  * mesures. Un seul fichier, dans les données privées de l'appli, remplacé à chaque lancement ; 15 minutes au plus.
  */
-final class SensorLog {
+final class SensorLog implements org.opengvr.core.SteadyTracker.Log {
     private PrintStream out;
     private final long end = System.currentTimeMillis() + 15 * 60000;
 
@@ -26,7 +26,8 @@ final class SensorLog {
         }
     }
 
-    synchronized void sensor(int type, long t, float[] v) {
+    @Override
+    public synchronized void sensor(int type, long t, float[] v) {
         if (out == null) {
             return;
         }

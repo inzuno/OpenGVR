@@ -1,5 +1,6 @@
 package org.opengvr.bino;
 
+import org.opengvr.core.Turn;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
@@ -46,7 +47,7 @@ import java.util.Locale;
 public class BinoActivity extends Activity implements GearVrController.Listener, ControllerEvents.Handler,
         HeadsetPad.Listener, SensorEventListener, OptionsPanel.Listener, BinoEngine.Listener {
     private static final int ACCENT = Color.rgb(255, 210, 122);
-    private static final int O_VIEW = 0, O_BINO = 1, O_KINDS = 2, O_ROWS = 3, O_CRESTS = 4, O_DIST = 5, O_EYE = 6, O_RESET = 7;
+    private static final int O_VIEW = 0, O_BINO = 1, O_KINDS = 2, O_ROWS = 3, O_CRESTS = 4, O_DIST = 5, O_EYE = 6, O_TURN = 7, O_RESET = 8;
     private static final int[] BINO = {2, 4, 6, 8, 12, 16}, ROWS = {2, 4, 8}, KM = {10, 25, 50, 100, 150, 250}, EYES = {2, 5, 10, 20, 50, 100};
     private static final String[] ROW_NAMES = {"Peu", "Normal", "Beaucoup"};
     private static final String[] GROUPS = {"Tous", "Montagne", "Villes, monuments", "Mer et lacs"};
@@ -70,12 +71,14 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
     private final MessagePanel menu = new MessagePanel(1400, 1430, 46);
     private final MessagePanel info = new MessagePanel(1400, 1100, 52);
     private final OptionsPanel options = new OptionsPanel(this, "Vue", "Jumelles", "Lieux affichés", "Quantité de noms",
-            "Lignes de crête", "Distance des noms", "Hauteur (étage, tour)", "Effacer le recalage");
+            "Lignes de crête", "Distance des noms", "Hauteur (étage, tour)", "Étalonner sur un tour", "Effacer le recalage");
     private final LabelPanel label = new LabelPanel(1500), hint = new LabelPanel(2100);
     private final List<Runnable> infoActions = new ArrayList<>();
     private final List<Runnable> menuActions = new ArrayList<>();
     /** Recalage : 0 = non, 1 = choisir le lieu à figer, 2 = amener le vrai lieu dessous. */
     private int recal;
+    /** Étalonnage sur un tour : 0 = non, 1 = premier amer, 2 = tour en cours (recal = 3 : on tourne). */
+    private int spin;
     private volatile float steadyZoom = 1;
     private boolean triggerOnPanel, held;
     private long pressedAt;
@@ -124,6 +127,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         scene.addPanel(hint, true);
         scene.heading.inHeadset();
         CompassMemory.load(prefs, scene.heading);
+        scene.heading.setScale(prefs.getFloat("bino_scale", 0));
         scene.alignPitch = prefs.getFloat("bino_pitch", 0);
         applyOptions();
 
@@ -228,7 +232,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         super.onResume();
         vrView.onResume();
         scene.resumeHeading(scene.testHead == null);
-        recal = 0;
+        recal = spin = 0;
         controller.connect();
         Sensor rv = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rv != null) {
@@ -275,6 +279,13 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
                 }
                 if (scene.zoom > 1.05f) {
                     t += " · ×" + Math.round(scene.zoom);
+                }
+            }
+            if (recal == 3) {
+                String s = Turn.progressText(scene.turnProgress(), "lieu") + (scene.turnProgress() < Turn.ENOUGH ? "" : ", puis gâchette");
+                if (!s.equals(spinText)) {
+                    spinText = s;
+                    hint.setText(s);
                 }
             }
             label.setVisible(t != null && !panelOpen());
@@ -348,8 +359,47 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         hint.setVisible(true);
     }
 
+    private String spinText;
+
+    /** Étalonnage facultatif : le même lieu avant et après un tour complet donne l'erreur du gyroscope. */
+    private void startSpin() {
+        startRecal();
+        spin = 1;
+        hint.setText("Regardez un lieu net et lointain, puis gâchette : il se fige");
+    }
+
+    private void spinTurning(String before) {
+        recal = 3;
+        spinText = before;   // le message reste jusqu'aux premiers degrés
+        ui.post(() -> hint.setText(before));
+    }
+
     private void recalStep(long pressed) {
         scene.post(() -> {
+            if (recal == 3) {
+                if (scene.turnProgress() >= Turn.ENOUGH) {
+                    scene.freeze(scene.turnPlace());
+                    recal = 2;
+                    ui.post(() -> hint.setText("Amenez le vrai lieu sous la cible, puis gâchette · Retour : annuler"));
+                }
+                return;
+            }
+            if (recal == 2 && spin == 2) {
+                int k = scene.validateTurn(pressed);
+                String r = Turn.text(k, scene.heading.scale(), "lieu");
+                if (k == -1) {
+                    ui.post(() -> hint.setText(r));
+                } else if (k == Turn.DONE || k == Turn.WRONG_PLACE) {
+                    recal = spin = 0;
+                    if (k == Turn.DONE) {
+                        prefs.edit().putFloat("bino_scale", (float) scene.heading.scale()).putFloat("bino_pitch", scene.alignPitch).apply();
+                    }
+                    ui.post(() -> showHint(r));
+                } else {
+                    spinTurning(r);
+                }
+                return;
+            }
             if (recal == 1) {
                 Place p = scene.aimed != null ? scene.aimed : scene.nearestLabel();
                 if (p == null) {
@@ -368,15 +418,21 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
                 recal = 0;
                 prefs.edit().putFloat("bino_pitch", scene.alignPitch).apply();
                 CompassMemory.save(prefs, scene.heading);
+                if (spin == 1) {
+                    spin = 2;
+                    scene.beginTurn();
+                    spinTurning("Lieu enregistré. Faites un tour complet sur vous-même");
+                    return;
+                }
                 ui.post(() -> showHint(Finder.corrected(c, scene.heading)));
             }
         });
     }
 
     private void cancelRecal() {
-        recal = 0;
+        showHint(spin > 0 ? "Étalonnage annulé" : "Recalage annulé");
+        recal = spin = 0;
         scene.post(scene::cancelFreeze);
-        showHint("Recalage annulé");
     }
 
     // --- Réglages ---
@@ -401,6 +457,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         options.setValue(O_CRESTS, scene.showCrests ? "Oui" : "Non", -1);
         options.setValue(O_DIST, KM[d] + " km", -1);
         options.setValue(O_EYE, EYES[e] + " m", -1);
+        options.setValue(O_TURN, Turn.value(scene.heading.scale()), -1);
         options.setValue(O_RESET, String.format(Locale.FRANCE, "cap ±%.1f°", Math.min(99, scene.heading.sigma())), -1);
     }
 
@@ -418,6 +475,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
             case O_CRESTS: cycle("bino_crests", 1, 2, dir); break;
             case O_DIST: cycle("bino_dist", 5, KM.length, dir); break;
             case O_EYE: cycle("bino_eye", 0, EYES.length, dir); break;
+            case O_TURN: startSpin(); return;
             default:
                 scene.manualYaw = scene.alignPitch = 0;
                 scene.heading.reset();

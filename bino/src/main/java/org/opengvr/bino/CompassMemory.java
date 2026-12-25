@@ -1,5 +1,6 @@
 package org.opengvr.bino;
 
+import org.opengvr.core.Heading;
 import android.content.SharedPreferences;
 
 /** Erreur de la boussole mesurée avec des amers, gardée d'un lancement à l'autre (une journée au plus). */

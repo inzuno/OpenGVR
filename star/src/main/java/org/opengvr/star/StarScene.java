@@ -1,5 +1,7 @@
 package org.opengvr.star;
 
+import org.opengvr.core.Heading;
+import org.opengvr.core.Turn;
 import android.content.Context;
 import android.opengl.GLES20;
 import android.opengl.Matrix;
@@ -185,8 +187,18 @@ public class StarScene implements VrScene {
     private final float[][] bodyWorld = new float[Ephemeris.COUNT][3];
     private final int[] bodyTex = new int[Ephemeris.COUNT];
     private long lastEphMs;
+    /** Rotation du ciel par rapport au suivi de tête, réglage fin non compris. */
     private float headingOffset;
-    private boolean headingKnown;
+    /** Cap : gyroscope, boussole et calibrations réunis. */
+    public final Heading heading = new Heading();
+    /** Cap du suivi de tête à la dernière image (NaN : inconnu), et degrés parcourus, tours compris. */
+    private volatile double lastSeen = Double.NaN, turned;
+    /** Vue tenue au doigt (StarAR) : la direction affichée n'est pas celle du téléphone. */
+    public volatile boolean held;
+    private final long[] pastTime = new long[60];
+    private final double[] pastSeen = new double[60], pastTurned = new double[60];
+    private int pastCount;
+    private final Turn turn = new Turn();
     private float sunAlt;
     private static final java.nio.FloatBuffer horizon = makeHorizon();
     private static final java.nio.FloatBuffer ecliptic = makeEcliptic();
@@ -677,6 +689,107 @@ public class StarScene implements VrScene {
                 m[2] * v[0] + m[6] * v[1] + m[10] * v[2]};
     }
 
+    // --- Cap ---
+
+    /** Le suivi de tête est reparti de zéro (reprise de l'appli) : cap à retrouver avec la boussole. */
+    public void resumeHeading() {
+        post(() -> {
+            heading.restart();
+            lastSeen = Double.NaN;
+        });
+    }
+
+    private void updateHeading(float dt) {
+        long now = SystemClock.uptimeMillis();
+        float fx = -head[2], fy = -head[5], fz = -head[8];
+        double seen = Math.toDegrees(Math.atan2(fx, -fz)), before = lastSeen;
+        if (held) {
+            lastSeen = Double.NaN;
+        } else {
+            double speed = 1000;
+            if (before == before) {
+                double d = wrap((float) (seen - before));
+                turned += d;
+                heading.turn(d);
+                speed = Math.abs(d) / Math.max(0.005f, dt);
+            }
+            lastSeen = seen;
+            int k = pastCount++ % pastTime.length;
+            pastTime[k] = now;
+            pastSeen[k] = seen;
+            pastTurned[k] = turned;
+            // Boussole et image ne datent pas du même instant : inutilisable si l'on tourne vite
+            if (compassOn && !Float.isNaN(compassAzimuth) && now - compassTimeMs < 500 && Math.abs(fy) < 0.8f && speed < 25) {
+                double az = compassAzimuth + declination;
+                heading.compass(now, wrap((float) (az - seen)), az, Heading.COMPASS);
+            }
+        }
+        headingOffset = (float) heading.angle(now);
+    }
+
+    /** Intensité normale du champ magnétique ici (µT), ou 0 si inconnue. */
+    public volatile float fieldStrength;
+
+    /** Nord magnétique vu par le suivi brut (StarAR, voir SteadyTracker) ; remplace la boussole filtrée du téléphone. */
+    public void north(double az, float strength) {
+        double seen = lastSeen;
+        if (!compassOn || held || seen != seen) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        double offset = wrap((float) (declination - az));
+        double off = fieldStrength > 0 ? Math.abs(strength / fieldStrength - 1) : 0;
+        heading.compass(now, offset, seen + (heading.known() ? heading.angle(now) : offset),
+                Heading.MAGNET * (off > 0.35 ? 6 : off > 0.15 ? 2 : 1));
+    }
+
+    // Étalonnage sur un tour (voir Turn) : on met le même point réel au centre avant et après. Thread GL.
+
+    /** Image affichée juste avant l'appui : toucher l'écran ou le casque fait bouger la visée. */
+    private int past(long pressed) {
+        int best = 0;
+        for (int i = 1; i < Math.min(pastCount, pastTime.length); i++) {
+            if (Math.abs(pastTime[i] - pressed + 80) < Math.abs(pastTime[best] - pressed + 80)) {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private double spinSeen, spinAngle;
+
+    public void beginSpin(long pressed) {
+        int i = past(pressed);
+        long now = SystemClock.uptimeMillis();
+        spinSeen = pastSeen[i];
+        spinAngle = heading.angle(now);
+        turn.begin(-pastSeen[i], pastTurned[i], now, heading.drift() / 60);
+    }
+
+    public double spinProgress() {
+        return turn.progress(turned);
+    }
+
+    /** @return un résultat de Turn */
+    public int validateSpin(long pressed) {
+        int i = past(pressed), k;
+        long now = SystemClock.uptimeMillis();
+        k = turn.add(-pastSeen[i], pastTurned[i], now, heading.driftDoubt());
+        if (k == Turn.DONE) {
+            heading.setScale(turn.scale);
+            if (turn.measuredDrift == turn.measuredDrift) {
+                heading.setDrift(turn.measuredDrift);
+            }
+        }
+        if ((k == Turn.DONE || k == Turn.OTHER_WAY) && heading.landmarks() > 0) {
+            // Ciel calibré avant le tour : le même point réel doit retrouver le même cap
+            spinAngle = wrap((float) (spinAngle + spinSeen - pastSeen[i]));
+            spinSeen = pastSeen[i];
+            heading.afterTurn(now, spinAngle, Double.NaN);
+        }
+        return k;
+    }
+
     // --- Observation ---
 
     private void updateObserve(float dt) {
@@ -687,19 +800,7 @@ public class StarScene implements VrScene {
             Ephemeris.skyToLocal(latitude, Ephemeris.localSiderealDeg(nowMs, longitude), skyToLocal, nowMs);
             eph.topocentricMoon(mulT(skyToLocal, 0, 1, 0));
         }
-        // Cap : écart entre le nord de la boussole et le « devant » du suivi de tête, lissé
-        float fx = -head[2], fy = -head[5], fz = -head[8];
-        if (compassOn && !Float.isNaN(compassAzimuth) && SystemClock.uptimeMillis() - compassTimeMs < 2000
-                && Math.abs(fy) < 0.8f) {
-            float trackerAz = (float) Math.toDegrees(Math.atan2(fx, -fz));
-            float target = wrap(compassAzimuth + declination - trackerAz);
-            if (!headingKnown) {
-                headingOffset = target;
-                headingKnown = true;
-            } else {
-                headingOffset = wrap(headingOffset + wrap(target - headingOffset) * Math.min(1f, dt * 0.8f));
-            }
-        }
+        updateHeading(dt);
         // Ciel → monde : repère local, puis rotation du cap autour de la verticale
         Matrix.setRotateM(compass, 0, headingOffset + manualYaw, 0, 1, 0);
         Matrix.multiplyMM(skyToWorld, 0, compass, 0, skyToLocal, 0);
@@ -816,18 +917,24 @@ public class StarScene implements VrScene {
      * @return le nouveau réglage fin du nord (degrés)
      */
     public float calibrateOnPole() {
-        return calibrateOn(mul(skyToWorld, new float[]{0, latitude >= 0 ? 1 : -1, 0}));
+        return calibrateOn(mul(skyToWorld, new float[]{0, latitude >= 0 ? 1 : -1, 0}), true);
     }
 
     /** Calibration approximative : le joueur vise le nord (repère au sol, boussole d'un autre appareil...). */
     public float calibrateOnNorth() {
-        return calibrateOn(mul(compass, new float[]{0, 0, -1}));
+        // Dans le casque, même un nord approximatif vaut mieux que la boussole
+        return calibrateOn(mul(compass, new float[]{0, 0, -1}), heading.isInHeadset());
     }
 
-    private float calibrateOn(float[] target) {
+    private float calibrateOn(float[] target, boolean sure) {
         float aimAz = (float) Math.toDegrees(Math.atan2(aimD[0], -aimD[2]));
         float targetAz = (float) Math.toDegrees(Math.atan2(target[0], -target[2]));
         manualYaw = wrap(manualYaw - wrap(aimAz - targetAz));
+        if (sure) {
+            // Le cap est juste à cet instant : la boussole ne doit plus l'entraîner aussitôt ailleurs
+            long now = SystemClock.uptimeMillis();
+            heading.landmark(now, heading.angle(now));
+        }
         lastEphMs = 0;
         return manualYaw;
     }

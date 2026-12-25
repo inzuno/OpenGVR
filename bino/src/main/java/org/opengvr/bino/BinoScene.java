@@ -1,5 +1,7 @@
 package org.opengvr.bino;
 
+import org.opengvr.core.Heading;
+import org.opengvr.core.Turn;
 import android.opengl.GLES20;
 import android.opengl.Matrix;
 import android.os.SystemClock;
@@ -231,6 +233,8 @@ public class BinoScene implements VrScene {
             return null;
         }
         long now = SystemClock.uptimeMillis();
+        lastPlace = p;
+        lastAngle = r[0];
         float[] change = {(float) Geo.wrap(r[0] - yaw()), r[1] - alignPitch, (float) heading.sigma()};
         heading.landmark(now, r[0]);
         manualYaw = 0;
@@ -238,6 +242,50 @@ public class BinoScene implements VrScene {
         freezeOn = null;
         layoutDirty = true;
         return change;
+    }
+
+    // --- Étalonnage sur un tour (voir Turn). Thread GL. ---
+
+    final Turn turn = new Turn();
+    /** Degrés parcourus par le suivi de tête, tours compris. */
+    private volatile double turned;
+    private Place lastPlace;
+    private double lastAngle;
+
+    /** Juste après validate : le tour part de cet amer. */
+    void beginTurn() {
+        turn.begin(lastAngle, turned, SystemClock.uptimeMillis(), heading.drift() / 60);
+    }
+
+    double turnProgress() {
+        return turn.progress(turned);
+    }
+
+    Place turnPlace() {
+        return lastPlace;
+    }
+
+    /** Le même amer est de nouveau sous le repère. @return un résultat de Turn, ou -1 si la hauteur ne va pas */
+    int validateTurn(long pressed) {
+        Place p = freezeOn;
+        float[] t = p == null ? null : Geo.dir(p.az, p.el);
+        float[] r = t == null ? null : Align.solve(poseAt(pressed - 80), Align.mul(frozen, t), t, 10);
+        if (r == null) {
+            return -1;
+        }
+        long now = SystemClock.uptimeMillis();
+        int k = turn.add(r[0], turned, now, heading.driftDoubt());
+        if (k == Turn.DONE) {
+            heading.setScale(turn.scale);
+        }
+        if (k == Turn.DONE || k == Turn.OTHER_WAY) {
+            heading.afterTurn(now, r[0], k == Turn.DONE ? turn.measuredDrift : Double.NaN);
+            manualYaw = 0;
+            alignPitch = r[1];
+        }
+        freezeOn = null;
+        layoutDirty = true;
+        return k;
     }
 
     // --- Photo ---
@@ -370,6 +418,11 @@ public class BinoScene implements VrScene {
         float fx = -head[2], fy = -head[5], fz = -head[8];
         double seen = Math.toDegrees(Math.atan2(fx, -fz));
         double speed = lastSeen == lastSeen ? Math.abs(Geo.wrap(seen - lastSeen)) / Math.max(0.005f, dt) : 1000;
+        if (lastSeen == lastSeen) {
+            double d = Geo.wrap(seen - lastSeen);
+            turned += d;
+            heading.turn(d);
+        }
         lastSeen = seen;
         // Boussole et image ne datent pas du même instant : inutilisable si l'on tourne vite
         if (!compassOn || held || Float.isNaN(compassAzimuth) || SystemClock.uptimeMillis() - compassTimeMs > 500

@@ -1,5 +1,7 @@
 package org.opengvr.star;
 
+import org.opengvr.core.SteadyTracker;
+import org.opengvr.core.Turn;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -58,6 +60,8 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private final Handler ui = new Handler(Looper.getMainLooper());
     private StarScene scene;
     private GLSurfaceView glView;
+    /** Suivi d'après le gyroscope brut ; ou celui d'Android si le téléphone n'a pas les capteurs (l'un des deux est nul). */
+    private SteadyTracker steady;
     private HeadTracker tracker;
     private PassthroughLayer passthrough;
     private SensorManager sensors;
@@ -94,7 +98,26 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         scene.setContext(this);
         scene.addCardinals(new String[]{"N", "NE", "E", "SE", "S", "SW", "W", "NW"});
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
-        tracker = new HeadTracker(this);
+        if (SteadyTracker.supported(this)) {
+            steady = new SteadyTracker(this, new SteadyTracker.Listener() {
+                @Override
+                public void onNorth(double az, float strength) {
+                    scene.north(az, strength);
+                }
+
+                @Override
+                public void onSecond(double rate, double agitation) {
+                    // Main presque immobile pendant une seconde : ce qui tourne encore est la dérive
+                    if (agitation < 0.6 && !manual) {
+                        scene.heading.still(SystemClock.uptimeMillis(), rate);
+                    }
+                }
+            });
+            scene.heading.driftNoise = 0.001;
+        } else {
+            tracker = new HeadTracker(this);
+        }
+        scene.heading.setScale(prefs.getFloat("star_scale", 0));
         List<String> perms = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_COARSE_LOCATION}) {
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
@@ -129,6 +152,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         if (i.hasExtra("montage")) gearUi.gear.chosen = i.getIntExtra("montage", -1);
         if (i.hasExtra("focale")) gearUi.gear.focal = i.getFloatExtra("focale", 50);
         if (i.hasExtra("zoom")) zoom = i.getFloatExtra("zoom", 1);
+        if (i.hasExtra("etalonne")) ui.postDelayed(this::startSpin, 3000);
         if (i.hasExtra("materiel")) ui.postDelayed(gearUi::showGear, 2500);
         for (int kind : new int[]{SkyGuide.K_BODY, SkyGuide.K_DSO}) {
             String k = kind == SkyGuide.K_BODY ? "astre" : "objet";
@@ -469,7 +493,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         int rot = getWindowManager().getDefaultDisplay().getRotation();
-        tracker.setDisplayRotation(rot);
+        setTrackerRotation(rot);
         passthrough.setDisplayRotation(rot);
         layoutForOrientation();
         gearUi.rotated();
@@ -493,6 +517,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             String target = scene.targetName;
             if (target != null && scene.getState() == StarScene.OBSERVE) {
                 t = scene.targetCentered ? "🎯 " + target : "› " + target + " · " + Math.round(scene.targetOff) + "°";
+            }
+            if (spin > 0) {
+                t = spin == 1 ? "Croix sur un point réel, fixe et lointain"
+                        : spinText != null && scene.spinProgress() < 20 ? spinText : Turn.progressText(scene.spinProgress(), "point");
             }
             label.setText(t == null || travelling() ? "" : nt(t));
             updateGuideArea();
@@ -569,6 +597,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         manualHead(m);
         // Inclinaison du téléphone : angle entre les deux axes x
         manRoll = (float) Math.atan2(m[1] * h[0] + m[4] * h[3] + m[7] * h[6], m[0] * h[0] + m[3] * h[3] + m[6] * h[6]);
+        scene.held = true;
         scene.compassOn = false;   // la boussole ne doit pas corriger une vue tenue au doigt
         manual = true;
         showHint("Exploration au doigt · bouton rond : suivi du téléphone");
@@ -576,6 +605,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     private void stopManual() {
         manual = false;
+        scene.held = false;
         scene.compassOn = true;
     }
 
@@ -623,7 +653,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
                 manRoll *= 0.88f;
                 manualHead(head);
             } else {
-                tracker.getHeadRotation(head, 0.02f);
+                headRotation(head, 0.02f);
             }
             if (scene.getState() == StarScene.TRAVEL || scene.getState() == StarScene.VISIT) {
                 // Voyage : l'astre est posé devant la direction du téléphone à l'arrivée
@@ -801,6 +831,22 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     // --- Lieu et boussole ---
 
+    private void setTrackerRotation(int rot) {
+        if (steady != null) {
+            steady.setDisplayRotation(rot);
+        } else {
+            tracker.setDisplayRotation(rot);
+        }
+    }
+
+    private void headRotation(float[] out, float prediction) {
+        if (steady != null) {
+            steady.getHeadRotation(out, prediction);
+        } else {
+            tracker.getHeadRotation(out, prediction);
+        }
+    }
+
     private void loadLocation() {
         double lat = Double.longBitsToDouble(prefs.getLong("star_lat", Double.doubleToLongBits(48.85)));
         double lon = Double.longBitsToDouble(prefs.getLong("star_lon", Double.doubleToLongBits(2.35)));
@@ -825,7 +871,9 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }
         scene.latitude = lat;
         scene.longitude = lon;
-        scene.declination = new GeomagneticField((float) lat, (float) lon, 0, System.currentTimeMillis()).getDeclination();
+        GeomagneticField field = new GeomagneticField((float) lat, (float) lon, 0, System.currentTimeMillis());
+        scene.declination = field.getDeclination();
+        scene.fieldStrength = field.getFieldStrength() / 1000;
     }
 
     @Override
@@ -847,10 +895,15 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     protected void onResume() {
         super.onResume();
         int rot = getWindowManager().getDefaultDisplay().getRotation();
-        tracker.setDisplayRotation(rot);
+        setTrackerRotation(rot);
         passthrough.setDisplayRotation(rot);
-        tracker.start();
-        Sensor rv = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (steady != null) {
+            steady.start();
+        } else {
+            tracker.start();
+        }
+        scene.resumeHeading();
+        Sensor rv = steady != null ? null : sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rv != null) {
             sensors.registerListener(this, rv, SensorManager.SENSOR_DELAY_GAME);
         }
@@ -862,7 +915,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     @Override
     protected void onPause() {
         sensors.unregisterListener(this);
-        tracker.stop();
+        if (steady != null) {
+            steady.stop();
+        } else {
+            tracker.stop();
+        }
+        stopSpin();
         ui.removeCallbacks(refresh);
         glView.onPause();
         scene.releaseCamera();   // dessin arrêté : plus rien ne rouvrira la caméra
@@ -876,6 +934,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         }
         if (settingsVisible()) {
             hideSettings();
+            return;
+        }
+        if (spin > 0) {
+            stopSpin();
+            showHint("Étalonnage annulé");
             return;
         }
         if (sheet.getVisibility() == View.VISIBLE) {
@@ -1143,6 +1206,84 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         section("Calibrer le nord");
         row("Je vise l'étoile Polaire (centre de l'écran)", null, () -> calibrate(false));
         row("Je vise le nord (approximatif)", null, () -> calibrate(true));
+        row("Étalonner sur un tour (facultatif)", Turn.value(scene.heading.scale()), this::startSpin);
+    }
+
+    // --- Étalonnage sur un tour : le même point réel avant et après donne l'erreur du gyroscope ---
+
+    /** 0 = non, 1 = premier repère, 2 = on tourne. */
+    private int spin;
+    private String spinText;
+    private View spinBar;
+
+    private void startSpin() {
+        hideSettings();
+        hideSheet();
+        if (manual) {
+            stopManual();
+        }
+        if (travelling()) {
+            backToSky();
+        }
+        if (scene.viewMode == StarScene.VIEW_VR) {
+            prefs.edit().putInt("star_view", StarScene.VIEW_AR_OVERLAY).apply();   // il faut voir le vrai paysage
+            applyOptions();
+            updateViewButton();
+        }
+        stopSpin();
+        spin = 1;
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_HORIZONTAL);
+        long[] down = {0};
+        Button ok = button("✔ Valider", v -> spinStep(down[0]));
+        ok.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                down[0] = e.getEventTime();
+            }
+            return false;
+        });
+        bar.addView(button("✖ Annuler", v -> stopSpin()));
+        bar.addView(ok);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        p.bottomMargin = dp(96);
+        root.addView(bar, p);
+        spinBar = bar;
+    }
+
+    private void stopSpin() {
+        spin = 0;
+        spinText = null;
+        if (spinBar != null) {
+            root.removeView(spinBar);
+            spinBar = null;
+        }
+    }
+
+    private void spinStep(long pressed) {
+        scene.post(() -> {
+            if (spin == 1) {
+                scene.beginSpin(pressed);
+                spinText = "Point enregistré. Faites un tour complet sur vous-même";
+                spin = 2;
+            } else if (spin == 2 && scene.spinProgress() < Turn.ENOUGH) {
+                ui.post(() -> showHint("Finissez d'abord le tour"));
+            } else if (spin == 2) {
+                int k = scene.validateSpin(pressed);
+                String r = Turn.text(k, scene.heading.scale(), "point");
+                android.util.Log.i("StarAR", "Tour : " + r + " · parcouru " + scene.spinProgress() + " · échelle " + scene.heading.scale() * 100 + " %");
+                if (k == Turn.DONE) {
+                    prefs.edit().putFloat("star_scale", (float) scene.heading.scale()).apply();
+                }
+                spinText = r;
+                ui.post(() -> {
+                    showHint(r);
+                    if (k == Turn.DONE || k == Turn.WRONG_PLACE) {
+                        stopSpin();
+                    }
+                });
+            }
+        });
     }
 
     private void calibrate(boolean north) {
@@ -1557,7 +1698,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
     private void travel(int dest) {
         // L'astre apparaîtra dans la direction où pointe le téléphone
         float[] h = new float[9];
-        tracker.getHeadRotation(h, 0);
+        headRotation(h, 0);
         // Lacet qui amène -z sur la direction du téléphone ; la vue tournera de l'opposé
         visitYaw = (float) Math.toDegrees(Math.atan2(h[2], h[8]));
         scene.post(() -> scene.travelTo(dest));

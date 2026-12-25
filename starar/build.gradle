@@ -20,8 +20,8 @@ android {
         applicationId "org.opengvr.starar"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.3.1")
-        versionName "0.3.1"
+        versionCode versionCodeOf("0.3.2")
+        versionName "0.3.2"
         buildConfigField "String", "BUILD_ID", "\"${gitHash}\""
         buildConfigField "String", "BUILD_DATE", "\"${buildDate}\""
     }

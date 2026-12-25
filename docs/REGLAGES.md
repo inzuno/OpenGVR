@@ -86,7 +86,11 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - Pelage des animaux : transparent (par défaut, l'anatomie se voit au travers), illustration ou masqué.
 - Fiche d'une race : vraie photo libre (Wikimedia Commons) avec auteur et licence, à toucher pour l'agrandir.
 
-## 5 quater. StarAR — Réglages › Mon matériel
+## 5 quater. StarAR — Réglages › Calibrer le nord
+- Étoile Polaire, nord approximatif, étalonnage sur un tour. Le cap suit le gyroscope, retenu par la boussole (`Heading.java`, commun avec
+  BinoclAR). Dans le casque (StarGVR), la boussole n'est plus écoutée après une calibration, jusqu'à la prochaine ouverture.
+
+## 5 quinquies. StarAR — Réglages › Mon matériel
 - Cadre dans le ciel : montage affiché (aucun, boîtier + objectif, boîtier + télescope, télescope + oculaire),
   focale du zoom, cadre horizontal ou vertical, Barlow ou réducteur (×0,5 à ×5).
 - Boîtiers (taille du capteur), objectifs (focales), télescopes (diamètre, focale), oculaires (focale, champ
@@ -118,10 +122,13 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
   l'écran (BinoclAR, aussi sur les photos) ; distance maximale dans les réglages (BinoGVR).
 - **Recalage** : bouton « Recalage » (figer un lieu, amener le vrai dessous, valider). **Étalonnage avancé (3 amers)** :
   la même chose trois fois, dans des directions différentes ; mesure aussi la dérive du gyroscope et l'erreur de la
-  boussole selon la direction, puis les compense (`Heading.java`, filtre de Kalman). La précision estimée du cap
+  boussole selon la direction, puis les compense (`Heading.java` dans gvrcore, filtre de Kalman). La précision estimée du cap
   s'affiche à côté du cap (« N 358° ±0,4° »). L'erreur de la boussole est gardée une journée ; le recalage survit à un
   passage de 3 minutes au plus dans la galerie ou une autre appli. Les touches de volume figent puis valident. Réglage fin à la main ; remise à zéro.
   Dans le casque (BinoGVR), la boussole est trop perturbée : elle ne sert qu'au départ, et n'est plus écoutée après le premier recalage.
+- **Étalonner sur un tour** (facultatif ; BinoclAR, BinoGVR, StarAR, StarGVR) : viser un point réel et lointain, valider, faire un tour sur
+  soi-même, viser le même point, valider. L'appli mesure l'erreur du gyroscope (environ 0,75 % sur un S9, soit 2,7° par tour) et la compense ;
+  si la dérive est mal connue, elle demande un second tour dans l'autre sens. Gardé d'un lancement à l'autre, par appli (`Turn.java` dans gvrcore).
 - **Lieu d'observation** : hauteur au-dessus du sol (étage, tour) ; regarder depuis un autre lieu (BinoclAR).
 - **Sans réseau** (BinoclAR) : préparer un lieu à l'avance, recharger, effacer les données gardées.
 - **Copie de secours** (facultative) : `BINO_SECOURS=https://…/` dans `~/.gradle/gradle.properties` à la compilation. Si un

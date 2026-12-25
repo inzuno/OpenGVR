@@ -1,4 +1,4 @@
-package org.opengvr.bino;
+package org.opengvr.core;
 
 /**
  * Cap du décor (filtre de Kalman). Le gyroscope est précis sur quelques secondes mais dérive (jusqu'à 6° par
@@ -9,19 +9,19 @@ package org.opengvr.bino;
  * Chaque amer visé donne θ exactement à cet instant. Deux amers espacés dans le temps fixent la dérive, des
  * amers dans des directions différentes fixent la courbe : la boussole corrigée retient ensuite le gyroscope.
  */
-final class Heading {
+public final class Heading {
     private static final int N = 5;
     /**
      * Dispersion d'une mesure (degrés, 5 par seconde) : boussole filtrée par le téléphone (erreurs liées entre
      * elles, peu écoutée), magnétomètre brut ramené à l'horizontale, amer visé.
      */
-    static final double COMPASS = 11, MAGNET = 8;
+    public static final double COMPASS = 11, MAGNET = 8;
     private static final double LANDMARK = 0.2;
     /** Téléphone tenu immobile : mouvement restant de la main (degrés par seconde, sur une seconde). */
     private static final double STILL = 0.3;
     private static final double Q_ANGLE = 0.03, Q_CURVE = 0.02;
     /** Variation de la dérive : lente avec le gyroscope brut (SteadyTracker), par à-coups avec celui du système. */
-    volatile double driftNoise = 0.003;
+    public volatile double driftNoise = 0.003;
     /**
      * Dans le casque : champ magnétique très perturbé (24 µT au lieu de 47 dans un Gear VR), la boussole varie de 6°
      * téléphone immobile alors que le suivi de tête bouge de moins de 0,5° par minute. Elle ne sert qu'à démarrer :
@@ -35,18 +35,31 @@ final class Heading {
     private int landmarks;
     private boolean known;
 
-    Heading() {
+    public Heading() {
         reset();
     }
 
-    synchronized void inHeadset() {
+    public synchronized void inHeadset() {
         headset = true;
         driftNoise = 0.0003;
         restart();
     }
 
+    public synchronized boolean isInHeadset() {
+        return headset;
+    }
+
+    /** Dérive mesurée par un double tour. */
+    public synchronized void setDrift(double degPerSecond) {
+        x[1] = degPerSecond;
+        for (int i = 0; i < N; i++) {
+            p[1][i] = p[i][1] = 0;
+        }
+        p[1][1] = 0.01 * 0.01;
+    }
+
     /** Oublie tout : cap, dérive et erreur de la boussole. */
-    synchronized void reset() {
+    public synchronized void reset() {
         java.util.Arrays.fill(x, 0);
         p = new double[N][N];
         for (int i = 2; i < N; i++) {
@@ -56,7 +69,7 @@ final class Heading {
     }
 
     /** Le suivi de tête repart de zéro : la courbe de la boussole reste valable, un peu moins sûre. */
-    synchronized void restart() {
+    public synchronized void restart() {
         known = false;
         landmarks = 0;
         lastLandmark = 0;
@@ -73,39 +86,76 @@ final class Heading {
     }
 
     /** Téléphone tourné (portrait, paysage) : la dérive peut changer, l'angle reste. */
-    synchronized void turned() {
+    public synchronized void turned() {
         p[1][1] += 0.04 * 0.04;
         for (int i = 2; i < N; i++) {
             p[i][i] += 9;   // l'aimantation du téléphone agit autrement dans l'autre sens
         }
     }
 
-    synchronized boolean known() {
+    public synchronized boolean known() {
         return known;
     }
 
     /** Rotation du décor à cet instant (degrés). */
-    synchronized double angle(long now) {
+    public synchronized double angle(long now) {
         predict(now);
-        return Geo.wrap(x[0]);
+        return Turn.wrap(x[0]);
     }
 
     /** Incertitude du cap (degrés, une fois sur trois dépassée). */
-    synchronized double sigma() {
+    public synchronized double sigma() {
         return known ? Math.sqrt(p[0][0]) : 180;
     }
 
     /** Dérive du gyroscope compensée (degrés par minute). */
-    synchronized double drift() {
+    public synchronized double drift() {
         return x[1] * 60;
     }
 
+    /** Incertitude sur la dérive (degrés par seconde). */
+    public synchronized double driftDoubt() {
+        return Math.sqrt(p[1][1]);
+    }
+
+    /** Erreur d'échelle du suivi de tête (0,01 = il manque 1 % de la rotation), mesurée par Turn ; propre au téléphone. */
+    private double scale;
+
+    public synchronized void setScale(double s) {
+        scale = Math.max(-Turn.MAX_SCALE, Math.min(Turn.MAX_SCALE, s));
+    }
+
+    public synchronized double scale() {
+        return scale;
+    }
+
+    /** Le suivi de tête a tourné de d degrés. */
+    public synchronized void turn(double d) {
+        x[0] += scale * d;
+    }
+
+    /** Amer validé après un tour : l'écart vient de l'échelle, pas de la dérive. @param drift °/s, ou NaN */
+    public synchronized void afterTurn(long now, double angle, double drift) {
+        predict(now);
+        known = true;
+        x[0] = angle;
+        for (int i = 0; i < N; i++) {
+            p[0][i] = p[i][0] = 0;
+        }
+        p[0][0] = LANDMARK * LANDMARK;
+        if (drift == drift) {
+            setDrift(drift);
+        }
+        landmarks++;
+        lastLandmark = now;
+    }
+
     /** Plus grande erreur de la boussole sur le tour d'horizon (degrés). */
-    synchronized double compassError() {
+    public synchronized double compassError() {
         return Math.abs(x[2]) + Math.hypot(x[3], x[4]);
     }
 
-    synchronized int landmarks() {
+    public synchronized int landmarks() {
         return landmarks;
     }
 
@@ -137,7 +187,7 @@ final class Heading {
      * @param az     cap mesuré (degrés)
      * @param sigma  dispersion de la mesure : COMPASS ou MAGNET
      */
-    synchronized void compass(long now, double offset, double az, double sigma) {
+    public synchronized void compass(long now, double offset, double az, double sigma) {
         if (known && now - lastCompass < 200 || headset && landmarks > 0) {
             return;
         }
@@ -176,7 +226,7 @@ final class Heading {
      * Le téléphone est tenu immobile : ce que le suivi de tête voit encore tourner est sa dérive.
      * @param rate vitesse du cap du suivi de tête, mesurée sur une seconde (degrés par seconde)
      */
-    synchronized void still(long now, double rate) {
+    public synchronized void still(long now, double rate) {
         if (!known) {
             return;
         }
@@ -188,7 +238,7 @@ final class Heading {
     }
 
     /** Amer visé : la rotation du décor est connue à cet instant. */
-    synchronized void landmark(long now, double angle) {
+    public synchronized void landmark(long now, double angle) {
         predict(now);
         if (!known) {
             p[0][0] = 1e4;
@@ -208,7 +258,7 @@ final class Heading {
         lastLandmark = now;
     }
 
-    synchronized long sinceLandmark(long now) {
+    public synchronized long sinceLandmark(long now) {
         return lastLandmark == 0 ? -1 : now - lastLandmark;
     }
 
@@ -217,7 +267,7 @@ final class Heading {
         for (int i = 0; i < N; i++) {
             s += h[i] * x[i];
         }
-        return Geo.wrap(measured - s);
+        return Turn.wrap(measured - s);
     }
 
     private void update(double[] h, double e, double r) {
@@ -247,7 +297,7 @@ final class Heading {
     }
 
     /** Courbe de la boussole, pour la retrouver au prochain lancement. */
-    synchronized String save() {
+    public synchronized String save() {
         StringBuilder b = new StringBuilder();
         for (int i = 2; i < N; i++) {
             b.append(x[i]).append(' ');
@@ -261,7 +311,7 @@ final class Heading {
     }
 
     /** @param doubt incertitude ajoutée (degrés) : la courbe change avec le temps et l'endroit */
-    synchronized void load(String s, double doubt) {
+    public synchronized void load(String s, double doubt) {
         String[] v = s.split(" ");
         if (v.length != 12) {
             return;

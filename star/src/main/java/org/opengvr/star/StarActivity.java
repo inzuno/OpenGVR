@@ -1,5 +1,6 @@
 package org.opengvr.star;
 
+import org.opengvr.core.Turn;
 import android.Manifest;
 import android.app.Activity;
 import android.content.SharedPreferences;
@@ -65,9 +66,9 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     private final MessagePanel menu = new MessagePanel(1400, 1500, 46);
     private static final int O_VIEW = 0, O_CONST = 1, O_CONST_LIGHT = 2, O_GROUND = 3, O_COMPASS = 4,
-            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8, O_NIGHT = 9, O_LIMIT = 10;
+            O_NORTH = 5, O_BLACK_HOLE = 6, O_ECLIPTIC = 7, O_SHOWERS = 8, O_NIGHT = 9, O_LIMIT = 10, O_SPIN = 11;
     private final OptionsPanel options = new OptionsPanel(this, "Vue d'observation", "Constellations",
-            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes", "Mode nuit (rouge)", "Étoiles visibles (magnitude)");
+            "Luminosité des lignes", "Sol (VR)", "Boussole", "Réglage fin du nord", "Trou noir", "Écliptique", "Étoiles filantes", "Mode nuit (rouge)", "Étoiles visibles (magnitude)", "Étalonner sur un tour");
     private final DestPanel dests = new DestPanel();
     private final MessagePanel info = new MessagePanel(1400, 1500, 52);
     private final LabelPanel label = new LabelPanel();
@@ -79,6 +80,11 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     /** Calibration en cours : la prochaine gâchette indique où est le pôle céleste réel. */
     private boolean calibrating;
+    /** Étalonnage sur un tour : 0 = non, 1 = premier repère, 2 = on tourne ; anneau au centre pour viser. */
+    private int spin;
+    private long pressedAt;
+    private String spinText;
+    private final GuidePanel aimRing = new GuidePanel(true);
     /** Calibration sur le nord approximatif (sinon sur le pôle céleste). */
     private boolean calibrateNorth;
 
@@ -128,6 +134,11 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         hint.setPlacement(1.8f, 2.0f, -0.55f);
         hint.setVisible(false);
         scene.addPanel(hint, true);
+        aimRing.setPlacement(0.06f, 2f, 0);
+        aimRing.setVisible(false);
+        scene.addPanel(aimRing, true);
+        scene.heading.inHeadset();
+        scene.heading.setScale(prefs.getFloat("star_scale", 0));
         scene.addCardinals(HORIZON_LETTERS);
         tourPanel.setPlacement(1.7f, 2.2f, 0.05f);
         tourPanel.setVisible(false);
@@ -165,6 +176,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     protected void onResume() {
         super.onResume();
         vrView.onResume();
+        scene.resumeHeading();
+        stopSpin();
         controller.connect();
         Sensor rv = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rv != null) {
@@ -198,6 +211,14 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             label.setVisible(show);
             if (show) {
                 label.setText(t);
+            }
+            if (spin == 2) {
+                String s = Turn.progressText(scene.spinProgress(), "point") + (scene.spinProgress() < Turn.ENOUGH ? "" : ", puis gâchette");
+                if (!s.equals(spinText)) {
+                    spinText = s;
+                    hint.setText(s);
+                    hint.setVisible(true);
+                }
             }
             ui.postDelayed(this, 60);
         }
@@ -258,7 +279,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         int v = Math.max(0, Math.min(2, pref("star_view", 0)));
         int cm = pref("star_constellations", 1), cl = pref("star_const_light", 60);
         boolean ground = pref("star_ground", 1) == 1, compass = pref("star_compass", 1) == 1;
-        int north = pref("star_north", 0);
+        float exact = north();
+        int north = Math.round(exact);
         scene.viewMode = v;
         scene.constellationMode = cm;
         scene.constellationLight = cl / 100f;
@@ -273,7 +295,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         options.setValue(O_SHOWERS, new String[]{"Masquées", "Actives", "Toutes"}[scene.showerMode], -1);
         options.setValue(O_ECLIPTIC, scene.showEcliptic ? "Oui" : "Non", -1);
         scene.compassOn = compass;
-        scene.manualYaw = north;
+        scene.manualYaw = exact;
+        options.setValue(O_SPIN, Turn.value(scene.heading.scale()), -1);
         scene.blackHoleEnhanced = pref("star_black_hole", 1) == 1;
         options.setValue(O_VIEW, StarScene.VIEW_NAMES[v], -1);
         options.setValue(O_CONST, CONST_NAMES[cm], -1);
@@ -303,8 +326,11 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 prefs.edit().putInt("star_compass", 1 - pref("star_compass", 1)).apply();
                 break;
             case O_NORTH:
-                prefs.edit().putInt("star_north", Math.max(-180, Math.min(180, pref("star_north", 0) + dir * 2))).apply();
+                setNorth(north() + dir * 2);
                 break;
+            case O_SPIN:
+                startSpin();
+                return;
             case O_LIMIT: {
                 int n = StarScene.LIMITS.length, k = (StarScene.limitIndex(pref("star_limit", 60)) + dir + n) % n;
                 prefs.edit().putInt("star_limit", StarScene.LIMITS[k]).apply();
@@ -405,12 +431,73 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         }
     }
 
+    /** Réglage fin du nord (degrés) ; l'ancienne valeur entière sert de départ. */
+    private float north() {
+        return prefs.getFloat("star_north_f", pref("star_north", 0));
+    }
+
+    private void setNorth(float v) {
+        prefs.edit().putFloat("star_north_f", Math.max(-180, Math.min(180, v))).apply();
+    }
+
+    // --- Étalonnage sur un tour (facultatif) ---
+
+    private void startSpin() {
+        if (scene.getState() != StarScene.OBSERVE) {
+            startObserve();
+        }
+        hideMenus();
+        options.setVisible(false);
+        if (scene.viewMode == StarScene.VIEW_VR) {
+            prefs.edit().putInt("star_view", StarScene.VIEW_AR_OVERLAY).apply();
+            applyOptions();
+        }
+        spin = 1;
+        aimRing.setVisible(true);
+        ui.removeCallbacks(hideHint);
+        hint.setText("Mettez l'anneau sur un point réel, fixe et lointain, puis gâchette · Retour : annuler");
+        hint.setVisible(true);
+    }
+
+    private void stopSpin() {
+        spin = 0;
+        aimRing.setVisible(false);
+    }
+
+    private void spinStep(long pressed) {
+        scene.post(() -> {
+            if (spin == 1) {
+                scene.beginSpin(pressed);
+                spinText = "Point enregistré. Faites un tour complet sur vous-même";
+                spin = 2;
+                ui.post(() -> hint.setText(spinText));
+            } else if (spin == 2 && scene.spinProgress() >= Turn.ENOUGH) {
+                int k = scene.validateSpin(pressed);
+                String r = Turn.text(k, scene.heading.scale(), "point");
+                if (k == Turn.DONE || k == Turn.WRONG_PLACE) {
+                    if (k == Turn.DONE) {
+                        prefs.edit().putFloat("star_scale", (float) scene.heading.scale()).apply();
+                    }
+                    spin = 0;
+                    ui.post(() -> {
+                        stopSpin();
+                        applyOptions();
+                        showHint(r);
+                    });
+                } else {
+                    spinText = r;
+                    ui.post(() -> hint.setText(r));
+                }
+            }
+        });
+    }
+
     private void finishCalibration() {
         calibrating = false;
         scene.post(() -> {
             float yaw = calibrateNorth ? scene.calibrateOnNorth() : scene.calibrateOnPole();
             ui.post(() -> {
-                prefs.edit().putInt("star_north", Math.round(yaw)).apply();
+                setNorth(yaw);
                 applyOptions();
                 showHint("Nord calibré (réglage fin : " + (yaw > 0 ? "+" : "") + Math.round(yaw) + "°)");
             });
@@ -433,7 +520,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
     }
 
     private void nudgeNorth(int deg) {
-        prefs.edit().putInt("star_north", Math.max(-180, Math.min(180, pref("star_north", 0) + deg))).apply();
+        setNorth(north() + deg);
         applyOptions();
         showHint("Nord réglé de " + (scene.manualYaw > 0 ? "+" : "") + (int) scene.manualYaw + "°");
     }
@@ -759,7 +846,10 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
             return;
         }
         int s = scene.getState();
-        if (calibrating) {
+        if (spin > 0) {
+            stopSpin();
+            showHint("Étalonnage annulé");
+        } else if (calibrating) {
             calibrating = false;
             showHint("Calibration annulée");
         } else if (options.isVisible()) {
@@ -783,6 +873,7 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
 
     /** Gâchette (ou tape) : bouton visé, sinon action de la scène. */
     private void pressDown() {
+        pressedAt = SystemClock.uptimeMillis();
         UiPanel p = scene.getPointerPanel();
         if ((p == menu && menu.isVisible()) || (p == options && options.isVisible())
                 || (p == dests && dests.isVisible()) || (p == info && info.isVisible())
@@ -800,6 +891,8 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
         if (!triggerOnMenu) {
             if (s == StarScene.VISIT && !info.isVisible() && scene.grabAmount() < 3) {
                 showVisitInfo();
+            } else if (s == StarScene.OBSERVE && spin > 0) {
+                spinStep(pressedAt);
             } else if (s == StarScene.OBSERVE && calibrating) {
                 finishCalibration();
             } else if (s == StarScene.OBSERVE && !menu.isVisible() && !options.isVisible()) {

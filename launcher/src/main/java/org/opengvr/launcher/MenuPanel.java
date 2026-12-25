@@ -58,7 +58,7 @@ public class MenuPanel {
 
     // Zones cliquables
     public static final int HIT_NONE = -1, HIT_BACK = -2, HIT_PREV = -3, HIT_NEXT = -4, HIT_CENTER = -5,
-            HIT_BRIGHT_MINUS = -6, HIT_BRIGHT_PLUS = -7;
+            HIT_BRIGHT_MINUS = -6, HIT_BRIGHT_PLUS = -7, HIT_QUIT = -8;
 
     /** Bouton permanent au centre de l'en-tête (raccourci réalité augmentée), ou null. */
     public volatile String centerLabel;
@@ -89,6 +89,8 @@ public class MenuPanel {
     private final Rect nextRect = new Rect(W - MARGIN - 200, 40, W - MARGIN, HEADER - 30);
     private final Rect centerRect = new Rect(W / 2 - 250, 40, W / 2 + 120, HEADER - 30);
     private final Rect brightMinusRect = new Rect(540, 40, 630, HEADER - 30);
+    /** Accueil seulement, en bas à droite : loin des tuiles et des flèches, pour ne pas quitter par erreur. */
+    private final Rect quitRect = new Rect(W - MARGIN - 320, H - FOOTER + 22, W - MARGIN, H - 12);
     private final Rect brightPlusRect = new Rect(840, 40, 930, HEADER - 30);
 
     public Bitmap getBitmap() {
@@ -114,6 +116,9 @@ public class MenuPanel {
         }
         if (brightness >= 0 && !canGoBack && brightPlusRect.contains(x, y)) {
             return HIT_BRIGHT_PLUS;
+        }
+        if (!canGoBack && quitRect.contains(x, y)) {
+            return HIT_QUIT;
         }
         if (centerLabel != null && centerRect.contains(x, y)) {
             return HIT_CENTER;
@@ -250,10 +255,20 @@ public class MenuPanel {
         // Pied de page
         text.setColor(Color.rgb(140, 150, 175));
         text.setTextSize(44);
-        Icons.drawText(canvas, ellipsize(footer, W - 2 * MARGIN - 140), MARGIN, H - 40, text);
+        float right = canGoBack ? W - MARGIN : quitRect.left - 40;
+        Icons.drawText(canvas, ellipsize(footer, right - MARGIN - 160), MARGIN, H - 40, text);
         if (page.tiles.size() > PER_PAGE) {
             String p = (page.scroll / PER_PAGE + 1) + " / " + ((page.tiles.size() - 1) / PER_PAGE + 1);
-            Icons.drawText(canvas, p, W - MARGIN - Icons.measureText(p, text), H - 40, text);
+            Icons.drawText(canvas, p, right - Icons.measureText(p, text), H - 40, text);
+        }
+        if (!canGoBack) {
+            fill.setColor(hover == HIT_QUIT ? Color.rgb(200, 70, 60) : Color.rgb(50, 60, 90));
+            dst.set(quitRect);
+            canvas.drawRoundRect(dst, 26, 26, fill);
+            text.setColor(Color.WHITE);
+            text.setTextSize(44);
+            String q = "✕ Quitter";
+            Icons.drawText(canvas, q, quitRect.centerX() - Icons.measureText(q, text) / 2, quitRect.centerY() + 15, text);
         }
     }
 

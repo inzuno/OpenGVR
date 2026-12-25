@@ -10,6 +10,9 @@ android {
         targetSdk 36
         versionCode versionCodeOf("0.5.5")
         versionName "0.5.5"
+        // AnatoM (module anatom) reprend ce code sans la partie casque
+        buildConfigField "boolean", "HEADSET", "true"
+        buildConfigField "String", "APP", '"AnatoGVR"'
     }
 
     // Signature « release » : clé personnelle, hors du dépôt (~/.gradle/gradle.properties)

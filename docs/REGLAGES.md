@@ -7,6 +7,7 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - **Luminosité − / +** : luminosité du téléphone par pas de 10 % (coupe la luminosité auto).
 - **AR Mode** : off → on (caméra + menu) → seule (caméra sans menu), et pour chaque mode chaque
   objectif du téléphone (0,6× / 1× / 3× sur S24+). [local lanceur]
+- **Quitter** (en bas à droite de l'accueil) : ferme OpenGVR ; l'appui long sur Retour le fait aussi.
 - **État** (affichage seul) : batterie, son (volume médias + mode sonnerie/vibreur/silencieux),
   BT (gris coupé, blanc activé, bleu connecté), Wi-Fi, réseau mobile.
 
@@ -79,7 +80,8 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - Partie : difficulté, coup de pouce, provenance des ennemis (120° / 200° / 360°), debout ou assis.
 - Image : détails, lissage, finesse (les deux derniers au prochain lancement).
 
-## 5 ter. AnatoGVR — roue dentée
+## 5 ter. AnatoGVR et AnatoM — roue dentée
+AnatoM (sans casque) n'a que le pelage, les sources et les licences.
 - Voir dans le casque, diffuser sur la télé (application OpenGVR TV ; avertissement sur les téléphones anciens), sources et licences.
 - Hors réglages : corps (homme, femme, chat, chien) en haut, race de l'animal à droite (retenus d'une fois sur l'autre).
   La couche affichée au lancement est toujours « Sous la peau ».

@@ -83,8 +83,8 @@ final class Texts {
     static String source(Entry e) {
         if (e.cat) {
             String t = e.schema ? "Tracé schématique, absent du modèle d'origine. " : e.moved ? "Forme reprise du modèle de chat et adaptée au chien. " : "";
-            if (e.dog) return t + (e.own ? "Fiche rédigée pour AnatoGVR." : "Texte : fiches vétérinaires de Z-Anatomy et VetAgro Sup (CC BY-SA), écrites pour le chat.");
-            return t + (e.own ? "Fiche rédigée pour AnatoGVR." : "Texte : Anatomie du chat, Z-Anatomy et VetAgro Sup (CC BY-SA).");
+            if (e.dog) return t + (e.own ? "Fiche rédigée pour " + BuildConfig.APP + "." : "Texte : fiches vétérinaires de Z-Anatomy et VetAgro Sup (CC BY-SA), écrites pour le chat.");
+            return t + (e.own ? "Fiche rédigée pour " + BuildConfig.APP + "." : "Texte : Anatomie du chat, Z-Anatomy et VetAgro Sup (CC BY-SA).");
         }
         String src = e.translated ? "Texte traduit automatiquement de la Wikipédia en anglais (CC BY-SA)." : e.page != null && !e.near && !e.text.isEmpty() ? "Texte : Wikipédia (CC BY-SA)." : "";
         if (e.near && e.page != null) src += (src.isEmpty() ? "" : " ") + "Page la plus proche : " + e.page + ".";

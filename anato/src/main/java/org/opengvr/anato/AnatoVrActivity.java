@@ -147,7 +147,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
     private void showSystem(int k) {
         Texts.Page g = texts.system(model.body, k);
         model.select(-1);
-        sheet.page(g.title, model.body.who == Body.DOG ? "Chez le chien" : model.body.animal() ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR", "Système suivant ›");
+        sheet.page(g.title, model.body.who == Body.DOG ? "Chez le chien" : model.body.animal() ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour " + BuildConfig.APP + "", "Système suivant ›");
         pageSystem = k;
     }
 

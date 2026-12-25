@@ -32,7 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** AnatoGVR sur l'écran du téléphone : le corps couche par couche, une fiche par structure. */
+/** AnatoGVR et AnatoM sur l'écran du téléphone : le corps couche par couche, une fiche par structure. */
 public class AnatoActivity extends Activity implements BodyView.Listener {
     private SharedPreferences prefs;
     private FrameLayout root, sheet;
@@ -641,14 +641,14 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     private void openRace(Race r) {
         banner = photoCard(r);
-        page(() -> openRace(r), r.name, (r.dog ? "Race de chien · " : "Race de chat · ") + r.weight, 0xFFFFC98A, r.text(), "Fiche rédigée pour AnatoGVR. Le modèle est déformé et recoloré pour évoquer la race : c'est une illustration, pas un relevé.", r.page, -1);
+        page(() -> openRace(r), r.name, (r.dog ? "Race de chien · " : "Race de chat · ") + r.weight, 0xFFFFC98A, r.text(), "Fiche rédigée pour " + BuildConfig.APP + ". Le modèle est déformé et recoloré pour évoquer la race : c'est une illustration, pas un relevé.", r.page, -1);
     }
 
     private void openSystem(int k) {
         if (model == null) return;
         sysBox.setVisibility(View.GONE);
         Texts.Page g = texts.system(model.body, k);
-        page(() -> openSystem(k), g.title, who == Body.DOG ? "Chez le chien" : who == Body.CAT ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour AnatoGVR, à but pédagogique.", g.page, k);
+        page(() -> openSystem(k), g.title, who == Body.DOG ? "Chez le chien" : who == Body.CAT ? "Chez le chat" : "Chez l'humain", Body.SYS_COLOR[k], g.text, "Fiche rédigée pour " + BuildConfig.APP + ", à but pédagogique.", g.page, k);
     }
 
     /** Fiche générale : race ou système. */
@@ -904,12 +904,12 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(px(18), px(14), px(18), px(14));
         l.setBackground(back());
-        l.addView(text("AnatoGVR " + BuildConfig.VERSION_NAME, 19, 0xFFFFFFFF, true));
+        l.addView(text(BuildConfig.APP + " " + BuildConfig.VERSION_NAME, 19, 0xFFFFFFFF, true));
         AlertDialog d = new AlertDialog.Builder(this).create();
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setPadding(0, px(10), 0, 0);
-        addWide(b, "🎮 Voir dans le casque Gear VR", () -> {
+        if (BuildConfig.HEADSET) addWide(b, "🎮 Voir dans le casque Gear VR", () -> {
             d.dismiss();
             startActivity(new Intent(this, AnatoVrActivity.class));
         });
@@ -924,8 +924,8 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             refresh();
             openSettings();
         });
-        boolean tv = org.opengvr.core.tv.TvLink.isEnabled(this);
-        addWide(b, tv ? "🖥 Diffuser sur la télé : oui" : "🖥 Diffuser sur la télé : non", () -> {
+        boolean tv = BuildConfig.HEADSET && org.opengvr.core.tv.TvLink.isEnabled(this);
+        if (BuildConfig.HEADSET) addWide(b, tv ? "🖥 Diffuser sur la télé : oui" : "🖥 Diffuser sur la télé : non", () -> {
             org.opengvr.core.tv.TvLink.setEnabled(this, !tv);
             d.dismiss();
             if (tv) openSettings();
@@ -955,7 +955,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             + "Femme : peau, seins, organes, bassin et repères du squelette du Human Reference Atlas (HuBMAP, d'après le Visible Human Project ; CC BY 4.0). Muscles, squelette, vaisseaux et nerfs : modèle Z-Anatomy déformé pour suivre ce corps. Leur position est donc une bonne approximation, pas un relevé.\n\n"
             + "Peau, visages et cheveux : MakeHuman (CC0), ajustés au squelette et aux muscles, grain de la peau enrichi par un modèle de génération d'images (Qwen-Image-Edit, Apache 2.0). Ces personnes n'existent pas.\n\n"
             + "Chat : « Anatomie du chat » par Z-Anatomy, pour le service d'anatomie de VetAgro Sup, le Musée d'histoire de l'enseignement vétérinaire de Lyon et le service d'anatomie de la Faculté de médecine vétérinaire de l'Université de Montréal, avec le soutien de la Région Auvergne-Rhône-Alpes (CC BY-SA 4.0). Modèles : Gauthier Kervyn, Colline Brassard, Christophe Céleste. Références : « Felis catus 1952.10.20.1 », Phenome10K (CC BY-NC 4.0) ; « Cat vertebral column », Mammal Morphology Lab (CC BY).\n\n"
-            + "Ajouts au chat : vaisseaux, nerfs, moelle, ganglions et glandes hormonales sont des tracés schématiques posés sur les repères du modèle. Les races sont des déformations illustratives. Pages des systèmes et des races rédigées pour AnatoGVR.\n\n"
+            + "Ajouts au chat : vaisseaux, nerfs, moelle, ganglions et glandes hormonales sont des tracés schématiques posés sur les repères du modèle. Les races sont des déformations illustratives. Pages des systèmes et des races rédigées pour " + BuildConfig.APP + ".\n\n"
             + "Chien : squelette, muscles, peau et yeux du modèle de dm_control, © 2020 The dm_control Authors, Google DeepMind (Apache 2.0). Organes, cerveau, ligaments et glandes : ceux du chat, déformés pour suivre ce squelette ; leur place est bonne, leur forme est approchée. Vaisseaux, nerfs et ganglions : tracés schématiques. Les races sont des déformations illustratives.\n\n"
             + "Nerfs crâniens : University of Dundee, CAHID (CC BY 4.0). Cerveau : Brainder et University of Washington.\n\n"
             + "Noms : Terminologia Anatomica 2, traduction française de Z-Anatomy. Descriptions : Wikipédia (CC BY-SA 4.0), en partie traduites automatiquement de l'anglais.\n\n"

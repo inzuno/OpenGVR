@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Appli hors casque : ni caméra, ni manette, ni réseau, ni partage avec les applis OpenGVR -->
+    <permission android:name="org.opengvr.permission.LIBRARY" tools:node="remove" />
+    <uses-permission android:name="org.opengvr.permission.LIBRARY" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" tools:node="remove" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+
+    <application
+        android:label="@string/app_label"
+        android:icon="@drawable/ic_launcher"
+        android:allowBackup="true"
+        android:largeHeap="true"
+        android:enableOnBackInvokedCallback="false">
+        <provider android:name="org.opengvr.core.OpticsProvider" tools:node="remove" />
+        <receiver android:name="org.opengvr.core.VrDevMode" tools:node="remove" />
+        <service android:name="org.opengvr.core.VrListener" tools:node="remove" />
+        <activity android:name="org.opengvr.core.RefocusActivity" tools:node="remove" />
+        <activity android:name="org.opengvr.core.DiagnosticActivity" tools:node="remove" />
+        <activity android:name="org.opengvr.core.DiagnosticVrActivity" tools:node="remove" />
+        <activity android:name="org.opengvr.core.VrTestActivity" tools:node="remove" />
+        <activity
+            android:name=".AnatoActivity"
+            android:screenOrientation="fullUser"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|navigation|screenLayout|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

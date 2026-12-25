@@ -58,6 +58,7 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
   on valide ; cap et hauteur sont corrigés. **Photos** : le JPEG garde l'orientation, les lieux et les crêtes ; on
   les affiche, masque ou recale plus tard, sans réseau ;
 - **BinoGVR** : la même chose dans le casque, avec des jumelles (gâchette tenue, ou glisser vers le haut).
+- **AnatoM** : AnatoGVR sans casque, sur l'écran du téléphone : le corps humain, le chat et le chien couche par couche.
 
 À venir : vidéos depuis le NAS, traductions (anglais, italien, espagnol, allemand).
 
@@ -76,6 +77,7 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `exo/` : ExoGVR (modèles, décors, sons et musique entièrement calculés par le code).
 - `tv/` : OpenGVR TV, à installer sur une télé ou un boîtier Google TV : affiche l'image du casque reçue par le réseau
   local (un œil, sans la déformation des lentilles). Envoi : `gvrcore/.../core/tv/TvLink.java`, activé pour toutes les applis dans le lanceur (Configuration) ;
+- `anatom/` : AnatoM, AnatoGVR sur l'écran du téléphone, sans casque ni autorisation (reprend le code et les données de `anato/`).
 - `anato/` : AnatoGVR. Les modèles et les textes (`anato/src/main/assets/`) sont sous licence CC BY-SA 4.0,
   voir `LICENCE.txt` dans ce dossier ; `tools/anatomie/` contient les scripts qui les fabriquent.
 - `star/` : StarGVR.

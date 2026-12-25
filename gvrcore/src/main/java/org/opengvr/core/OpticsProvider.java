@@ -21,8 +21,6 @@ public class OpticsProvider extends ContentProvider {
 
     @Override
     public boolean onCreate() {
-        // Créé au démarrage du processus, avant toute activité
-        VrDevMode.onProcessStart(getContext());
         return true;
     }
 

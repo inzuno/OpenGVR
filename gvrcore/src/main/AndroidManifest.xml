@@ -32,6 +32,7 @@
     <queries>
         <package android:name="org.opengvr.launcher" />
         <package android:name="org.opengvr.launcher.debug" />
+        <package android:name="com.samsung.android.hmt.vrsvc" />
     </queries>
 
     <application>

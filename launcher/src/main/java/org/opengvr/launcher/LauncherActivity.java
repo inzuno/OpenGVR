@@ -134,12 +134,6 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         super.onDestroy();
     }
 
-    @Override
-    public void finish() {
-        org.opengvr.core.VrDevMode.leaving();   // fermeture voulue : ne pas rouvrir
-        super.finish();
-    }
-
     private void applyArMode() {
         if (arMode > 0 && checkSelfPermission(android.Manifest.permission.CAMERA)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -942,8 +936,7 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         if (h == MenuPanel.HIT_BACK) {
             back();
         } else if (h == MenuPanel.HIT_QUIT) {
-            org.opengvr.core.VrDevMode.leaving();
-            finishAndRemoveTask();   // bouton Quitter
+            finishAndRemoveTask();
         } else if (h == MenuPanel.HIT_BRIGHT_MINUS || h == MenuPanel.HIT_BRIGHT_PLUS) {
             changeBrightness(h == MenuPanel.HIT_BRIGHT_PLUS ? 10 : -10);
         } else if (h == MenuPanel.HIT_CENTER) {

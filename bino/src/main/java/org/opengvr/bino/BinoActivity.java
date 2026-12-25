@@ -122,6 +122,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         hint.setVisible(false);
         scene.addPanel(label, true);
         scene.addPanel(hint, true);
+        scene.heading.inHeadset();
         CompassMemory.load(prefs, scene.heading);
         scene.alignPitch = prefs.getFloat("bino_pitch", 0);
         applyOptions();

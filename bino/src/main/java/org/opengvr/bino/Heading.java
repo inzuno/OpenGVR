@@ -22,6 +22,12 @@ final class Heading {
     private static final double Q_ANGLE = 0.03, Q_CURVE = 0.02;
     /** Variation de la dérive : lente avec le gyroscope brut (SteadyTracker), par à-coups avec celui du système. */
     volatile double driftNoise = 0.003;
+    /**
+     * Dans le casque : champ magnétique très perturbé (24 µT au lieu de 47 dans un Gear VR), la boussole varie de 6°
+     * téléphone immobile alors que le suivi de tête bouge de moins de 0,5° par minute. Elle ne sert qu'à démarrer :
+     * dès le premier amer, le cap ne suit plus que le suivi de tête, recalé par les amers suivants.
+     */
+    private boolean headset;
 
     private final double[] x = new double[N];
     private double[][] p = new double[N][N];
@@ -31,6 +37,12 @@ final class Heading {
 
     Heading() {
         reset();
+    }
+
+    synchronized void inHeadset() {
+        headset = true;
+        driftNoise = 0.0003;
+        restart();
     }
 
     /** Oublie tout : cap, dérive et erreur de la boussole. */
@@ -54,7 +66,7 @@ final class Heading {
             p[0][i] = p[i][0] = p[1][i] = p[i][1] = 0;
         }
         p[0][0] = 1e4;
-        p[1][1] = 0.08 * 0.08;
+        p[1][1] = headset ? 0.005 * 0.005 : 0.08 * 0.08;
         for (int i = 2; i < N; i++) {
             p[i][i] = Math.min(64, p[i][i] + 4);
         }
@@ -126,7 +138,7 @@ final class Heading {
      * @param sigma  dispersion de la mesure : COMPASS ou MAGNET
      */
     synchronized void compass(long now, double offset, double az, double sigma) {
-        if (known && now - lastCompass < 200) {
+        if (known && now - lastCompass < 200 || headset && landmarks > 0) {
             return;
         }
         predict(now);
@@ -181,6 +193,13 @@ final class Heading {
         if (!known) {
             p[0][0] = 1e4;
             known = true;
+        }
+        if (headset && landmarks == 0) {
+            x[1] = 0;   // dérive soufflée par la boussole avant le recalage : sans valeur
+            for (int i = 0; i < N; i++) {
+                p[1][i] = p[i][1] = 0;
+            }
+            p[1][1] = 0.005 * 0.005;
         }
         update(new double[]{1, 0, 0, 0, 0}, innovation(new double[]{1, 0, 0, 0, 0}, angle), LANDMARK * LANDMARK);
         // Le décor doit tomber exactement sur l'amer que l'on vient de valider

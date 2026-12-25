@@ -121,6 +121,7 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
   boussole selon la direction, puis les compense (`Heading.java`, filtre de Kalman). La précision estimée du cap
   s'affiche à côté du cap (« N 358° ±0,4° »). L'erreur de la boussole est gardée une journée ; le recalage survit à un
   passage de 3 minutes au plus dans la galerie ou une autre appli. Les touches de volume figent puis valident. Réglage fin à la main ; remise à zéro.
+  Dans le casque (BinoGVR), la boussole est trop perturbée : elle ne sert qu'au départ, et n'est plus écoutée après le premier recalage.
 - **Lieu d'observation** : hauteur au-dessus du sol (étage, tour) ; regarder depuis un autre lieu (BinoclAR).
 - **Sans réseau** (BinoclAR) : préparer un lieu à l'avance, recharger, effacer les données gardées.
 - **Copie de secours** (facultative) : `BINO_SECOURS=https://…/` dans `~/.gradle/gradle.properties` à la compilation. Si un

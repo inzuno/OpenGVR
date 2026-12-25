@@ -8,8 +8,8 @@ android {
         applicationId "org.opengvr.bino"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.2.3")
-        versionName "0.2.3"
+        versionCode versionCodeOf("0.2.4")
+        versionName "0.2.4"
         // Copie de secours des cartes (facultative) : adresse dans ~/.gradle/gradle.properties
         buildConfigField "String", "SECOURS", "\"${project.findProperty('BINO_SECOURS') ?: ''}\""
     }

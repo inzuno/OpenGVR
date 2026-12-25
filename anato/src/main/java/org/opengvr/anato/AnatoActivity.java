@@ -59,7 +59,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         // Essais à distance : s'afficher par-dessus l'écran verrouillé, sans le déverrouiller
-        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("essai", false) && android.os.Build.VERSION.SDK_INT >= 27) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra("essai", false) && android.os.Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -69,13 +69,13 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
         dog = prefs.getString("anato_chien", DOG_FIRST);
-        Model.coat = BuildConfig.DEBUG && getIntent().getBooleanExtra("pelage", false) ? Model.SHOWN : prefs.getInt(Model.COAT, Model.CLEAR);
-        if (BuildConfig.DEBUG && getIntent().hasExtra("femme")) who = getIntent().getBooleanExtra("femme", false) ? Body.WOMAN : Body.MAN;
-        if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
+        Model.coat = org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra("pelage", false) ? Model.SHOWN : prefs.getInt(Model.COAT, Model.CLEAR);
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("femme")) who = getIntent().getBooleanExtra("femme", false) ? Body.WOMAN : Body.MAN;
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("race")) {
             who = Body.CAT;
             race = getIntent().getStringExtra("race");
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("chien")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("chien")) {
             who = Body.DOG;
             dog = getIntent().getStringExtra("chien");
         }
@@ -401,10 +401,10 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         else view.postDelayed(() -> after(frame, r), 40);
     }
 
-    /** Essais à distance (version de test). */
+    /** Essais à distance (mode debug). */
     private void remote() {
         Intent i = getIntent();
-        if (!BuildConfig.DEBUG || remoteDone) return;
+        if (!org.opengvr.core.DebugMode.on(this) || remoteDone) return;
         remoteDone = true;
         // Rendu sans commandes, pour les planches de comparaison
         if (i.getBooleanExtra("nu", false)) for (View v : new View[]{top, tools, stages}) v.setVisibility(View.GONE);
@@ -904,7 +904,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(px(18), px(14), px(18), px(14));
         l.setBackground(back());
-        l.addView(text(BuildConfig.APP + " " + BuildConfig.VERSION_NAME, 19, 0xFFFFFFFF, true));
+        l.addView(text(BuildConfig.APP + " " + org.opengvr.core.DebugMode.version(this, BuildConfig.VERSION_NAME), 19, 0xFFFFFFFF, true));
         AlertDialog d = new AlertDialog.Builder(this).create();
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
@@ -930,6 +930,12 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             d.dismiss();
             if (tv) openSettings();
             else tvHelp();
+        });
+        boolean debug = org.opengvr.core.DebugMode.setting(this);
+        addWide(b, debug ? "⚡ Mode debug : oui" : "⚡ Mode debug : non", () -> {
+            org.opengvr.core.DebugMode.set(this, !debug);
+            d.dismiss();
+            openSettings();
         });
         addWide(b, "📖 Sources et licences", () -> {
             d.dismiss();

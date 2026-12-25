@@ -11,16 +11,16 @@ import java.util.Locale;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Journal des capteurs, dans les versions de test seulement : sert à régler le calcul du cap sur de vraies
- * mesures. Un seul fichier, dans les données privées de l'appli, remplacé à chaque lancement ; 15 minutes au plus.
+ * Journal des capteurs, en mode debug seulement : sert à régler le calcul du cap sur de vraies mesures. Un fichier
+ * par lancement (les cinq derniers sont gardés), sans position ; 15 minutes au plus.
  */
 final class SensorLog implements org.opengvr.core.SteadyTracker.Log {
     private PrintStream out;
     private final long end = System.currentTimeMillis() + 15 * 60000;
 
-    SensorLog(File dir) {
+    SensorLog(File file) {
         try {
-            out = new PrintStream(new BufferedOutputStream(new GZIPOutputStream(new FileOutputStream(new File(dir, "capteurs.gz"))), 1 << 16));
+            out = new PrintStream(new BufferedOutputStream(new GZIPOutputStream(new FileOutputStream(file)), 1 << 16));
         } catch (IOException e) {
             Log.w("Bino", "Journal", e);
         }

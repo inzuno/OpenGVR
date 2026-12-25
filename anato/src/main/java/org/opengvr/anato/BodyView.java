@@ -231,7 +231,7 @@ class BodyView extends GLSurfaceView implements GLSurfaceView.Renderer {
         float dt = last == 0 ? 0.016f : Math.min(0.08f, (now - last) / 1e9f);
         last = now;
         fps += (1 / dt - fps) * 0.05f;
-        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(fps) + " images/s, " + gl.triangles / 1000 + " k triangles, " + gl.calls() + " traces");
+        if (org.opengvr.core.DebugMode.active() && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(fps) + " images/s, " + gl.triangles / 1000 + " k triangles, " + gl.calls() + " traces");
         float k = 1 - (float) Math.exp(-dt * 7);
         if (Math.abs(spinV) > 0.01f && count == 0) {
             gYaw += spinV * dt;

@@ -10,8 +10,8 @@ android {
         applicationId "org.opengvr.anatom"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.1.0")
-        versionName "0.1.0"
+        versionCode versionCodeOf("0.1.1")
+        versionName "0.1.1"
         buildConfigField "boolean", "HEADSET", "false"
         buildConfigField "String", "APP", '"AnatoM"'
     }

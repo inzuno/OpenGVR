@@ -17,7 +17,7 @@ public class OpticsProvider extends ContentProvider {
             VrSettings.KEY_CHROMA, VrSettings.KEY_FOV, VrSettings.KEY_PREDICT, VrSettings.KEY_DPI,
             VrSettings.KEY_REVERSE, VrSettings.KEY_CTRL_DRIFT, VrSettings.KEY_CTRL_CAL,
             VrSettings.KEY_AR_43, VrSettings.KEY_CAM_TURNS,
-            VrSettings.KEY_CAM_LENS, VrSettings.KEY_CTRL_AUTO_BIAS, VrSettings.KEY_TV};
+            VrSettings.KEY_CAM_LENS, VrSettings.KEY_CTRL_AUTO_BIAS, VrSettings.KEY_TV, VrSettings.KEY_DEBUG};
 
     @Override
     public boolean onCreate() {
@@ -34,7 +34,8 @@ public class OpticsProvider extends ContentProvider {
                 Math.round(s.predictionSeconds * 1000), Math.round(s.dpiOverride), s.reverseLandscape ? 1 : 0,
                 Math.round(s.controllerDrift * 1000), s.controllerCalibrationSeconds,
                 s.arFormat43 ? 1 : 0, s.cameraTurns, s.cameraLens,
-                s.controllerAutoBias ? 1 : 0, org.opengvr.core.tv.TvLink.local(getContext()) ? 1 : 0});
+                s.controllerAutoBias ? 1 : 0, org.opengvr.core.tv.TvLink.local(getContext()) ? 1 : 0,
+                DebugMode.local(getContext()) ? 1 : 0});
         return c;
     }
 
@@ -53,9 +54,14 @@ public class OpticsProvider extends ContentProvider {
         throw new UnsupportedOperationException();
     }
 
-    /** Seul réglage modifiable depuis une autre application OpenGVR : la diffusion sur la télé. */
+    /** Réglages modifiables depuis une autre application OpenGVR : la diffusion sur la télé et le mode debug. */
     @Override
     public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+        Boolean debug = values == null ? null : values.getAsBoolean(VrSettings.KEY_DEBUG);
+        if (debug != null) {
+            DebugMode.setLocal(getContext(), debug);
+            return 1;
+        }
         Boolean on = values == null ? null : values.getAsBoolean(VrSettings.KEY_TV);
         if (on == null) return 0;
         org.opengvr.core.tv.TvLink.setLocal(getContext(), on);

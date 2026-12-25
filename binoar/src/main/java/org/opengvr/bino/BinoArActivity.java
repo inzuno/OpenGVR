@@ -146,9 +146,8 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 }
             });
             scene.heading.driftNoise = 0.001;
-            if (BuildConfig.DEBUG) {
-                sensorLog = new SensorLog(getFilesDir());
-                steady.log = sensorLog;
+            if (org.opengvr.core.DebugMode.on(this)) {
+                startSensorLog();
             }
         } else {
             tracker = new HeadTracker(this);
@@ -167,7 +166,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         if (!perms.isEmpty()) {
             requestPermissions(perms.toArray(new String[0]), 7);
         }
-        if (BuildConfig.DEBUG) {
+        if (org.opengvr.core.DebugMode.on(this)) {
             Net.outage = getIntent().hasExtra("panne");
             debugExtras(getIntent());
         }
@@ -378,6 +377,23 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         super.onPause();
     }
 
+    /** Mode debug : enregistre les capteurs, pour régler le calcul du cap sur de vraies mesures. */
+    private void startSensorLog() {
+        if (steady != null && sensorLog == null) {
+            sensorLog = new SensorLog(org.opengvr.core.DebugMode.newLog(this, "capteurs", ".gz", 5));
+            steady.log = sensorLog;
+        }
+    }
+
+    private void stopSensorLog() {
+        SensorLog l = sensorLog;
+        sensorLog = null;
+        if (l != null) {
+            steady.log = null;
+            l.close();
+        }
+    }
+
     private boolean tracking;
     private final Runnable stopTracking = () -> {
         if (steady != null) {
@@ -392,9 +408,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     protected void onDestroy() {
         ui.removeCallbacks(stopTracking);
         stopTracking.run();
-        if (sensorLog != null) {
-            sensorLog.close();
-        }
+        stopSensorLog();
         engine.release();
         super.onDestroy();
     }
@@ -809,7 +823,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         settingsTitle = text(22, BLUE);
         box.addView(header(settingsTitle, () -> settingsPanel.setVisibility(View.GONE)));
         TextView version = text(11, Color.argb(150, 255, 255, 255));
-        version.setText("BinoclAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " test · " + BuildConfig.BUILD_ID + " · "
+        version.setText("BinoclAR " + BuildConfig.VERSION_NAME + (org.opengvr.core.DebugMode.on(this) ? " debug · " + BuildConfig.BUILD_ID + " · "
                 + BuildConfig.BUILD_DATE : ""));
         box.addView(version);
         settingsRows = column();
@@ -1446,6 +1460,18 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                     engine.clearData();
                     settingsPanel.setVisibility(View.GONE);
                 }).show());
+
+        section("Dépannage");
+        boolean debug = org.opengvr.core.DebugMode.setting(this);
+        row("Mode debug (journal des capteurs)", debug ? "oui" : "non", () -> {
+            org.opengvr.core.DebugMode.set(this, !debug);
+            if (debug) {
+                stopSensorLog();
+            } else {
+                startSensorLog();
+            }
+            showOptions();
+        });
 
         TextView credits = text(12, Color.argb(170, 255, 255, 255));
         credits.setText("Lieux : © contributeurs OpenStreetMap (ODbL). Relief : IGN (France, Licence Ouverte), Mapzen Terrain Tiles (SRTM, EU-DEM, USGS et autres).\n"

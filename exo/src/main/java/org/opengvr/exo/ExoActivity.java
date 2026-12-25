@@ -62,7 +62,7 @@ public class ExoActivity extends Activity implements ExoScene.Host, GearVrContro
         sound = new Sound(this);
         if (debug("mute")) sound.mute = true;
         scene = new ExoScene(this, sound, controller, settings, this);
-        if (BuildConfig.DEBUG && getIntent().hasExtra("ar")) profile.set("r_ar", getIntent().getIntExtra("ar", 1));
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("ar")) profile.set("r_ar", getIntent().getIntExtra("ar", 1));
         settings.cameraLens = lens();
         settings.arFormat43 = Settings.value(profile, "cam43") == 1;
         applySettings();
@@ -79,12 +79,12 @@ public class ExoActivity extends Activity implements ExoScene.Host, GearVrContro
     }
 
     private boolean debug(String extra) {
-        return BuildConfig.DEBUG && getIntent().getBooleanExtra(extra, false);
+        return org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra(extra, false);
     }
 
     /** Essais à distance (version de test) : mission, démonstration automatique, page de menu. */
     private void remote(Intent i) {
-        if (!BuildConfig.DEBUG) return;
+        if (!org.opengvr.core.DebugMode.on(this)) return;
         if (i.getBooleanExtra("still", false)) scene.opt.vibration = false;
         scene.fixedHead = i.getBooleanExtra("flat", false);
         scene.demo = i.getBooleanExtra("demo", false);
@@ -261,7 +261,7 @@ public class ExoActivity extends Activity implements ExoScene.Host, GearVrContro
             c.difficulty = 0;
             c.loadout = new int[]{0, 1, 2};
         }
-        if (scene.demo && BuildConfig.DEBUG && getIntent().hasExtra("loadout")) c.loadout = new int[]{getIntent().getIntExtra("loadout", 0)};
+        if (scene.demo && org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("loadout")) c.loadout = new int[]{getIntent().getIntExtra("loadout", 0)};
         sound.arena = arena;
         sound.mixer.restartMusic();
         recenter();

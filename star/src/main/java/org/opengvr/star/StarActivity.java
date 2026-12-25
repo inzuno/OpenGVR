@@ -150,22 +150,22 @@ public class StarActivity extends Activity implements StarScene.Listener, GearVr
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         showMenu();
-        if (BuildConfig.DEBUG && getIntent().hasExtra("observe")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("observe")) {
             // Essai à distance : observation directe dans la vue donnée
             int v = getIntent().getIntExtra("observe", 0);
             prefs.edit().putInt("star_view", v).apply();
             applyOptions();
             startObserve();
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("search")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("search")) {
             // Essai à distance : comme si l'on avait dit ce nom
             String q = getIntent().getStringExtra("search");
             ui.postDelayed(() -> voiceResult(java.util.Collections.singletonList(q)), 7000);
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("tour")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("tour")) {
             ui.postDelayed(this::showTour, 7000);
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("visit")) {
             int d = getIntent().getIntExtra("visit", 0);
             hideMenus();
             scene.post(() -> scene.travelTo(d));

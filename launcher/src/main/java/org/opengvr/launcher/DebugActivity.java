@@ -127,7 +127,7 @@ public class DebugActivity extends Activity implements GearVrController.Listener
 
     private void openLog() {
         try {
-            File dir = new File(getFilesDir(), "tests");
+            File dir = new File(getExternalFilesDir(null) != null ? getExternalFilesDir(null) : getFilesDir(), "tests");
             dir.mkdirs();
             String name = "test_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.FRANCE).format(new Date()) + ".txt";
             log = new FileWriter(new File(dir, name));

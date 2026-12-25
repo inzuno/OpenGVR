@@ -133,10 +133,10 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         buildUi();
         scene.visitPointing = false;
         scene.post(scene::startObserve);
-        if (BuildConfig.DEBUG) {
+        if (org.opengvr.core.DebugMode.on(this)) {
             debugExtras();
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("visit")) {
             int d = getIntent().getIntExtra("visit", 0);
             ui.postDelayed(() -> travel(d), 1500);
         }
@@ -1054,7 +1054,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         settingsTitleView.setText(nt(title));
         settingsTitleView.setTextColor(col(Color.rgb(150, 195, 255)));
         // Version signée : le numéro suffit ; version de test : commit et date pour savoir ce qui tourne
-        settingsVersion.setText(BuildConfig.DEBUG ? "StarAR " + BuildConfig.VERSION_NAME + " test · "
+        settingsVersion.setText(org.opengvr.core.DebugMode.on(this) ? "StarAR " + BuildConfig.VERSION_NAME + " debug · "
                 + BuildConfig.BUILD_ID + " · " + BuildConfig.BUILD_DATE : "StarAR " + BuildConfig.VERSION_NAME);
         settingsVersion.setTextColor(col(Color.argb(150, 255, 255, 255)));
         settingsRows.removeAllViews();
@@ -1207,6 +1207,13 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         row("Je vise l'étoile Polaire (centre de l'écran)", null, () -> calibrate(false));
         row("Je vise le nord (approximatif)", null, () -> calibrate(true));
         row("Étalonner sur un tour (facultatif)", Turn.value(scene.heading.scale()), this::startSpin);
+
+        section("Dépannage");
+        boolean debug = org.opengvr.core.DebugMode.setting(this);
+        row("Mode debug", debug ? "oui" : "non", () -> {
+            org.opengvr.core.DebugMode.set(this, !debug);
+            showOptions();
+        });
     }
 
     // --- Étalonnage sur un tour : le même point réel avant et après donne l'erreur du gyroscope ---

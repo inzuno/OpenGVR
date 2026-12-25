@@ -113,11 +113,11 @@ public class BlasterActivity extends Activity implements Game.Listener, GearVrCo
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         showMenu();
-        if (BuildConfig.DEBUG && getIntent().hasExtra("start_level")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("start_level")) {
             // Essai à distance (version de test) : démarre directement une planète
             start(getIntent().getIntExtra("start_level", 0), true);
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("visit")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("visit")) {
             // Essai à distance : voyage direct vers une destination de la visite
             int d = getIntent().getIntExtra("visit", 0);
             hideMenus();

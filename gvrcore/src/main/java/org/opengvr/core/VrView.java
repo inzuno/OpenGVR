@@ -16,7 +16,7 @@ public class VrView extends GLSurfaceView {
 
     public VrView(Context context, VrScene scene, VrSettings settings) {
         super(context);
-        // Essais à distance (versions de test) : s'afficher par-dessus l'écran verrouillé, sans le déverrouiller
+        // Essais à distance (mode debug) : s'afficher par-dessus l'écran verrouillé, sans le déverrouiller
         if (debuggable() && ((android.app.Activity) context).getIntent().getBooleanExtra("essai", false)
                 && android.os.Build.VERSION.SDK_INT >= 27) {
             ((android.app.Activity) context).setShowWhenLocked(true);
@@ -124,15 +124,14 @@ public class VrView extends GLSurfaceView {
     }
 
     private boolean debuggable() {
-        return getContext() instanceof android.app.Activity
-                && (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        return getContext() instanceof android.app.Activity && DebugMode.on(getContext());
     }
 
     private void startTv() {
         if (renderer.tv != null) {
             return;
         }
-        // Essais (versions de test) : « tv » = hôte:port, oui ou non, sans toucher au réglage enregistré
+        // Essais (mode debug) : « tv » = hôte:port, oui ou non, sans toucher au réglage enregistré
         String test = null;
         if (debuggable()) {
             test = ((android.app.Activity) getContext()).getIntent().getStringExtra("tv");

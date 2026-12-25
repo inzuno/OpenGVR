@@ -242,7 +242,7 @@ final class ExoScene implements VrScene, Sim.Out {
         float real = last == 0 ? 0.016f : Math.min(0.1f, (now - last) / 1e9f);
         last = now;
         frameMs += (real * 1000 - frameMs) * 0.05f;
-        if (BuildConfig.DEBUG && (int) (time / 4) != (int) ((time + real) / 4)) android.util.Log.i("ExoGVR", String.format("%.1f ms/image, %d ennemis, %d débris", frameMs, sim == null ? 0 : sim.enemies.size(), sim == null ? 0 : sim.debris.size()));
+        if (org.opengvr.core.DebugMode.active() && (int) (time / 4) != (int) ((time + real) / 4)) android.util.Log.i("ExoGVR", String.format("%.1f ms/image, %d ennemis, %d débris", frameMs, sim == null ? 0 : sim.enemies.size(), sim == null ? 0 : sim.debris.size()));
         time += real;
         List<Runnable> todo;
         synchronized (queue) {

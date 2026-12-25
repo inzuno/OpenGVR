@@ -141,3 +141,14 @@ AnatoM (sans casque) n'a que le pelage, les sources et les licences.
   inclinaison et champ ; une copie est enregistrée, l'original ne change pas. Corbeille : 30 jours (Android 11 et plus).
 - BinoGVR : gâchette = fiche ; gâchette tenue = jumelles ; glisser haut / bas = grossissement ; avant / arrière =
   caméra ou relief 3D ; Retour = menu.
+
+## Mode debug (toutes les applis)
+
+Désactivé par défaut ; remplace les versions « Debug » à part (`DebugMode.java` dans gvrcore).
+
+- Applis du casque : un seul réglage pour toutes, OpenGVR › Configuration › **Mode debug** (aussi dans AnatoGVR, hors casque).
+- BinoclAR, StarAR, AnatoM : chacune le sien, en bas de ses réglages.
+- Activé : commandes d'essai par `adb shell am start … --ez/--ei/--ef`, mesures dans le journal Android, numéro de
+  compilation affiché. BinoclAR enregistre aussi ses capteurs : `Android/data/org.opengvr.binoar/files/journaux/` (cinq
+  derniers lancements, 15 minutes au plus chacun, sans la position), lisible par `adb pull`.
+- Coupé : les commandes d'essai sont ignorées. Les compilations `assembleDebug` sont toujours en mode debug.

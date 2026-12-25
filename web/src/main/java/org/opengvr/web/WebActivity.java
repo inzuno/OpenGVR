@@ -163,7 +163,7 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
 
         createSession();
-        String test = BuildConfig.DEBUG ? getIntent().getStringExtra("test_text") : null;
+        String test = org.opengvr.core.DebugMode.on(this) ? getIntent().getStringExtra("test_text") : null;
         if (test != null) {
             // Essai de la saisie à distance (version de test) : champ de texte, tape dessus, texte
             session.loadUri("data:text/html;charset=utf-8,<body style='background:%23fff'><input id=i style='font-size:80px;width:90%25;margin-top:40px'>");
@@ -180,7 +180,7 @@ public class WebActivity extends Activity implements CinemaScene.Callbacks, Gear
             }
             return;
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("test_answer_ms")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("test_answer_ms")) {
             // Essai à distance d'une invite : réponse automatique (0 = premier choix) après un délai
             int choice = getIntent().getIntExtra("test_choice", 0);
             ui.postDelayed(() -> {

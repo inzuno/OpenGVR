@@ -61,7 +61,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         // Essais à distance : s'afficher par-dessus l'écran verrouillé, sans le déverrouiller
-        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("essai", false) && android.os.Build.VERSION.SDK_INT >= 27) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra("essai", false) && android.os.Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -77,12 +77,12 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
         dog = prefs.getString("anato_chien", AnatoActivity.DOG_FIRST);
-        Model.coat = BuildConfig.DEBUG && getIntent().getBooleanExtra("pelage", false) ? Model.SHOWN : prefs.getInt(Model.COAT, Model.CLEAR);
-        if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
+        Model.coat = org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra("pelage", false) ? Model.SHOWN : prefs.getInt(Model.COAT, Model.CLEAR);
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("race")) {
             who = Body.CAT;
             race = getIntent().getStringExtra("race");
         }
-        if (BuildConfig.DEBUG && getIntent().hasExtra("chien")) {
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("chien")) {
             who = Body.DOG;
             dog = getIntent().getStringExtra("chien");
         }
@@ -91,7 +91,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         sheet.setPlacement(1.06f, 1.75f, 0.02f);
         sheet.yawDeg = -37;
         sheet.setVisible(false);
-        flat = BuildConfig.DEBUG && getIntent().getBooleanExtra("flat", false);
+        flat = org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra("flat", false);
         vrView = new VrView(this, this, settings);
         setContentView(vrView);
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -114,8 +114,8 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
                     boolean frame = model == null || model.body.who != f || model.body.animal();
                     model = m;
                     if (frame) whole();
-                    if (BuildConfig.DEBUG && getIntent().hasExtra("couche")) setStage(getIntent().getIntExtra("couche", 0));
-                    if (BuildConfig.DEBUG && getIntent().hasExtra("cherche")) {
+                    if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("couche")) setStage(getIntent().getIntExtra("couche", 0));
+                    if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("cherche")) {
                         java.util.List<Body.Part> l = texts.search(m.body, getIntent().getStringExtra("cherche"));
                         if (!l.isEmpty()) {
                             m.stage = m.stageFor(l.get(0));
@@ -124,7 +124,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
                         }
                     }
                     refresh();
-                    if (BuildConfig.DEBUG && getIntent().hasExtra("fiche")) after = getIntent().hasExtra("systeme") ? () -> showSystem(getIntent().getIntExtra("systeme", 0)) : this::showRace;
+                    if (org.opengvr.core.DebugMode.on(this) && getIntent().hasExtra("fiche")) after = getIntent().hasExtra("systeme") ? () -> showSystem(getIntent().getIntExtra("systeme", 0)) : this::showRace;
                     if (after != null) after.run();
                     after = null;
                 });
@@ -434,7 +434,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         }
         gl.set(model);
         gl.update(dt);
-        if (BuildConfig.DEBUG && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(vrView.getRenderer().fps) + " images/s, " + gl.triangles / 1000 + " k triangles, " + gl.calls() + " traces");
+        if (org.opengvr.core.DebugMode.active() && now / 3_000_000_000L != (now - (long) (dt * 1e9)) / 3_000_000_000L) android.util.Log.i("AnatoGVR", Math.round(vrView.getRenderer().fps) + " images/s, " + gl.triangles / 1000 + " k triangles, " + gl.calls() + " traces");
     }
 
     @Override

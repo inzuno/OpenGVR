@@ -616,6 +616,13 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                 this::openControllerSettings));
         page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DebugActivity.class))));
+        boolean debug = org.opengvr.core.DebugMode.setting(this);
+        page.tiles.add(new MenuPanel.Tile("Mode debug", debug ? "Activé pour toutes les applis du casque" : "Désactivé (journaux et commandes d'essai)", null,
+                debug ? COLOR_APP : COLOR_TOOL, () -> {
+            org.opengvr.core.DebugMode.set(this, !debug);
+            stack.pop();
+            openConfiguration();
+        }));
         page.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette, pavé et boutons du casque, en direct", null, COLOR_TOOL,
                 () -> launch(new Intent(this, org.opengvr.core.DiagnosticVrActivity.class))));
         page.tiles.add(new MenuPanel.Tile("Diagnostic hors casque", "Version écran du téléphone", null, COLOR_TOOL,
@@ -916,8 +923,8 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         panel.draw(page, stack.size() > 1, hover, footer);
         Bitmap copy = panel.getBitmap().copy(Bitmap.Config.ARGB_8888, false);
         scene.updateMenu(copy);
-        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("dump_menu", false)) {
-            // Vérification à distance de la mise en page (version de test uniquement) :
+        if (org.opengvr.core.DebugMode.on(this) && getIntent().getBooleanExtra("dump_menu", false)) {
+            // Vérification à distance de la mise en page (mode debug uniquement) :
             // adb shell am start -n …/.LauncherActivity --ez dump_menu true
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(
                     new java.io.File(getExternalFilesDir(null), "menu.png"))) {

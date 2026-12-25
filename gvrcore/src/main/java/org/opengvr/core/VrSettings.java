@@ -32,6 +32,7 @@ public class VrSettings {
     public static final String KEY_CAM_LENS = "gvr_cam_lens";
     public static final String KEY_CTRL_AUTO_BIAS = "gvr_ctrl_auto_bias";
     public static final String KEY_TV = "gvr_tv";
+    public static final String KEY_DEBUG = "gvr_debug";
 
     /** Fonds possibles de la scène cinéma. */
     public static final int BG_GRID = 0, BG_BLACK = 1, BG_GREY = 2, BG_WHITE = 3, BG_COLOR = 4, BG_CAMERA = 5;

@@ -23,6 +23,7 @@
     <application
         android:label="@string/app_label"
         android:icon="@drawable/ic_launcher"
+        android:enableOnBackInvokedCallback="false"
         android:allowBackup="true">
         <provider android:name="org.opengvr.core.OpticsProvider" tools:node="remove" />
         <service android:name="org.opengvr.core.VrListener" tools:node="remove" />

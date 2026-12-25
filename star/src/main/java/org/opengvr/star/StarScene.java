@@ -110,6 +110,8 @@ public class StarScene implements VrScene {
     public volatile double latitude = 48.85, longitude = 2.35;
     /** Déclinaison magnétique (degrés, est positif). */
     public volatile float declination;
+    /** Sur l'écran du téléphone (StarAR) : image de la caméra centrée, sans l'écart entre les yeux du casque. */
+    public boolean phone;
     /** Cap réel du regard mesuré par la boussole (degrés, NaN si inconnu) et heure de la mesure. */
     public volatile float compassAzimuth = Float.NaN;
     public volatile long compassTimeMs;
@@ -853,7 +855,7 @@ public class StarScene implements VrScene {
         Matrix.multiplyMM(skyView, 0, rotView, 0, skyToWorld, 0);
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         if (ar && passthrough != null && passthrough.isEnabled()) {
-            passthrough.draw(eye, proj);
+            passthrough.draw(phone ? -1 : eye, proj);
             GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         }
         boolean overlay = viewMode != VIEW_AR;
@@ -1190,7 +1192,7 @@ public class StarScene implements VrScene {
         if (passthrough != null && passthrough.isEnabled()) {
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
-            passthrough.draw(eye, projection);
+            passthrough.draw(phone ? -1 : eye, projection);
             GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         }
         float[] end = {aimO[0] + aimD[0] * 12, aimO[1] + aimD[1] * 12, aimO[2] + aimD[2] * 12};

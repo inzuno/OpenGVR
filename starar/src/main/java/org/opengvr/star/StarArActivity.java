@@ -89,6 +89,7 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
         // Pas de manette ici : l'objet existe mais n'est jamais connecté
         scene = new StarScene(new GearVrController(this), this);
         passthrough = new PassthroughLayer(this);
+        scene.phone = true;
         scene.setPassthrough(passthrough, settings);
         scene.setContext(this);
         scene.addCardinals(new String[]{"N", "NE", "E", "SE", "S", "SW", "W", "NW"});
@@ -860,11 +861,11 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
 
     @Override
     protected void onPause() {
-        scene.releaseCamera();
         sensors.unregisterListener(this);
         tracker.stop();
         ui.removeCallbacks(refresh);
         glView.onPause();
+        scene.releaseCamera();   // dessin arrêté : plus rien ne rouvrira la caméra
         super.onPause();
     }
 

@@ -16,7 +16,7 @@ public final class Icons {
             VIDEO = 15, PANORAMA = 16, IMAGE = 17, DESKTOP = 18, PHONE = 19, GALAXY = 20, COMET = 21,
             KEYBOARD = 22, HOME = 23, COMPASS = 24, TRASH = 25, BELL = 26, BELL_OFF = 27, VIBRATE = 28,
             SPEAKER = 29, SPEAKER_LOW = 30, SUN = 31, PLUS = 32, TIMER = 33, GAMEPAD = 34, GUN = 35,
-            SHIELD = 36, WARNING = 37;
+            SHIELD = 36, WARNING = 37, RECAL = 38, MOUNTAIN = 39, SEARCH = 40;
 
     private Icons() {
     }
@@ -62,6 +62,9 @@ public final class Icons {
             case 0x1F52B: return GUN;
             case 0x1F6E1: return SHIELD;
             case 0x26A0: return WARNING;
+            case 0x2316: return RECAL;
+            case 0x26F0: return MOUNTAIN;
+            case 0x1F50D: return SEARCH;
             default: return -1;
         }
     }
@@ -178,6 +181,28 @@ public final class Icons {
                 c.drawPath(path, p);
                 c.drawLine(12, 18.5f, 12, 22, p);
                 c.drawLine(8.5f, 22, 15.5f, 22, p);
+                break;
+            case RECAL:
+                // Cible (amer virtuel figé) et cercle décalé (amer réel, pas encore dessous)
+                c.drawCircle(9.5f, 13.5f, 5, p);
+                c.drawCircle(9.5f, 13.5f, 1.3f, f);
+                c.drawLine(9.5f, 5.5f, 9.5f, 8.5f, p);
+                c.drawLine(9.5f, 18.5f, 9.5f, 21.5f, p);
+                c.drawLine(1.5f, 13.5f, 4.5f, 13.5f, p);
+                c.drawCircle(14, 9.5f, 7.8f, p);
+                break;
+            case MOUNTAIN:
+                path.moveTo(1.5f, 20);
+                path.lineTo(9, 6);
+                path.lineTo(13.5f, 14);
+                path.lineTo(16, 10.5f);
+                path.lineTo(22.5f, 20);
+                path.close();
+                c.drawPath(path, p);
+                break;
+            case SEARCH:
+                c.drawCircle(10, 10, 6.5f, p);
+                c.drawLine(15, 15, 21, 21, p);
                 break;
             case STAR:
                 star(path, 12, 12.8f, 10, 4.2f);

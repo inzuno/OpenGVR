@@ -112,6 +112,51 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         wantedLens = kind;
     }
 
+    /**
+     * Zoom continu fait par le capteur (à la place du choix de l'objectif) et image plus définie ;
+     * le premier appel doit précéder init(). N'importe quel thread.
+     */
+    public void setZoom(float z) {
+        camera.targetHeight = 1080;
+        camera.setZoom(z);
+    }
+
+    /** Champ horizontal de l'objectif principal sans zoom (radians), correction comprise. */
+    public float mainHorizontalFov() {
+        return camera.mainFov * fovScale;
+    }
+
+    /** Permet les photos en pleine définition ; à appeler avant init(). */
+    public void enablePhoto() {
+        camera.photoEnabled = true;
+    }
+
+    /** Prend une photo redressée selon le sens de l'écran. @return faux si la caméra n'est pas prête */
+    public boolean takePhoto(PassthroughCamera.PhotoListener l) {
+        int turns = displayTurns >= 0 ? displayTurns : reverse ? 3 : 1;
+        return wanted && camera.running && camera.takePhoto((camera.sensorOrientation - turns * 90 + 360) % 360, l);
+    }
+
+    /** Rotation de la tête à un instant du capteur (thread GL) ; faux si l'historique ne le couvre pas. */
+    public boolean rotationAt(long timestampNs, float[] out) {
+        long keep = frameTimeNs;
+        frameTimeNs = timestampNs;
+        int i = captureIndex();
+        frameTimeNs = keep;
+        if (i < 0) {
+            return false;
+        }
+        System.arraycopy(histRot[i], 0, out, 0, 9);
+        return true;
+    }
+
+    /** Correction du champ de la caméra. */
+    public float fovScale() {
+        return fovScale;
+    }
+
+    private int fovSeen;
+
     /** Format de l'image : 4:3 ou 16:9 (n'importe quel thread ; appliqué à l'image suivante). */
     public void setFormat43(boolean f) {
         wantedFormat43 = f;
@@ -173,6 +218,10 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
                 camera.start(texture, size);
             }
         }
+        if (camera.fovVersion != fovSeen) {
+            fovSeen = camera.fovVersion;
+            geometryDirty = true;
+        }
         if (geometryDirty && texture != null) {
             geometryDirty = false;
             applyGeometry();
@@ -206,14 +255,8 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         }
     }
 
-    /**
-     * Comme draw(), mais l'image est posée dans la direction où regardait la tête quand elle a été
-     * prise : le décor réel reste fixe quand on tourne la tête, au lieu de traîner derrière.
-     */
-    public void drawStabilized(int eye, float[] view, float[] projection) {
-        if (!wanted || !camera.running) {
-            return;
-        }
+    /** Entrée de l'historique la plus proche de l'instant de la prise de vue, ou -1. */
+    private int captureIndex() {
         long now = android.os.SystemClock.elapsedRealtimeNanos(), target = frameTimeNs + latencyTrimMs * 1_000_000L;
         long age = now - target;
         if (frameTimeNs == 0 || age < 0 || age > 400_000_000L) {
@@ -228,6 +271,28 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
                 best = i;
             }
         }
+        return best;
+    }
+
+    /** Rotation de la tête (ou du téléphone) au moment où l'image affichée a été prise ; faux si inconnue. */
+    public boolean captureRotation(float[] out) {
+        int i = wanted && camera.running ? captureIndex() : -1;
+        if (i < 0) {
+            return false;
+        }
+        System.arraycopy(histRot[i], 0, out, 0, 9);
+        return true;
+    }
+
+    /**
+     * Comme draw(), mais l'image est posée dans la direction où regardait la tête quand elle a été
+     * prise : le décor réel reste fixe quand on tourne la tête, au lieu de traîner derrière.
+     */
+    public void drawStabilized(int eye, float[] view, float[] projection) {
+        if (!wanted || !camera.running) {
+            return;
+        }
+        int best = captureIndex();
         if (best < 0) {
             draw(eye, projection);
             return;
@@ -251,13 +316,13 @@ public class PassthroughLayer implements SurfaceTexture.OnFrameAvailableListener
         return DISTANCE;
     }
 
-    /** Dessine l'image de la caméra, fixée par rapport à la tête. */
+    /** Dessine l'image de la caméra, fixée par rapport à la tête ; eye = -1 : sans écart entre les yeux (téléphone). */
     public void draw(int eye, float[] projection) {
         if (!wanted || !camera.running) {
             return;
         }
         Matrix.setIdentityM(eyeView, 0);
-        Matrix.translateM(eyeView, 0, (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
+        Matrix.translateM(eyeView, 0, eye < 0 ? 0 : (eye == 0 ? 1 : -1) * IPD / 2, 0, 0);
         android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_DEPTH_TEST);
         quad.draw(eyeView, projection);
         android.opengl.GLES20.glEnable(android.opengl.GLES20.GL_DEPTH_TEST);

@@ -122,7 +122,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         hint.setVisible(false);
         scene.addPanel(label, true);
         scene.addPanel(hint, true);
-        scene.manualYaw = prefs.getFloat("bino_yaw", 0);
+        CompassMemory.load(prefs, scene.heading);
         scene.alignPitch = prefs.getFloat("bino_pitch", 0);
         applyOptions();
 
@@ -148,7 +148,8 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         }
         if (i.hasExtra("cap")) {
             scene.compassOn = false;
-            scene.manualYaw = scene.alignPitch = 0;
+            scene.alignPitch = 0;
+            scene.heading.landmark(SystemClock.uptimeMillis(), 0);
             testLook(i.getFloatExtra("cap", 0), i.getFloatExtra("site", 0));
         }
         if (i.hasExtra("vue")) scene.viewMode = i.getIntExtra("vue", 0);
@@ -225,7 +226,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
     protected void onResume() {
         super.onResume();
         vrView.onResume();
-        scene.resumeHeading();
+        scene.resumeHeading(scene.testHead == null);
         recal = 0;
         controller.connect();
         Sensor rv = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -303,7 +304,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         }
     };
 
-    // --- Photo (à relire dans BinoAR) ---
+    // --- Photo (à relire dans BinoclAR) ---
 
     private void photoSoon() {
         if (!PhotoStore.supported()) {
@@ -364,8 +365,9 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
                     return;
                 }
                 recal = 0;
-                prefs.edit().putFloat("bino_yaw", scene.manualYaw).putFloat("bino_pitch", scene.alignPitch).apply();
-                ui.post(() -> showHint(Finder.corrected(c)));
+                prefs.edit().putFloat("bino_pitch", scene.alignPitch).apply();
+                CompassMemory.save(prefs, scene.heading);
+                ui.post(() -> showHint(Finder.corrected(c, scene.heading)));
             }
         });
     }
@@ -398,7 +400,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         options.setValue(O_CRESTS, scene.showCrests ? "Oui" : "Non", -1);
         options.setValue(O_DIST, KM[d] + " km", -1);
         options.setValue(O_EYE, EYES[e] + " m", -1);
-        options.setValue(O_RESET, String.format(Locale.FRANCE, "cap %+.0f°", scene.manualYaw), -1);
+        options.setValue(O_RESET, String.format(Locale.FRANCE, "cap ±%.1f°", Math.min(99, scene.heading.sigma())), -1);
     }
 
     private void cycle(String key, int def, int count, int dir) {
@@ -417,8 +419,9 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
             case O_EYE: cycle("bino_eye", 0, EYES.length, dir); break;
             default:
                 scene.manualYaw = scene.alignPitch = 0;
-                scene.locked = false;
-                prefs.edit().remove("bino_yaw").remove("bino_pitch").apply();
+                scene.heading.reset();
+                CompassMemory.clear(prefs);
+                prefs.edit().remove("bino_pitch").apply();
                 break;
         }
         applyOptions();

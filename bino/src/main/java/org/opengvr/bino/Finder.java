@@ -88,7 +88,12 @@ final class Finder {
     }
 
     /** Compte rendu d'un recalage. */
-    static String corrected(float[] change) {
-        return String.format(Locale.FRANCE, "Recalé : cap %+.1f°, hauteur %+.1f°", change[0], change[1]);
+    static String corrected(float[] change, Heading h) {
+        String s = String.format(Locale.FRANCE, "Recalé : cap %+.1f°, hauteur %+.1f°", change[0], change[1]);
+        if (h.landmarks() > 1 && Math.abs(change[0]) > 4 * change[2] + 2) {
+            return s + "\nÉcart inhabituel : était-ce bien le bon lieu ?";
+        }
+        return h.landmarks() == 1 ? s + "\nUn 2e amer, dans une autre direction, corrige aussi la dérive"
+                : s + String.format(Locale.FRANCE, "\nDérive compensée : %.1f° par minute", Math.abs(h.drift()));
     }
 }

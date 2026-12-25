@@ -46,7 +46,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Photos de BinoAR ; aussi « Ouvrir avec » et « Partager » depuis la galerie -->
+        <!-- Photos de BinoclAR ; aussi « Ouvrir avec » et « Partager » depuis la galerie -->
         <activity
             android:name=".PhotoActivity"
             android:configChanges="orientation|screenSize|screenLayout|uiMode"

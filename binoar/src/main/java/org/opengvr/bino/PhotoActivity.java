@@ -31,7 +31,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 
-/** Photos de BinoAR : grille, puis photo avec les informations du paysage en superposition. */
+/** Photos de BinoclAR : grille, puis photo avec les informations du paysage en superposition. */
 public class PhotoActivity extends Activity implements PhotoView.Listener {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, FULL = ViewGroup.LayoutParams.MATCH_PARENT;
     private float dp;
@@ -408,7 +408,7 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
             askedPlace = true;
             new AlertDialog.Builder(this).setTitle("Position de la photo")
                     .setMessage("Aucune position lisible. Android la masque peut-être : autorisez l'accès aux photos pour vérifier. "
-                            + "BinoAR ne lit que la photo choisie.")
+                            + "BinoclAR ne lit que la photo choisie.")
                     .setPositiveButton("Autoriser", (d, w) -> requestPermissions(p, 11))
                     .setNegativeButton("Indiquer le lieu", (d, w) -> askWhere()).show();
             return;
@@ -655,7 +655,7 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
         stopAligning();
     }
 
-    /** Enregistre une copie dans les photos BinoAR ; l'original n'est pas modifié. */
+    /** Enregistre une copie dans les photos BinoclAR ; l'original n'est pas modifié. */
     private void saveImport() {
         if (around == null) {
             toast("Le paysage n'est pas encore calculé");
@@ -814,7 +814,7 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
                 + (data.places.isEmpty() ? "\nAucun nom dans cette photo : touchez Actualiser pour les retrouver" : ""));
     }
 
-    /** Petit bouton corbeille (seulement pour les photos de l'album BinoAR). */
+    /** Petit bouton corbeille (seulement pour les photos de l'album BinoclAR). */
     private Button trashButton() {
         Button b = button("", this::delete);
         android.text.SpannableString s = new android.text.SpannableString("\u00A0");
@@ -915,7 +915,7 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
                 } catch (IOException | RuntimeException e) {
                     // Photo d'une autre appli : Android interdit de la modifier, on en garde une copie corrigée
                     PhotoStore.insert(this, out, "BINO_");
-                    done = "Copie corrigée enregistrée dans vos photos BinoAR";
+                    done = "Copie corrigée enregistrée dans vos photos BinoclAR";
                 }
                 String t = done;
                 runOnUiThread(() -> toast(t));

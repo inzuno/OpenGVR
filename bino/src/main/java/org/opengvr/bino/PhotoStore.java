@@ -22,9 +22,11 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Enregistrement des photos annotées dans la galerie (dossier DCIM/BinoAR) et relecture. */
+/** Enregistrement des photos annotées dans la galerie (dossier DCIM/BinoclAR) et relecture. */
 final class PhotoStore {
-    private static final String FOLDER = "DCIM/BinoAR";
+    private static final String FOLDER = "DCIM/BinoclAR";
+    /** Dossier des photos prises quand l'appli s'appelait BinoAR. */
+    private static final String OLD_FOLDER = "DCIM/BinoAR";
 
     private PhotoStore() {
     }
@@ -138,9 +140,10 @@ final class PhotoStore {
     static List<Uri> list(Context c) {
         List<Uri> l = new ArrayList<>();
         try (Cursor q = c.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                new String[]{MediaStore.Images.Media._ID}, MediaStore.Images.Media.RELATIVE_PATH + " LIKE ? AND "
+                new String[]{MediaStore.Images.Media._ID}, "(" + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ? OR "
+                        + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?) AND "
                         + MediaStore.Images.Media.DISPLAY_NAME + " LIKE 'BINO%'",
-                new String[]{FOLDER + "%"}, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+                new String[]{FOLDER + "%", OLD_FOLDER + "%"}, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
             while (q != null && q.moveToNext()) {
                 l.add(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, q.getLong(0)));
             }

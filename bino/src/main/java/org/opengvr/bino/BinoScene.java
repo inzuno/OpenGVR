@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Le paysage annoté, commun à BinoGVR (casque) et BinoAR (téléphone) : image de la caméra ou relief en 3D,
+ * Le paysage annoté, commun à BinoGVR (casque) et BinoclAR (téléphone) : image de la caméra ou relief en 3D,
  * lignes de crête, noms des lieux, visée, guidage et recalage.
  */
 public class BinoScene implements VrScene {
@@ -53,12 +53,17 @@ public class BinoScene implements VrScene {
     public volatile float declination, compassAzimuth = Float.NaN;
     public volatile long compassTimeMs;
     public volatile boolean compassOn = true;
-    /** Correction du cap et de la hauteur trouvée par le recalage. */
+    /** Cap : gyroscope, boussole et amers visés réunis. */
+    final Heading heading = new Heading();
+    /** Retouche du cap à la main (oubliée au recalage suivant) ; correction de hauteur trouvée par le recalage. */
     public volatile float manualYaw, alignPitch;
-    /** Vrai après un recalage : le cap ne suit plus que le gyroscope, la boussole ne le dérange plus. */
-    public volatile boolean locked;
-    private float headingOffset;
-    private boolean headingKnown;
+    /** Dernière direction du suivi de tête, pour ne pas écouter la boussole pendant un mouvement rapide. */
+    private volatile double lastSeen = Double.NaN;
+
+    /** Rotation du décor à cet instant ; nulle quand la vue est tenue au doigt. */
+    private float yaw() {
+        return held ? 0 : (float) heading.angle(SystemClock.uptimeMillis()) + manualYaw;
+    }
 
     private volatile Panorama panorama, uploaded;
     private volatile boolean layoutDirty = true;
@@ -149,12 +154,14 @@ public class BinoScene implements VrScene {
         }
     }
 
-    /** Reprise de l'appli : le suivi a pu repartir de zéro, on relit la boussole. */
-    public void resumeHeading() {
+    /** Reprise de l'appli. @param restarted le suivi est reparti de zéro : cap à retrouver avec la boussole corrigée */
+    public void resumeHeading(boolean restarted) {
         paused = false;
         post(() -> {
-            headingKnown = false;
-            locked = false;
+            if (restarted) {
+                heading.restart();
+            }
+            lastSeen = Double.NaN;
             freezeOn = null;
         });
     }
@@ -163,24 +170,14 @@ public class BinoScene implements VrScene {
     volatile float[] testHead;
 
     // Vue tenue au doigt : le décor est tourné comme la carte (cap nul), le calage est repris ensuite
-    private float heldYaw, heldOffset;
-    private boolean held;
+    private volatile boolean held;
 
     public void holdHeading() {
-        if (!held) {
-            held = true;
-            heldYaw = manualYaw;
-            heldOffset = headingOffset;
-            manualYaw = headingOffset = 0;
-        }
+        held = true;
     }
 
     public void releaseHeading() {
-        if (held) {
-            held = false;
-            manualYaw = heldYaw;
-            headingOffset = heldOffset;
-        }
+        held = false;
     }
 
     // --- Recalage ---
@@ -221,7 +218,7 @@ public class BinoScene implements VrScene {
     /**
      * L'amer réel est sous le repère : calcule la correction. Thread GL.
      * @param pressed instant de l'appui (uptimeMillis) : la pose retenue est celle juste avant
-     * @return {changement de cap, changement de hauteur} en degrés, ou null si l'écart de hauteur est anormal
+     * @return {changement de cap, changement de hauteur, incertitude du cap avant} en degrés, ou null si l'écart de hauteur est anormal
      */
     public float[] validate(long pressed) {
         Place p = freezeOn;
@@ -233,10 +230,11 @@ public class BinoScene implements VrScene {
         if (r == null) {
             return null;
         }
-        float[] change = {(float) Geo.wrap(r[0] - headingOffset - manualYaw), r[1] - alignPitch};
-        manualYaw = (float) Geo.wrap(r[0] - headingOffset);
+        long now = SystemClock.uptimeMillis();
+        float[] change = {(float) Geo.wrap(r[0] - yaw()), r[1] - alignPitch, (float) heading.sigma()};
+        heading.landmark(now, r[0]);
+        manualYaw = 0;
         alignPitch = r[1];
-        locked = true;
         freezeOn = null;
         layoutDirty = true;
         return change;
@@ -264,7 +262,7 @@ public class BinoScene implements VrScene {
                     if (testHead != null || !passthrough.rotationAt(ns, h)) {
                         System.arraycopy(head, 0, h, 0, 9);
                     }
-                    Align.overlay(h, alignPitch, headingOffset + manualYaw, m);
+                    Align.overlay(h, alignPitch, yaw(), m);
                     photoView = m;
                 });
             }
@@ -275,7 +273,7 @@ public class BinoScene implements VrScene {
                     float[] m = photoView != null ? photoView : overlay.clone();
                     photoView = null;
                     cb.onPhoto(jpeg, jpeg == null ? null : PhotoData.of(panorama, m,
-                            (float) Math.tan(fov * passthrough.fovScale() / 2), locked));
+                            (float) Math.tan(fov * passthrough.fovScale() / 2), heading.landmarks() > 0));
                 });
             }
         });
@@ -335,7 +333,7 @@ public class BinoScene implements VrScene {
         if (freezeOn != null) {
             System.arraycopy(frozen, 0, overlay, 0, 9);
         } else {
-            Align.overlay(head, alignPitch, headingOffset + manualYaw, overlay);
+            Align.overlay(head, alignPitch, yaw(), overlay);
         }
         for (Runnable r : l) {
             r.run();
@@ -367,21 +365,34 @@ public class BinoScene implements VrScene {
         }
     }
 
-    /** Cap : écart entre le nord de la boussole et le « devant » du suivi de tête, lissé. */
+    /** Cap : la boussole retient la dérive du gyroscope (voir Heading). */
     private void heading(float dt) {
         float fx = -head[2], fy = -head[5], fz = -head[8];
-        if (!compassOn || held || locked && headingKnown || freezeOn != null || Float.isNaN(compassAzimuth)
-                || SystemClock.uptimeMillis() - compassTimeMs > 2000 || Math.abs(fy) > 0.8f) {
+        double seen = Math.toDegrees(Math.atan2(fx, -fz));
+        double speed = lastSeen == lastSeen ? Math.abs(Geo.wrap(seen - lastSeen)) / Math.max(0.005f, dt) : 1000;
+        lastSeen = seen;
+        // Boussole et image ne datent pas du même instant : inutilisable si l'on tourne vite
+        if (!compassOn || held || Float.isNaN(compassAzimuth) || SystemClock.uptimeMillis() - compassTimeMs > 500
+                || Math.abs(fy) > 0.8f || speed > 25) {
             return;
         }
-        double seen = Math.toDegrees(Math.atan2(fx, -fz));
-        float want = (float) Geo.wrap(compassAzimuth + declination - seen);
-        if (!headingKnown) {
-            headingOffset = want;
-            headingKnown = true;
-        } else {
-            headingOffset = (float) Geo.wrap(headingOffset + Geo.wrap(want - headingOffset) * Math.min(1, dt * 0.8f));
+        double az = compassAzimuth + declination;
+        heading.compass(SystemClock.uptimeMillis(), Geo.wrap(az - seen), az, Heading.COMPASS);
+    }
+
+    /** Intensité normale du champ magnétique ici (µT), ou 0 si inconnue. */
+    volatile float fieldStrength;
+
+    /** Nord magnétique vu par le suivi brut (BinoclAR) ; remplace la boussole filtrée du téléphone. */
+    void north(double az, float strength) {
+        if (!compassOn || held || lastSeen != lastSeen) {
+            return;
         }
+        double offset = Geo.wrap(declination - az);
+        // Champ trop fort ou trop faible : métal ou aimant tout près, mesure presque ignorée
+        double off = fieldStrength > 0 ? Math.abs(strength / fieldStrength - 1) : 0;
+        heading.compass(SystemClock.uptimeMillis(), offset, lastSeen + (heading.known() ? heading.angle(SystemClock.uptimeMillis()) : offset),
+                Heading.MAGNET * (off > 0.35 ? 6 : off > 0.15 ? 2 : 1));
     }
 
     private void aim() {

@@ -51,7 +51,7 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
   « Mon matériel » : boîtiers, objectifs, télescopes et oculaires enregistrés, champ couvert dessiné à l'échelle
   dans le ciel (rectangle pour une photo, cercle pour un oculaire) et aperçu du cadrage sur chaque astre. En vue
   « ciel seul », un doigt fait défiler le ciel ; le bouton aux flèches circulaires rend le suivi du téléphone.
-- **BinoAR** : on pointe le téléphone vers l'horizon et le paysage est nommé : sommets, cols, villages, lacs, châteaux,
+- **BinoclAR** : on pointe le téléphone vers l'horizon et le paysage est nommé : sommets, cols, villages, lacs, châteaux,
   phares, éoliennes… avec altitude et distance. Seul ce qui est vraiment visible est affiché (calcul du relief jusqu'à
   255 km, courbure de la Terre comprise), avec les lignes de crête. Zoom au pincement, recherche, guidage, relief en 3D,
   zones gardées pour servir sans réseau. **Recalage** : le lieu visé se fige à l'écran, on amène le vrai lieu dessous,
@@ -81,7 +81,7 @@ sans service Gear VR (S10 et plus récents), le pavé du casque n'est pas utilis
 - `star/` : StarGVR.
 - `starar/` : StarAR (reprend le code et les données de `star/`).
 - `bino/` : BinoGVR, et tout le calcul du paysage (relief, visibilité, lieux, recalage, photos).
-- `binoar/` : BinoAR (reprend le code de `bino/`). Données : © contributeurs OpenStreetMap (ODbL), IGN (Licence
+- `binoar/` : BinoclAR, anciennement BinoAR (reprend le code de `bino/`). Données : © contributeurs OpenStreetMap (ODbL), IGN (Licence
   Ouverte), Mapzen Terrain Tiles.
 
 ## Préparer le téléphone

@@ -61,7 +61,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * BinoAR : on pointe le téléphone vers l'horizon, les sommets, villages, lacs, phares… sont nommés sur
+ * BinoclAR : on pointe le téléphone vers l'horizon, les sommets, villages, lacs, phares… sont nommés sur
  * l'image. Pincer pour grossir, toucher un nom pour sa fiche, « Recalage » pour caler le décor virtuel sur
  * le réel.
  */
@@ -75,7 +75,10 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     private BinoScene scene;
     private BinoEngine engine;
     private Locator locator;
+    /** Suivi d'après le gyroscope brut ; ou celui d'Android si le téléphone n'a pas les capteurs (l'un des deux est nul). */
+    private SteadyTracker steady;
     private HeadTracker tracker;
+    private SensorLog sensorLog;
     private PassthroughLayer passthrough;
     private SensorManager sensors;
     private final float[] rotMatrix = new float[9];
@@ -119,8 +122,36 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         engine = new BinoEngine(this, this);
         locator = new Locator(this, this::onPlace);
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
-        tracker = new HeadTracker(this);
+        if (SteadyTracker.supported(this) && !getIntent().hasExtra("suivi_android")) {
+            steady = new SteadyTracker(this, new SteadyTracker.Listener() {
+                @Override
+                public void onNorth(double az, float strength) {
+                    scene.north(az, strength);
+                }
+
+                @Override
+                public void onSecond(double rate, double agitation) {
+                    // Main presque immobile pendant une seconde : ce qui tourne encore est la dérive
+                    if (agitation < 0.6 && !manual) {
+                        scene.heading.still(SystemClock.uptimeMillis(), rate);
+                    }
+                    SensorLog l = sensorLog;
+                    if (l != null) {
+                        l.note("cap %.2f suivi %.2f derive %.3f sigma %.2f", scene.aimAz, scene.heading.angle(SystemClock.uptimeMillis()),
+                                scene.heading.drift(), scene.heading.sigma());
+                    }
+                }
+            });
+            scene.heading.driftNoise = 0.001;
+            if (BuildConfig.DEBUG) {
+                sensorLog = new SensorLog(getFilesDir());
+                steady.log = sensorLog;
+            }
+        } else {
+            tracker = new HeadTracker(this);
+        }
         buildUi();
+        CompassMemory.load(prefs, scene.heading);
         applyOptions();
         List<String> perms = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -148,7 +179,8 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         if (i.hasExtra("cap")) {
             testAim = new float[]{i.getFloatExtra("cap", 0), i.getFloatExtra("site", 0)};
             scene.compassOn = false;
-            scene.manualYaw = scene.alignPitch = 0;
+            scene.alignPitch = 0;
+            scene.heading.landmark(SystemClock.uptimeMillis(), 0);
         }
         if (i.hasExtra("de")) {
             range.set(i.getFloatExtra("de", 0), i.getFloatExtra("a", 1));
@@ -178,6 +210,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             ui.postDelayed(() -> testAim = new float[]{testAim[0] + 3, testAim[1] + 0.5f}, t + 1500);
             if (i.hasExtra("valide")) ui.postDelayed(() -> validateRecal(SystemClock.uptimeMillis()), t + 4000);
         }
+        if (i.hasExtra("etalonnage")) ui.postDelayed(this::startCalibration, 9000);
         if (i.hasExtra("photo")) ui.postDelayed(this::takePhoto, 10000);
         if (i.hasExtra("reglages")) ui.postDelayed(this::showOptions, 2000);
     }
@@ -204,7 +237,9 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     }
 
     private void moveTo(double lat, double lon) {
-        scene.declination = new GeomagneticField((float) lat, (float) lon, 0, System.currentTimeMillis()).getDeclination();
+        GeomagneticField f = new GeomagneticField((float) lat, (float) lon, 0, System.currentTimeMillis());
+        scene.declination = f.getDeclination();
+        scene.fieldStrength = f.getFieldStrength() / 1000;
         engine.moveTo(lat, lon);
     }
 
@@ -276,7 +311,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
 
     @Override
     public void onAccuracyChanged(Sensor s, int accuracy) {
-        if (s.getType() == Sensor.TYPE_MAGNETIC_FIELD && accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW && !scene.locked
+        if (s.getType() == Sensor.TYPE_MAGNETIC_FIELD && accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW && scene.heading.landmarks() == 0
                 && located && testAim == null) {
             showHint("Boussole imprécise : dessinez un 8 avec le téléphone, ou faites un recalage");
         }
@@ -286,12 +321,21 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     protected void onResume() {
         super.onResume();
         applyRotation();
-        tracker.start();
-        scene.resumeHeading();
+        ui.removeCallbacks(stopTracking);
+        boolean restarted = !tracking && testAim == null;
+        if (steady != null) {
+            steady.start();
+        } else {
+            tracker.start();
+        }
+        tracking = true;
+        scene.resumeHeading(restarted);
         for (int t : new int[]{Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_MAGNETIC_FIELD}) {
             Sensor s = sensors.getDefaultSensor(t);
             if (s != null && t == Sensor.TYPE_ROTATION_VECTOR) {
-                sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
+                if (steady == null) {
+                    sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
+                }
             } else if (s != null) {
                 sensors.registerListener(accuracyOnly, s, SensorManager.SENSOR_DELAY_NORMAL);
             }
@@ -318,7 +362,9 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         scene.pause();
         sensors.unregisterListener(this);
         sensors.unregisterListener(accuracyOnly);
-        tracker.stop();
+        // Passage par la galerie ou une autre appli : le suivi continue un moment, le recalage n'est pas perdu
+        ui.postDelayed(stopTracking, 180000);
+        CompassMemory.save(prefs, scene.heading);
         locator.stop();
         ui.removeCallbacks(refresh);
         glView.onPause();
@@ -326,15 +372,34 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         super.onPause();
     }
 
+    private boolean tracking;
+    private final Runnable stopTracking = () -> {
+        if (steady != null) {
+            steady.stop();
+        } else {
+            tracker.stop();
+        }
+        tracking = false;
+    };
+
     @Override
     protected void onDestroy() {
+        ui.removeCallbacks(stopTracking);
+        stopTracking.run();
+        if (sensorLog != null) {
+            sensorLog.close();
+        }
         engine.release();
         super.onDestroy();
     }
 
     private void applyRotation() {
         int rot = getWindowManager().getDefaultDisplay().getRotation();
-        tracker.setDisplayRotation(rot);
+        if (steady != null) {
+            steady.setDisplayRotation(rot);
+        } else {
+            tracker.setDisplayRotation(rot);
+        }
         passthrough.setDisplayRotation(rot);
         // L'écart entre la caméra et les capteurs dépend du sens de tenue : une hauteur par orientation
         if (testAim == null) {
@@ -350,6 +415,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         scene.post(scene::cancelFreeze);
+        scene.heading.turned();
         applyRotation();
         layoutForOrientation();
     }
@@ -359,6 +425,8 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     public void onBackPressed() {
         if (scene.isFrozen()) {
             cancelRecal();
+        } else if (step > 0) {
+            stopCalibration();
         } else if (settingsPanel.getVisibility() == View.VISIBLE) {
             settingsPanel.setVisibility(View.GONE);
         } else if (sheet.getVisibility() == View.VISIBLE) {
@@ -405,6 +473,18 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
 
     @Override
     public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        // Calage : les deux touches de volume figent puis valident, sans toucher l'écran
+        boolean volume = code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || code == android.view.KeyEvent.KEYCODE_VOLUME_UP;
+        if (volume && (scene.isFrozen() || step > 0)) {
+            if (e.getRepeatCount() == 0) {
+                if (scene.isFrozen()) {
+                    validateRecal(e.getEventTime());
+                } else {
+                    startRecal(null);
+                }
+            }
+            return true;
+        }
         // Volume bas : déclencheur, comme dans l'appareil photo
         if (code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN && scene.viewMode == BinoScene.VIEW_AR && !scene.isFrozen()) {
             if (e.getRepeatCount() == 0) {
@@ -436,6 +516,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 showHint("Visez d'abord un lieu affiché (un sommet bien net, par exemple)");
                 return;
             }
+            frozenAz = p.az;
             scene.freeze(p);
             ui.post(this::layoutForOrientation);
         });
@@ -449,13 +530,84 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 showHint("Hauteur trop différente : est-ce bien le même lieu ?");
                 return;
             }
-            Log.i("Bino", String.format(Locale.ROOT, "Recalage : cap %+.3f hauteur %+.3f", c[0], c[1]));
-            if (testAim == null) {
-                prefs.edit().putFloat("bino_yaw", scene.manualYaw).putFloat(pitchKey(), scene.alignPitch).apply();
+            Log.i("Bino", String.format(Locale.ROOT, "Recalage : cap %+.3f hauteur %+.3f, attendu ±%.2f, dérive %.2f°/min", c[0], c[1], c[2],
+                    scene.heading.drift()));
+            if (sensorLog != null) {
+                sensorLog.note("amer %.2f ecart %.3f hauteur %.3f", frozenAz, c[0], c[1]);
             }
-            showHint(Finder.corrected(c));
+            if (testAim == null) {
+                prefs.edit().putFloat(pitchKey(), scene.alignPitch).apply();
+                CompassMemory.save(prefs, scene.heading);
+            }
+            if (step > 0) {
+                ui.post(() -> nextLandmark(c));
+            } else {
+                showHint(Finder.corrected(c, scene.heading));
+            }
             ui.post(this::layoutForOrientation);
         });
+    }
+
+    // --- Étalonnage avancé : trois amers, pour connaître aussi la dérive du gyroscope et l'erreur de la boussole ---
+
+    /** Amer attendu (1 à 3), ou 0 hors étalonnage ; caps des amers déjà pris. */
+    private int step;
+    private final List<Double> taken = new ArrayList<>();
+    private double frozenAz;
+
+    private void startCalibration() {
+        if (elsewhere != null && testAim == null) {
+            settingsPanel.setVisibility(View.GONE);
+            showHint("Revenez d'abord à votre position");
+            return;
+        }
+        if (manual) {
+            stopManual();
+        }
+        settingsPanel.setVisibility(View.GONE);
+        sheet.setVisibility(View.GONE);
+        scene.viewMode = BinoScene.VIEW_AR;
+        updateViewButton();
+        guideTo(null);
+        taken.clear();
+        step = 1;
+        layoutForOrientation();
+    }
+
+    private void stopCalibration() {
+        step = 0;
+        layoutForOrientation();
+    }
+
+    /** Écart avec le plus proche des amers déjà pris (degrés). */
+    private double gap(double az) {
+        double g = 180;
+        for (double t : taken) {
+            g = Math.min(g, Math.abs(Geo.wrap(az - t)));
+        }
+        return g;
+    }
+
+    private void nextLandmark(float[] c) {
+        if (step == 0) {
+            return;
+        }
+        boolean odd = !taken.isEmpty() && Math.abs(c[0]) > 4 * c[2] + 2;
+        taken.add(frozenAz);
+        step++;
+        if (step <= 3) {
+            showHint(odd ? "Écart inhabituel : était-ce bien le bon lieu ? En cas de doute, arrêtez et recommencez"
+                    : "Amer " + (step - 1) + " enregistré");
+            layoutForOrientation();
+            return;
+        }
+        step = 0;
+        layoutForOrientation();
+        Heading h = scene.heading;
+        new AlertDialog.Builder(this).setTitle("Étalonnage terminé").setMessage(String.format(Locale.FRANCE,
+                "Dérive du gyroscope : %.1f° par minute, maintenant compensée.\n\nErreur de la boussole : jusqu'à %.0f°, corrigée selon la direction.\n\n"
+                        + "Cap précis à environ %.1f°. Cette valeur s'affiche en bas de l'écran ; si elle dépasse 1 ou 2°, un simple recalage suffit.",
+                Math.abs(h.drift()), h.compassError(), Math.max(0.2, h.sigma()))).setPositiveButton("OK", null).show();
     }
 
     private void cancelRecal() {
@@ -619,7 +771,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         settingsTitle = text(22, BLUE);
         box.addView(header(settingsTitle, () -> settingsPanel.setVisibility(View.GONE)));
         TextView version = text(11, Color.argb(150, 255, 255, 255));
-        version.setText("BinoAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " test · " + BuildConfig.BUILD_ID + " · "
+        version.setText("BinoclAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " test · " + BuildConfig.BUILD_ID + " · "
                 + BuildConfig.BUILD_DATE : ""));
         box.addView(version);
         settingsRows = column();
@@ -689,6 +841,9 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             });
             all.add(ok);
             all.add(button("✖ Annuler", this::cancelRecal));
+        } else if (step > 0) {
+            all.add(button("⌖ Figer l'amer " + step, () -> startRecal(null)));
+            all.add(button("✖ Arrêter", this::stopCalibration));
         } else {
             viewButton = button("", this::cycleView);
             updateViewButton();
@@ -698,9 +853,15 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             all.add(button("🖼 Photos", () -> startActivity(new Intent(this, PhotoActivity.class))));
             all.add(button("⚙ Réglages", this::showOptions));
         }
+        if (frozen || step > 0) {
+            toolbar = sideButtons(all.get(0), all.get(1), port);
+            root.addView(toolbar, root.indexOfChild(follow), new FrameLayout.LayoutParams(FULL, FULL));
+            finishLayout(port, frozen);
+            return;
+        }
         LinearLayout bar = column();
         bar.setPadding(dp(4), dp(4), dp(4), 0);
-        int perRow = frozen ? 2 : port ? 3 : 5;
+        int perRow = frozen || step > 0 ? 2 : port ? 3 : 5;
         LinearLayout row = null;
         for (int i = 0; i < all.size(); i++) {
             if (i % perRow == 0) {
@@ -721,6 +882,30 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         toolbar = bar;
         // Sous les panneaux : une fiche ou les réglages ouverts restent devant
         root.addView(bar, root.indexOfChild(follow), new FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP));
+        finishLayout(port, frozen);
+    }
+
+    /** Calage : gros boutons sous les pouces, l'action à droite et l'abandon à gauche, sans masquer le centre. */
+    private View sideButtons(Button action, Button cancel, boolean port) {
+        FrameLayout f = new FrameLayout(this);
+        for (Button b : new Button[]{action, cancel}) {
+            boolean right = b == action;
+            b.setMinimumHeight(dp(68));
+            b.setMinHeight(dp(68));
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, right ? 17 : 14);
+            b.setPadding(dp(26), 0, dp(26), 0);
+            if (right) {
+                b.setBackground(new SlantDrawable(Color.argb(210, 20, 80, 50), Color.rgb(120, 230, 150), dp(2)));
+            }
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(WRAP, dp(68), (right ? Gravity.END : Gravity.START)
+                    | (port ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL));
+            p.setMargins(dp(10), dp(port ? 0 : 60), dp(10), port ? dp(150) : 0);
+            f.addView(b, p);
+        }
+        return f;
+    }
+
+    private void finishLayout(boolean port, boolean frozen) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         FrameLayout.LayoutParams sp = port ? new FrameLayout.LayoutParams(FULL, dm.heightPixels * 45 / 100, Gravity.BOTTOM)
                 : new FrameLayout.LayoutParams(dm.widthPixels * 42 / 100, FULL, Gravity.END);
@@ -736,7 +921,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(port ? FULL : dp(460), WRAP);
         rp.gravity = Gravity.CENTER_HORIZONTAL;
         range.setLayoutParams(rp);
-        range.setVisibility(frozen ? View.GONE : View.VISIBLE);
+        range.setVisibility(frozen || step > 0 ? View.GONE : View.VISIBLE);
         cross.setVisibility(frozen ? View.GONE : View.VISIBLE);
     }
 
@@ -762,21 +947,33 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         @Override
         public void run() {
             follow.setVisibility(manual ? View.VISIBLE : View.GONE);
-            shutter.setVisibility(scene.viewMode == BinoScene.VIEW_AR && !scene.isFrozen() ? View.VISIBLE : View.GONE);
+            shutter.setVisibility(scene.viewMode == BinoScene.VIEW_AR && !scene.isFrozen() && step == 0 ? View.VISIBLE : View.GONE);
             if (scene.isFrozen() != barFrozen) {
                 layoutForOrientation();
             }
             Panorama p = scene.panorama();
             if (scene.isFrozen()) {
                 label.setText("Amenez le vrai lieu sous la cible jaune");
-                detail.setText("Bougez le téléphone, le décor virtuel reste figé, puis touchez Valider");
+                detail.setText("Bougez le téléphone, le décor reste figé, puis Valider ou une touche de volume");
             } else {
                 Place a = scene.aimed;
+                if (step > 0) {
+                    label.setText("Amer " + step + " sur 3" + (a == null ? "" : " : " + a.name));
+                    detail.setText(step == 1 ? "Visez un lieu que vous reconnaissez bien, puis touchez Figer"
+                            : gap(scene.aimAz) < 30 ? "Tournez-vous encore : il faut une autre direction que les amers déjà pris"
+                            : "Bien : visez un lieu reconnaissable par ici, puis touchez Figer");
+                    ui.postDelayed(this, 100);
+                    return;
+                }
                 String g = Finder.guide(scene);
                 withIcon(label, g != null ? g : a != null ? a.name : "");
                 StringBuilder d = new StringBuilder();
                 double az = scene.aimAz, el = scene.aimEl;
                 d.append(Geo.cardinal(az)).append(' ').append(Math.round(az) % 360).append('°');
+                if (scene.compassOn && !manual && scene.heading.known()) {
+                    double e = scene.heading.sigma();
+                    d.append(e < 9.5 ? String.format(Locale.FRANCE, e < 1.95 ? " ±%.1f°" : " ±%.0f°", e) : " (cap incertain)");
+                }
                 if (zoom > 1.05f || zoom < 0.95f) {
                     d.append(" · ×").append(String.format(Locale.FRANCE, "%.1f", zoom));
                 }
@@ -823,7 +1020,12 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             } else if (t != null) {
                 manualHead(head, (float) Math.toRadians(t[0]), (float) Math.toRadians(t[1]));
             } else {
-                tracker.getHeadRotation(head, scene.viewMode == BinoScene.VIEW_AR ? 0 : 0.02f);
+                float ahead = scene.viewMode == BinoScene.VIEW_AR ? 0 : 0.02f;
+                if (steady != null) {
+                    steady.getHeadRotation(head, ahead);
+                } else {
+                    tracker.getHeadRotation(head, ahead);
+                }
             }
             // Même champ que la caméra (son grand côté suit celui de l'écran), divisé par le zoom
             double half = Math.tan(passthrough.mainHorizontalFov() / 2);
@@ -1074,7 +1276,6 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         scene.maxDist = range.max();
         scene.kinds = pref("bino_kinds", -1);
         if (testAim == null && !manual) {
-            scene.manualYaw = prefs.getFloat("bino_yaw", 0);
             scene.alignPitch = prefs.getFloat(pitchKey(), 0);
         }
         passthrough.setFovScale(prefs.getFloat("bino_fov", 1f));
@@ -1143,10 +1344,14 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 new String[]{"Non", "Oui"}, "bino_crests", pref("bino_crests", 1)));
 
         section("Recalage");
+        row("Étalonnage avancé (3 amers)", scene.heading.known() ? String.format(Locale.FRANCE, "cap ±%.1f°",
+                Math.min(99, scene.heading.sigma())) : "›", this::startCalibration);
         row("Réglage fin à la main", "›", this::showFineTuning);
         row("Remettre à zéro", null, () -> {
-            prefs.edit().remove("bino_yaw").remove("bino_pitch_p").remove("bino_pitch_l").apply();
-            scene.locked = false;
+            CompassMemory.clear(prefs);
+            prefs.edit().remove("bino_pitch_p").remove("bino_pitch_l").apply();
+            scene.manualYaw = 0;
+            scene.heading.reset();
             applyOptions();
             settingsPanel.setVisibility(View.GONE);
             showHint("Recalage effacé : la boussole seule donne le cap");
@@ -1283,7 +1488,6 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         box.setPadding(dp(20), dp(8), dp(20), 0);
         slider(box, "Direction", "°", -30, 30, scene.manualYaw, v -> {
             scene.manualYaw = v;
-            prefs.edit().putFloat("bino_yaw", v).apply();
         });
         slider(box, "Hauteur", "°", -10, 10, scene.alignPitch, v -> {
             scene.alignPitch = v;

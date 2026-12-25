@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Base de lieux livrée avec BinoAR / BinoGVR (bino/src/main/assets/lieux.bin).
+"""Base de lieux livrée avec BinoclAR / BinoGVR (bino/src/main/assets/lieux.bin).
 Entrée : réponses Overpass {boîte: [éléments]} ; données © contributeurs OpenStreetMap, ODbL.
 Usage : make_bino_places.py base.json lieux.bin"""
 import gzip, json, re, sys

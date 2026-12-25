@@ -10,7 +10,7 @@ def gitHash = { ->
 }()
 def buildDate = new Date().format('dd/MM/yyyy HH:mm')
 
-// BinoAR : BinoGVR sur l'écran du téléphone, sans casque. Le calcul du paysage est celui du module bino
+// BinoclAR : BinoGVR sur l'écran du téléphone, sans casque. Le calcul du paysage est celui du module bino
 // (même espace de noms Java : org.opengvr.bino) ; seule l'activité change.
 android {
     namespace 'org.opengvr.bino'
@@ -20,8 +20,8 @@ android {
         applicationId "org.opengvr.binoar"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.1.3")
-        versionName "0.1.3"
+        versionCode versionCodeOf("0.2.2")
+        versionName "0.2.2"
         buildConfigField "String", "BUILD_ID", "\"${gitHash}\""
         buildConfigField "String", "BUILD_DATE", "\"${buildDate}\""
     }
@@ -47,13 +47,13 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            resValue "string", "app_label", "BinoAR (Debug)"
+            resValue "string", "app_label", "BinoclAR (Debug)"
         }
         release {
             if (project.hasProperty('OPENGVR_STORE_FILE')) {
                 signingConfig signingConfigs.release
             }
-            resValue "string", "app_label", "BinoAR"
+            resValue "string", "app_label", "BinoclAR"
         }
     }
 

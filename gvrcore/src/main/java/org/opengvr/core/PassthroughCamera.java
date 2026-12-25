@@ -46,7 +46,7 @@ public class PassthroughCamera {
     public volatile float mainFov = (float) Math.toRadians(66);
     /** Change à chaque nouveau champ réellement appliqué par la caméra (zoom continu). */
     public volatile int fovVersion;
-    // Zoom continu (BinoAR, BinoGVR) : fait par le capteur, plus net qu'un agrandissement de l'image
+    // Zoom continu (BinoclAR, BinoGVR) : fait par le capteur, plus net qu'un agrandissement de l'image
     private volatile boolean continuous;
     private volatile float zoomWanted = 1f;
     private float zoomMin = 1f, zoomMax = 1f;

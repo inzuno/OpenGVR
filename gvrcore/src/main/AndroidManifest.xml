@@ -41,6 +41,8 @@
             android:readPermission="org.opengvr.permission.LIBRARY"
             android:writePermission="org.opengvr.permission.LIBRARY"
             android:exported="true" />
+        <!-- Coupe le mode développeur Gear VR quelques minutes après usage -->
+        <receiver android:name="org.opengvr.core.VrDevMode" android:exported="false" />
         <!-- Mode VR standard d'Android (voir VrListener) -->
         <service
             android:name="org.opengvr.core.VrListener"

@@ -33,6 +33,9 @@
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|uiMode"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:launchMode="singleTask"
-            android:exported="true" />
+            android:exported="true">
+            <!-- Appli « dual » : sans ceci, Samsung affiche son écran plat par-dessus dans le casque -->
+            <meta-data android:name="com.samsung.android.vr.activity" android:value="true" />
+        </activity>
     </application>
 </manifest>

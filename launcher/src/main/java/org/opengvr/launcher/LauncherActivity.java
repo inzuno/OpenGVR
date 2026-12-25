@@ -272,6 +272,15 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     break;
                 }
             }
+            // BinoGVR (paysage annoté), s'il est installé
+            for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.bino")) {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null) {
+                    tiles.put("bino", new MenuPanel.Tile("BinoGVR", "Le nom des sommets, villages et lacs, avec jumelles",
+                            library.appIcon(li.getComponent()), COLOR_MEDIA, () -> launch(li)));
+                    break;
+                }
+            }
             // WebGVR (navigateur), s'il est installé
             for (String pkg : org.opengvr.core.VrSettings.variants(this, "org.opengvr.web")) {
                 Intent li = getPackageManager().getLaunchIntentForPackage(pkg);

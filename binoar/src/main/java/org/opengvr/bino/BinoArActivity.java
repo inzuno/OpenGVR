@@ -1,0 +1,1336 @@
+package org.opengvr.bino;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.GeomagneticField;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
+import android.net.Uri;
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.preference.PreferenceManager;
+import android.speech.RecognizerIntent;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.util.DisplayMetrics;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import org.opengvr.core.CameraLenses;
+import org.opengvr.core.HeadTracker;
+import org.opengvr.core.PassthroughLayer;
+import org.opengvr.core.VrSettings;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+/**
+ * BinoAR : on pointe le téléphone vers l'horizon, les sommets, villages, lacs, phares… sont nommés sur
+ * l'image. Pincer pour grossir, toucher un nom pour sa fiche, « Recalage » pour caler le décor virtuel sur
+ * le réel.
+ */
+public class BinoArActivity extends Activity implements SensorEventListener, BinoEngine.Listener {
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, FULL = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int BLUE = Color.rgb(150, 195, 255), PALE = Color.rgb(225, 230, 240);
+    private static final float MAX_ZOOM = 30;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
+    private BinoScene scene;
+    private BinoEngine engine;
+    private Locator locator;
+    private HeadTracker tracker;
+    private PassthroughLayer passthrough;
+    private SensorManager sensors;
+    private final float[] rotMatrix = new float[9];
+    private volatile float zoom = 1, aspect = 2;
+    private volatile int viewHeight = 1000;
+    private float minZoom = 1;
+    /** Lieu d'observation choisi à la main (nom), ou null : position du téléphone. */
+    private String elsewhere;
+    private boolean located, warned;
+    private Location fix;
+    /** Essais : direction imposée au téléphone {cap, hauteur}. */
+    private volatile float[] testAim;
+
+    // Interface
+    private FrameLayout root;
+    private GLSurfaceView glView;
+    private TextView cross, label, detail, status;
+    private View toolbar;
+    private Button viewButton;
+    private FollowButton follow;
+    private View shutter;
+    private RangeBar range;
+    private LinearLayout sheet, sheetButtons, settingsRows;
+    private TextView sheetTitle, sheetText, settingsTitle;
+    private FrameLayout settingsPanel;
+    private boolean barFrozen;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        for (CameraLenses.Lens l : CameraLenses.available(this)) {
+            minZoom = Math.min(minZoom, l.ratio);
+        }
+        scene = new BinoScene(null);
+        passthrough = new PassthroughLayer(this);
+        scene.setPassthrough(passthrough, VrSettings.load(this));
+        scene.labels.textPx = sp(14);
+        scene.lineWidth = dp(1.3f);
+        engine = new BinoEngine(this, this);
+        locator = new Locator(this, this::onPlace);
+        sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        tracker = new HeadTracker(this);
+        buildUi();
+        applyOptions();
+        List<String> perms = new ArrayList<>();
+        for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_COARSE_LOCATION,
+                Manifest.permission.ACCESS_FINE_LOCATION}) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(p);
+            }
+        }
+        if (!perms.isEmpty()) {
+            requestPermissions(perms.toArray(new String[0]), 7);
+        }
+        if (BuildConfig.DEBUG) {
+            debugExtras(getIntent());
+        }
+        if (!located) {
+            onStatus("En attente de la position…");
+        }
+    }
+
+    /** Essais à distance : lat, lon, cap, site, vue, zoom, cherche, fige (ms), reglages. */
+    private void debugExtras(Intent i) {
+        if (i.hasExtra("lat")) {
+            observeFrom(i.getFloatExtra("lat", 0), i.getFloatExtra("lon", 0), "Essai", false);
+        }
+        if (i.hasExtra("cap")) {
+            testAim = new float[]{i.getFloatExtra("cap", 0), i.getFloatExtra("site", 0)};
+            scene.compassOn = false;
+            scene.manualYaw = scene.alignPitch = 0;
+        }
+        if (i.hasExtra("de")) {
+            range.set(i.getFloatExtra("de", 0), i.getFloatExtra("a", 1));
+            applyOptions();
+        }
+        if (i.hasExtra("vue")) scene.viewMode = i.getIntExtra("vue", 0);
+        zoom = i.getFloatExtra("zoom", 1);
+        updateViewButton();
+        if (i.hasExtra("cherche")) {
+            ui.postDelayed(() -> {
+                List<Place> l = Finder.search(scene.panorama(), i.getStringExtra("cherche"), 5);
+                Log.i("Bino", "Recherche : " + l.size() + " résultats");
+                for (Place x : l) {
+                    Log.i("Bino", "  " + x.name + " cap " + x.az + " hauteur " + x.el + " alt " + x.alt + " à " + x.dist + " visible " + x.visible
+                            + " score " + x.score + " crête " + scene.panorama().skylineDeg(x.az));
+                }
+                if (!l.isEmpty()) {
+                    guideTo(l.get(0));
+                    showPlace(l.get(0));
+                }
+            }, i.getIntExtra("attente", 9000));
+        }
+        if (i.hasExtra("fige")) {
+            int t = i.getIntExtra("fige", 9000);
+            ui.postDelayed(() -> startRecal(null), t);
+            // Le téléphone tourne de 3° et monte de 0,5° pour mettre l'amer réel sous le repère
+            ui.postDelayed(() -> testAim = new float[]{testAim[0] + 3, testAim[1] + 0.5f}, t + 1500);
+            if (i.hasExtra("valide")) ui.postDelayed(() -> validateRecal(SystemClock.uptimeMillis()), t + 4000);
+        }
+        if (i.hasExtra("photo")) ui.postDelayed(this::takePhoto, 10000);
+        if (i.hasExtra("reglages")) ui.postDelayed(this::showOptions, 2000);
+    }
+
+    // --- Position ---
+
+    private void onPlace(Location l) {
+        if (elsewhere != null) {
+            return;
+        }
+        located = true;
+        fix = l;
+        moveTo(l.getLatitude(), l.getLongitude());
+        if (l.getAccuracy() > 300 && !warned) {
+            warned = true;
+            ui.postDelayed(() -> {
+                if (fix != null && fix.getAccuracy() > 300) {
+                    showHint(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            ? "Position encore approximative : les noms se placeront mieux dans un instant"
+                            : "Position approximative seulement : autorisez la position précise, sinon tout est décalé");
+                }
+            }, 6000);
+        }
+    }
+
+    private void moveTo(double lat, double lon) {
+        scene.declination = new GeomagneticField((float) lat, (float) lon, 0, System.currentTimeMillis()).getDeclination();
+        engine.moveTo(lat, lon);
+    }
+
+    /** Regarder le paysage comme si l'on était ailleurs (relief en 3D). */
+    private void observeFrom(double lat, double lon, String name, boolean relief) {
+        elsewhere = name;
+        located = true;
+        moveTo(lat, lon);
+        if (relief) {
+            scene.viewMode = BinoScene.VIEW_RELIEF;
+            updateViewButton();
+        }
+    }
+
+    private void backHere() {
+        elsewhere = null;
+        located = false;
+        scene.viewMode = pref("bino_view", 0);
+        updateViewButton();
+        onStatus("En attente de la position…");
+        locator.stop();
+        locator = new Locator(this, this::onPlace);
+        locator.start();
+    }
+
+    @Override
+    public void onPanorama(Panorama p) {
+        scene.setPanorama(p);
+    }
+
+    @Override
+    public void onStatus(String text) {
+        ui.post(() -> {
+            ui.removeCallbacks(clearStatus);
+            status.setText(text == null ? "" : text);
+            status.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        });
+    }
+
+    private final Runnable clearStatus = () -> status.setVisibility(View.GONE);
+
+    private void showHint(String text) {
+        onStatus(text);
+        ui.post(() -> ui.postDelayed(clearStatus, 5000));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code == 7) {
+            scene.releaseCamera();   // rouverte à l'image suivante, avec l'autorisation
+            locator.start();
+            if (!locator.allowed()) {
+                onStatus("Position refusée : choisissez un lieu dans les réglages");
+            }
+        }
+    }
+
+    // --- Capteurs et cycle de vie ---
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        SensorManager.getRotationMatrixFromVector(rotMatrix, e.values);
+        float east = -rotMatrix[2], north = -rotMatrix[5];   // direction de la caméra arrière
+        if (east * east + north * north > 0.04f) {
+            scene.compassAzimuth = (float) Math.toDegrees(Math.atan2(east, north));
+            scene.compassTimeMs = SystemClock.uptimeMillis();
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor s, int accuracy) {
+        if (s.getType() == Sensor.TYPE_MAGNETIC_FIELD && accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW && !scene.locked
+                && located && testAim == null) {
+            showHint("Boussole imprécise : dessinez un 8 avec le téléphone, ou faites un recalage");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyRotation();
+        tracker.start();
+        scene.resumeHeading();
+        for (int t : new int[]{Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_MAGNETIC_FIELD}) {
+            Sensor s = sensors.getDefaultSensor(t);
+            if (s != null && t == Sensor.TYPE_ROTATION_VECTOR) {
+                sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
+            } else if (s != null) {
+                sensors.registerListener(accuracyOnly, s, SensorManager.SENSOR_DELAY_NORMAL);
+            }
+        }
+        locator.start();
+        glView.onResume();
+        ui.post(refresh);
+    }
+
+    /** Magnétomètre : seulement pour savoir si la boussole est fiable. */
+    private final SensorEventListener accuracyOnly = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor s, int a) {
+            BinoArActivity.this.onAccuracyChanged(s, a);
+        }
+    };
+
+    @Override
+    protected void onPause() {
+        scene.pause();
+        sensors.unregisterListener(this);
+        sensors.unregisterListener(accuracyOnly);
+        tracker.stop();
+        locator.stop();
+        ui.removeCallbacks(refresh);
+        glView.onPause();
+        scene.releaseCamera();   // le dessin est arrêté : plus rien ne la rouvrira
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        engine.release();
+        super.onDestroy();
+    }
+
+    private void applyRotation() {
+        int rot = getWindowManager().getDefaultDisplay().getRotation();
+        tracker.setDisplayRotation(rot);
+        passthrough.setDisplayRotation(rot);
+        // L'écart entre la caméra et les capteurs dépend du sens de tenue : une hauteur par orientation
+        if (testAim == null) {
+            scene.alignPitch = prefs.getFloat(pitchKey(), 0);
+        }
+    }
+
+    private String pitchKey() {
+        return portrait() ? "bino_pitch_p" : "bino_pitch_l";
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        scene.post(scene::cancelFreeze);
+        applyRotation();
+        layoutForOrientation();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (scene.isFrozen()) {
+            cancelRecal();
+        } else if (settingsPanel.getVisibility() == View.VISIBLE) {
+            settingsPanel.setVisibility(View.GONE);
+        } else if (sheet.getVisibility() == View.VISIBLE) {
+            sheet.setVisibility(View.GONE);
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    // --- Photo ---
+
+    private void takePhoto() {
+        if (!PhotoStore.supported()) {
+            showHint("Les photos demandent Android 10 ou plus récent");
+            return;
+        }
+        if (elsewhere != null && testAim == null) {
+            showHint("Revenez à votre position (réglages) : ce paysage n'est pas celui de la caméra");
+            return;
+        }
+        boolean ok = scene.takePhoto((jpeg, data) -> new Thread(() -> {
+            if (jpeg == null) {
+                showHint("Photo impossible, réessayez");
+                return;
+            }
+            try {
+                Uri u = PhotoStore.save(this, jpeg, data);
+                Log.i("Bino", "Photo " + u + " : " + data.places.size() + " lieux, " + data.crests.length / 5 + " segments");
+                showHint("Photo enregistrée" + (data.places.isEmpty() ? " (aucun lieu connu ici)" : " avec le nom des lieux"));
+            } catch (java.io.IOException | RuntimeException e) {
+                Log.w("Bino", "Photo", e);
+                showHint("Photo non enregistrée : " + e.getMessage());
+            }
+        }).start());
+        if (ok) {
+            // Éclair bref : la photo est partie
+            glView.setAlpha(0.3f);
+            ui.postDelayed(() -> glView.setAlpha(1), 90);
+            root.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        } else {
+            showHint("La caméra n'est pas prête");
+        }
+    }
+
+    @Override
+    public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        // Volume bas : déclencheur, comme dans l'appareil photo
+        if (code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN && scene.viewMode == BinoScene.VIEW_AR && !scene.isFrozen()) {
+            if (e.getRepeatCount() == 0) {
+                takePhoto();
+            }
+            return true;
+        }
+        return super.onKeyDown(code, e);
+    }
+
+    // --- Recalage ---
+
+    /** Étape 1 : l'amer virtuel (le lieu visé) est figé à l'écran. */
+    private void startRecal(Place wanted) {
+        if (manual) {
+            stopManual();
+            showHint("Suivi du téléphone rétabli : visez un lieu puis recommencez");
+            return;
+        }
+        if (scene.viewMode != BinoScene.VIEW_AR) {
+            scene.viewMode = BinoScene.VIEW_AR;   // il faut voir le vrai paysage
+            updateViewButton();
+        }
+        sheet.setVisibility(View.GONE);
+        settingsPanel.setVisibility(View.GONE);
+        scene.post(() -> {
+            Place p = wanted != null ? wanted : scene.aimed != null ? scene.aimed : scene.nearestLabel();
+            if (p == null) {
+                showHint("Visez d'abord un lieu affiché (un sommet bien net, par exemple)");
+                return;
+            }
+            scene.freeze(p);
+            ui.post(this::layoutForOrientation);
+        });
+    }
+
+    /** Étape 2 : l'amer réel est sous le repère, la correction est calculée. */
+    private void validateRecal(long pressed) {
+        scene.post(() -> {
+            float[] c = scene.validate(pressed);
+            if (c == null) {
+                showHint("Hauteur trop différente : est-ce bien le même lieu ?");
+                return;
+            }
+            Log.i("Bino", String.format(Locale.ROOT, "Recalage : cap %+.3f hauteur %+.3f", c[0], c[1]));
+            if (testAim == null) {
+                prefs.edit().putFloat("bino_yaw", scene.manualYaw).putFloat(pitchKey(), scene.alignPitch).apply();
+            }
+            showHint(Finder.corrected(c));
+            ui.post(this::layoutForOrientation);
+        });
+    }
+
+    private void cancelRecal() {
+        scene.post(() -> {
+            scene.cancelFreeze();
+            ui.post(this::layoutForOrientation);
+        });
+    }
+
+    // --- Interface ---
+
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private int sp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics()));
+    }
+
+    private boolean portrait() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+    }
+
+    private SlantDrawable slant() {
+        return new SlantDrawable(Color.argb(170, 14, 24, 52), Color.rgb(120, 175, 255), dp(1.6f));
+    }
+
+    private void withIcon(TextView v, String text) {
+        int kind = LineIcon.forLabel(text);
+        String plain = kind < 0 ? text : text.substring(text.offsetByCodePoints(0, 1)).trim();
+        if (kind < 0) {
+            v.setText(plain);
+            return;
+        }
+        android.text.SpannableString s = new android.text.SpannableString("  " + plain);
+        s.setSpan(new android.text.style.ImageSpan(new LineIcon(kind, Color.WHITE, dp(20)), android.os.Build.VERSION.SDK_INT >= 29
+                ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER : android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM),
+                0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        v.setText(s);
+    }
+
+    private Button button(String text, Runnable r) {
+        Button b = new Button(this);
+        withIcon(b, text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setBackground(slant());
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        int h = dp(44), pad = Math.round(SlantDrawable.slant(h)) + dp(5);
+        b.setPadding(pad, 0, pad, 0);
+        b.setMinHeight(h);
+        b.setMinimumHeight(h);
+        b.setStateListAnimator(null);
+        b.setOnClickListener(v -> r.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, h);
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private TextView text(float size, int color) {
+        TextView t = new TextView(this);
+        t.setTextColor(color);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        return t;
+    }
+
+    private static GradientDrawable card(int color, int stroke, float radius, int width) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        g.setStroke(width, stroke);
+        return g;
+    }
+
+    private void buildUi() {
+        root = new FrameLayout(this);
+        glView = new GLSurfaceView(this);
+        glView.setEGLContextClientVersion(2);
+        glView.setEGLConfigChooser(8, 8, 8, 8, 24, 0);
+        glView.setRenderer(renderer);
+        root.addView(glView);
+
+        cross = text(30, Color.argb(190, 255, 255, 255));
+        cross.setText("＋");
+        cross.setShadowLayer(5, 0, 0, Color.BLACK);
+        root.addView(cross, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
+
+        LinearLayout low = new LinearLayout(this);
+        low.setOrientation(LinearLayout.VERTICAL);
+        low.setGravity(Gravity.CENTER_HORIZONTAL);
+        low.setPadding(dp(8), 0, dp(8), dp(12));
+        status = text(14, Color.WHITE);
+        status.setBackground(card(Color.argb(200, 20, 40, 80), Color.argb(200, 120, 175, 255), dp(12), dp(1)));
+        status.setPadding(dp(14), dp(7), dp(14), dp(7));
+        status.setGravity(Gravity.CENTER);
+        status.setVisibility(View.GONE);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(WRAP, WRAP);
+        sl.bottomMargin = dp(8);
+        low.addView(status, sl);
+        label = text(20, Color.WHITE);
+        detail = text(14, Color.rgb(210, 225, 250));
+        for (TextView t : new TextView[]{label, detail}) {
+            t.setGravity(Gravity.CENTER);
+            t.setShadowLayer(8, 0, 0, Color.BLACK);
+            low.addView(t);
+        }
+        range = new RangeBar(this, (min, max, done) -> {
+            scene.minDist = min;
+            scene.maxDist = max;
+            scene.refreshLabels();
+            if (done) {
+                prefs.edit().putFloat("bino_from", range.from()).putFloat("bino_to", range.to()).apply();
+            }
+        });
+        range.set(prefs.getFloat("bino_from", 0), prefs.getFloat("bino_to", 1));
+        low.addView(range);
+        root.addView(low, new FrameLayout.LayoutParams(FULL, WRAP, Gravity.BOTTOM));
+
+        follow = new FollowButton(this);
+        follow.colors(Color.WHITE, Color.argb(180, 14, 24, 52));
+        follow.setVisibility(View.GONE);
+        follow.setOnClickListener(v -> stopManual());
+        root.addView(follow, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START));
+
+        shutter = new View(this);
+        shutter.setContentDescription("Prendre une photo");
+        android.graphics.drawable.GradientDrawable ring = card(Color.argb(60, 255, 255, 255), Color.WHITE, dp(34), dp(3));
+        android.graphics.drawable.GradientDrawable disc = card(Color.WHITE, Color.TRANSPARENT, dp(34), 0);
+        android.graphics.drawable.LayerDrawable face = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ring, disc});
+        face.setLayerInset(1, dp(7), dp(7), dp(7), dp(7));
+        shutter.setBackground(face);
+        shutter.setOnClickListener(v -> takePhoto());
+        root.addView(shutter, new FrameLayout.LayoutParams(dp(68), dp(68)));
+
+        sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(18), dp(12), dp(18), dp(12));
+        sheet.setBackground(card(Color.argb(230, 10, 16, 36), Color.argb(200, 120, 175, 255), dp(14), dp(1)));
+        sheet.setClickable(true);
+        sheetTitle = text(22, BLUE);
+        sheet.addView(header(sheetTitle, () -> sheet.setVisibility(View.GONE)));
+        LinearLayout inner = column();
+        sheetText = text(15, PALE);
+        sheetText.setLineSpacing(0, 1.15f);
+        inner.addView(sheetText);
+        sheetButtons = column();
+        sheetButtons.setPadding(0, dp(8), 0, 0);
+        inner.addView(sheetButtons);
+        sheet.addView(scroll(inner), new LinearLayout.LayoutParams(FULL, 0, 1));
+        sheet.setVisibility(View.GONE);
+        root.addView(sheet);
+
+        settingsPanel = new FrameLayout(this);
+        settingsPanel.setClickable(true);
+        settingsPanel.setBackground(card(Color.argb(240, 8, 13, 30), Color.argb(200, 120, 175, 255), dp(16), dp(1)));
+        LinearLayout box = column();
+        box.setPadding(dp(16), dp(12), dp(16), dp(12));
+        settingsTitle = text(22, BLUE);
+        box.addView(header(settingsTitle, () -> settingsPanel.setVisibility(View.GONE)));
+        TextView version = text(11, Color.argb(150, 255, 255, 255));
+        version.setText("BinoAR " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " test · " + BuildConfig.BUILD_ID + " · "
+                + BuildConfig.BUILD_DATE : ""));
+        box.addView(version);
+        settingsRows = column();
+        box.addView(scroll(settingsRows), new LinearLayout.LayoutParams(FULL, 0, 1));
+        settingsPanel.addView(box);
+        settingsPanel.setVisibility(View.GONE);
+        FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(FULL, FULL);
+        pp.setMargins(dp(10), dp(10), dp(10), dp(10));
+        root.addView(settingsPanel, pp);
+
+        setContentView(root);
+        fullScreen();
+        layoutForOrientation();
+    }
+
+    private void fullScreen() {
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) {
+            fullScreen();   // les barres du système reviennent après une autre appli ou une boîte de dialogue
+        }
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private ScrollView scroll(View v) {
+        ScrollView s = new ScrollView(this);
+        s.addView(v);
+        return s;
+    }
+
+    private LinearLayout header(TextView title, Runnable close) {
+        LinearLayout h = new LinearLayout(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        h.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
+        h.addView(button("✕", close));
+        return h;
+    }
+
+    /** Boutons en haut : une rangée en paysage, deux en portrait ; pendant le recalage, valider ou annuler. */
+    private void layoutForOrientation() {
+        boolean port = portrait(), frozen = scene.isFrozen();
+        barFrozen = frozen;
+        if (toolbar != null) {
+            root.removeView(toolbar);
+        }
+        List<Button> all = new ArrayList<>();
+        if (frozen) {
+            long[] down = {0};
+            Button ok = button("✔ Valider", () -> validateRecal(down[0]));
+            ok.setOnTouchListener((v, e) -> {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    down[0] = e.getEventTime();
+                }
+                return false;
+            });
+            all.add(ok);
+            all.add(button("✖ Annuler", this::cancelRecal));
+        } else {
+            viewButton = button("", this::cycleView);
+            updateViewButton();
+            all.add(viewButton);
+            all.add(button("⌖ Recalage", () -> startRecal(null)));
+            all.add(button("🔍 Chercher", this::showSearch));
+            all.add(button("🖼 Photos", () -> startActivity(new Intent(this, PhotoActivity.class))));
+            all.add(button("⚙ Réglages", this::showOptions));
+        }
+        LinearLayout bar = column();
+        bar.setPadding(dp(4), dp(4), dp(4), 0);
+        int perRow = frozen ? 2 : port ? 3 : 5;
+        LinearLayout row = null;
+        for (int i = 0; i < all.size(); i++) {
+            if (i % perRow == 0) {
+                row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_HORIZONTAL);
+                bar.addView(row, new LinearLayout.LayoutParams(FULL, WRAP));
+            }
+            Button b = all.get(i);
+            if (port) {
+                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) b.getLayoutParams();
+                p.width = 0;
+                p.weight = 1;
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                b.setPadding(dp(13), 0, dp(13), 0);
+            }
+            row.addView(b);
+        }
+        toolbar = bar;
+        // Sous les panneaux : une fiche ou les réglages ouverts restent devant
+        root.addView(bar, root.indexOfChild(follow), new FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP));
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        FrameLayout.LayoutParams sp = port ? new FrameLayout.LayoutParams(FULL, dm.heightPixels * 45 / 100, Gravity.BOTTOM)
+                : new FrameLayout.LayoutParams(dm.widthPixels * 42 / 100, FULL, Gravity.END);
+        sp.setMargins(dp(6), port ? dp(6) : dp(60), dp(6), dp(6));
+        sheet.setLayoutParams(sp);
+        FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) follow.getLayoutParams();
+        fp.setMargins(dp(10), dp(port ? 116 : 62), 0, 0);
+        follow.setLayoutParams(fp);
+        FrameLayout.LayoutParams hp = (FrameLayout.LayoutParams) shutter.getLayoutParams();
+        hp.gravity = port ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.END | Gravity.CENTER_VERTICAL;
+        hp.setMargins(0, 0, port ? 0 : dp(18), port ? dp(162) : 0);
+        shutter.setLayoutParams(hp);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(port ? FULL : dp(460), WRAP);
+        rp.gravity = Gravity.CENTER_HORIZONTAL;
+        range.setLayoutParams(rp);
+        range.setVisibility(frozen ? View.GONE : View.VISIBLE);
+        cross.setVisibility(frozen ? View.GONE : View.VISIBLE);
+    }
+
+    private void updateViewButton() {
+        if (viewButton != null) {
+            withIcon(viewButton, scene.viewMode == BinoScene.VIEW_AR ? "👁 Caméra" : "⛰ Relief");
+        }
+    }
+
+    private void cycleView() {
+        scene.viewMode = 1 - scene.viewMode;
+        prefs.edit().putInt("bino_view", scene.viewMode).apply();
+        if (scene.viewMode == BinoScene.VIEW_AR && manual) {
+            stopManual();
+        }
+        updateViewButton();
+        if (scene.viewMode == BinoScene.VIEW_RELIEF) {
+            showHint("Relief 3D : glissez le doigt pour regarder autour");
+        }
+    }
+
+    private final Runnable refresh = new Runnable() {
+        @Override
+        public void run() {
+            follow.setVisibility(manual ? View.VISIBLE : View.GONE);
+            shutter.setVisibility(scene.viewMode == BinoScene.VIEW_AR && !scene.isFrozen() ? View.VISIBLE : View.GONE);
+            if (scene.isFrozen() != barFrozen) {
+                layoutForOrientation();
+            }
+            Panorama p = scene.panorama();
+            if (scene.isFrozen()) {
+                label.setText("Amenez le vrai lieu sous la cible jaune");
+                detail.setText("Bougez le téléphone, le décor virtuel reste figé, puis touchez Valider");
+            } else {
+                Place a = scene.aimed;
+                String g = Finder.guide(scene);
+                withIcon(label, g != null ? g : a != null ? a.name : "");
+                StringBuilder d = new StringBuilder();
+                double az = scene.aimAz, el = scene.aimEl;
+                d.append(Geo.cardinal(az)).append(' ').append(Math.round(az) % 360).append('°');
+                if (zoom > 1.05f || zoom < 0.95f) {
+                    d.append(" · ×").append(String.format(Locale.FRANCE, "%.1f", zoom));
+                }
+                if (a != null) {
+                    d.append(" · ").append(a.what).append(" · ").append(a.details());
+                } else if (p != null && Math.abs(el) < 45) {
+                    double[] r = p.reliefAt(az, el);
+                    if (r != null) {
+                        d.append(" · relief à ").append(Place.km(r[0])).append(", ").append(Place.metres(r[1]));
+                    }
+                }
+                if (elsewhere != null) {
+                    d.append("\nVu depuis : ").append(elsewhere);
+                }
+                detail.setText(d);
+            }
+            ui.postDelayed(this, 100);
+        }
+    };
+
+    // --- Rendu ---
+
+    private final GLSurfaceView.Renderer renderer = new GLSurfaceView.Renderer() {
+        private final float[] head = new float[9], view = new float[16], proj = new float[16];
+
+        @Override
+        public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+            scene.onGlInit();
+            passthrough.setFovScale(prefs.getFloat("bino_fov", 1f));
+        }
+
+        @Override
+        public void onSurfaceChanged(GL10 gl, int w, int h) {
+            GLES20.glViewport(0, 0, w, h);
+            aspect = (float) w / Math.max(1, h);
+            viewHeight = h;
+        }
+
+        @Override
+        public void onDrawFrame(GL10 gl) {
+            float[] t = testAim;
+            if (manual) {
+                manualHead(head, manYaw, manPitch);
+            } else if (t != null) {
+                manualHead(head, (float) Math.toRadians(t[0]), (float) Math.toRadians(t[1]));
+            } else {
+                tracker.getHeadRotation(head, scene.viewMode == BinoScene.VIEW_AR ? 0 : 0.02f);
+            }
+            // Même champ que la caméra (son grand côté suit celui de l'écran), divisé par le zoom
+            double half = Math.tan(passthrough.mainHorizontalFov() / 2);
+            double v = Math.atan((aspect < 1 ? half : half / aspect) / zoom);
+            float fovY = (float) Math.toDegrees(2 * v);
+            scene.zoom = zoom;
+            scene.degPx = fovY / viewHeight;
+            Matrix.perspectiveM(proj, 0, fovY, aspect, 0.1f, 100f);
+            scene.onFrame(head);
+            Matrix.setIdentityM(view, 0);
+            scene.drawEye(0, view, proj);
+        }
+    };
+
+    private static void manualHead(float[] m, float yaw, float pitch) {
+        float cy = (float) Math.cos(yaw), sy = (float) Math.sin(yaw), cp = (float) Math.cos(pitch), sp = (float) Math.sin(pitch);
+        float[] v = {cy, -sy * sp, -sy * cp, 0, cp, -sp, sy, cy * sp, cy * cp};
+        System.arraycopy(v, 0, m, 0, 9);
+    }
+
+    // --- Toucher : un nom = sa fiche ; pincer = zoom ; glisser (relief 3D) = regarder autour ---
+
+    private volatile boolean manual;
+    private volatile float manYaw, manPitch;
+    private ScaleGestureDetector scaler;
+    private float downX, downY, lastX, lastY;
+    private boolean single, dragging;
+
+    private void startManual() {
+        // Même direction qu'à l'écran : la vue ne saute pas
+        manYaw = (float) Math.toRadians(scene.aimAz);
+        manPitch = (float) Math.toRadians(scene.aimEl - scene.alignPitch);
+        scene.post(scene::holdHeading);
+        manual = true;
+    }
+
+    private void stopManual() {
+        manual = false;
+        scene.post(scene::releaseHeading);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if (scaler == null) {
+            scaler = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override
+                public boolean onScale(ScaleGestureDetector d) {
+                    zoom = Math.max(minZoom, Math.min(MAX_ZOOM, zoom * d.getScaleFactor()));
+                    return true;
+                }
+            });
+        }
+        scaler.onTouchEvent(ev);
+        float x = ev.getX(), y = ev.getY();
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                single = true;
+                dragging = false;
+                downX = x;
+                downY = y;
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                single = false;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!single || scene.viewMode != BinoScene.VIEW_RELIEF || scene.isFrozen()) {
+                    break;
+                }
+                if (!dragging && Math.hypot(x - downX, y - downY) > dp(10)) {
+                    dragging = true;
+                    if (!manual) {
+                        startManual();
+                    }
+                } else if (dragging) {
+                    float k = (float) Math.toRadians(scene.degPx);
+                    manYaw -= (x - lastX) * k / Math.max(0.2f, (float) Math.cos(manPitch));
+                    manPitch = Math.max(-1.5f, Math.min(1.5f, manPitch + (y - lastY) * k));
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+                if (single && !dragging && Math.hypot(x - downX, y - downY) < dp(12) && !scene.isFrozen()) {
+                    double[] a = scene.localAngles(2 * x / glView.getWidth() - 1, 1 - 2 * y / glView.getHeight());
+                    Place p = scene.pick(a[0], a[1], 1);
+                    if (p != null) {
+                        showPlace(p);
+                    } else {
+                        sheet.setVisibility(View.GONE);
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+        lastX = x;
+        lastY = y;
+        return true;
+    }
+
+    // --- Fiche ---
+
+    private void guideTo(Place p) {
+        scene.target = p;
+        scene.refreshLabels();
+    }
+
+    private void showPlace(Place p) {
+        sheetTitle.setText(p.name);
+        sheetText.setText(android.text.TextUtils.join("\n", Finder.lines(p)));
+        sheetButtons.removeAllViews();
+        if (scene.target == p) {
+            action("✖ Arrêter le guidage", () -> guideTo(null));
+        } else {
+            action("🎯 Me guider vers ce lieu", () -> guideTo(p));
+        }
+        if (p.visible && elsewhere == null || testAim != null) {
+            action("⌖ Recaler sur ce lieu", () -> recalOn(p));
+        }
+        String w = Finder.wiki(p);
+        if (w != null) {
+            action("📖 Page Wikipédia", () -> open(w));
+        }
+        action("🧭 Voir sur la carte", () -> open(String.format(Locale.ROOT, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", p.lat, p.lon,
+                p.lat, p.lon, Uri.encode(p.name))));
+        sheet.setVisibility(View.VISIBLE);
+    }
+
+    /** Recalage depuis une fiche : le lieu doit être à l'écran pour servir de repère. */
+    private void recalOn(Place p) {
+        double limit = 25 / Math.max(1, zoom);
+        if (Math.abs(Geo.wrap(p.az - scene.aimAz)) < limit && Math.abs(p.el - scene.aimEl) < limit) {
+            startRecal(p);
+        } else {
+            guideTo(p);
+            showHint("Visez d'abord " + p.name + ", puis touchez Recalage");
+        }
+    }
+
+    private void action(String text, Runnable r) {
+        Button b = button(text, () -> {
+            sheet.setVisibility(View.GONE);
+            r.run();
+        });
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        ((LinearLayout.LayoutParams) b.getLayoutParams()).width = FULL;
+        sheetButtons.addView(b);
+    }
+
+    private void open(String uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+        } catch (android.content.ActivityNotFoundException e) {
+            showHint("Aucune appli pour ouvrir ce lien");
+        }
+    }
+
+    // --- Recherche ---
+
+    private EditText searchBox;
+
+    private void showSearch() {
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        searchBox = new EditText(this);
+        searchBox.setHint("Sommet, village, lac…");
+        searchBox.setSingleLine(true);
+        searchBox.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        line.addView(searchBox, new LinearLayout.LayoutParams(0, WRAP, 1));
+        line.addView(button("🎤 Voix", this::voice));
+        box.addView(line);
+        LinearLayout found = column();
+        box.addView(scroll(found), new LinearLayout.LayoutParams(FULL, dp(portrait() ? 320 : 150)));
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Chercher dans le paysage").setView(box)
+                .setNegativeButton("Fermer", null).create();
+        searchBox.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                found.removeAllViews();
+                for (Place p : Finder.search(scene.panorama(), e.toString(), 30)) {
+                    TextView t = text(16, p.visible ? Color.WHITE : Color.rgb(150, 160, 180));
+                    t.setText(p.name + "\n" + p.what + " · " + p.details() + (p.visible ? "" : " · caché"));
+                    t.setPadding(dp(4), dp(9), dp(4), dp(9));
+                    t.setOnClickListener(v -> {
+                        dlg.dismiss();
+                        guideTo(p);
+                        showPlace(p);
+                    });
+                    found.addView(t);
+                }
+                if (found.getChildCount() == 0 && e.length() > 1) {
+                    TextView t = text(15, PALE);
+                    t.setText(scene.panorama() == null ? "Le paysage n'est pas encore chargé" : "Rien de ce nom dans les environs");
+                    found.addView(t);
+                }
+            }
+        });
+        dlg.show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void voice() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Quel lieu cherchez-vous ?");
+        try {
+            startActivityForResult(i, 9);
+        } catch (android.content.ActivityNotFoundException e) {
+            showHint("Reconnaissance vocale indisponible");
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        List<String> l = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (code == 9 && l != null && !l.isEmpty() && searchBox != null) {
+            searchBox.setText(l.get(0));
+        }
+    }
+
+    // --- Réglages ---
+
+    private static final int[] ROWS = {2, 4, 8}, EYES = {2, 5, 10, 20, 50, 100};
+    private static final String[] ROW_NAMES = {"peu", "normal", "beaucoup"};
+
+    private int pref(String k, int def) {
+        return prefs.getInt(k, def);
+    }
+
+    private void applyOptions() {
+        if (elsewhere == null) {
+            scene.viewMode = pref("bino_view", 0);
+        }
+        scene.showCrests = pref("bino_crests", 1) == 1;
+        scene.rows = ROWS[pref("bino_rows", 1)];
+        scene.minDist = range.min();
+        scene.maxDist = range.max();
+        scene.kinds = pref("bino_kinds", -1);
+        if (testAim == null && !manual) {
+            scene.manualYaw = prefs.getFloat("bino_yaw", 0);
+            scene.alignPitch = prefs.getFloat(pitchKey(), 0);
+        }
+        passthrough.setFovScale(prefs.getFloat("bino_fov", 1f));
+        engine.setEyeHeight(pref("bino_eye", 2) == 2 ? 1.7f : pref("bino_eye", 2));
+        scene.refreshLabels();
+        updateViewButton();
+    }
+
+    private void page(String title) {
+        settingsTitle.setText(title);
+        settingsRows.removeAllViews();
+        settingsPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void section(String name) {
+        TextView t = text(12, Color.rgb(140, 190, 255));
+        t.setText(name.toUpperCase(Locale.FRANCE));
+        t.setLetterSpacing(0.1f);
+        t.setPadding(dp(12), dp(14), 0, dp(4));
+        settingsRows.addView(t);
+    }
+
+    private void row(String name, String value, Runnable r) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setBackground(slant());
+        int h = dp(48), pad = Math.round(SlantDrawable.slant(h)) + dp(8);
+        l.setPadding(pad, dp(7), pad, dp(7));
+        l.setMinimumHeight(h);
+        l.setOnClickListener(v -> r.run());
+        TextView n = text(15, Color.WHITE);
+        withIcon(n, name);
+        l.addView(n, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (value != null) {
+            TextView v = text(14, BLUE);
+            v.setText(value);
+            v.setPadding(dp(8), 0, 0, 0);
+            l.addView(v);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(FULL, WRAP);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        settingsRows.addView(l, lp);
+    }
+
+    private void choose(String title, String[] names, String key, int current) {
+        page(title);
+        for (int i = 0; i < names.length; i++) {
+            int k = i;
+            row((i == current ? "●  " : "○  ") + names[i], null, () -> {
+                prefs.edit().putInt(key, k).apply();
+                applyOptions();
+                showOptions();
+            });
+        }
+        section("");
+        row("◀ Retour aux réglages", null, this::showOptions);
+    }
+
+    private void showOptions() {
+        page("Réglages");
+        section("Affichage");
+        row("Quantité de noms", ROW_NAMES[pref("bino_rows", 1)], () -> choose("Quantité de noms",
+                new String[]{"Peu", "Normal", "Beaucoup"}, "bino_rows", pref("bino_rows", 1)));
+        row("Lieux affichés", Integer.bitCount(scene.kinds & (1 << Place.KINDS) - 1) + " sur " + Place.KINDS, this::showKinds);
+        row("Lignes de crête", scene.showCrests ? "oui" : "non", () -> choose("Lignes de crête",
+                new String[]{"Non", "Oui"}, "bino_crests", pref("bino_crests", 1)));
+
+        section("Recalage");
+        row("Réglage fin à la main", "›", this::showFineTuning);
+        row("Remettre à zéro", null, () -> {
+            prefs.edit().remove("bino_yaw").remove("bino_pitch_p").remove("bino_pitch_l").apply();
+            scene.locked = false;
+            applyOptions();
+            settingsPanel.setVisibility(View.GONE);
+            showHint("Recalage effacé : la boussole seule donne le cap");
+        });
+
+        section("Lieu d'observation");
+        Panorama here = scene.panorama();
+        row("Ma position", fix == null || elsewhere != null ? "›" : "à " + Math.round(fix.getAccuracy()) + " m près"
+                + (here == null ? "" : ", sol à " + Place.metres(here.ground)), () -> {
+            settingsPanel.setVisibility(View.GONE);
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, 7);
+            } else {
+                backHere();
+            }
+        });
+        row("Hauteur au-dessus du sol", pref("bino_eye", 2) + " m", () -> {
+            page("Hauteur au-dessus du sol");
+            for (int e : EYES) {
+                row((e == pref("bino_eye", 2) ? "●  " : "○  ") + (e == 2 ? "Debout (2 m)" : e + " m (étage, tour…)"), null, () -> {
+                    prefs.edit().putInt("bino_eye", e).apply();
+                    applyOptions();
+                    showOptions();
+                });
+            }
+        });
+        row("Regarder depuis un autre lieu", elsewhere == null ? "›" : elsewhere, () -> askPlace("Regarder depuis…",
+                (a, n) -> observeFrom(a.getLatitude(), a.getLongitude(), n, true)));
+        if (elsewhere != null) {
+            row("Revenir à ma position", null, () -> {
+                settingsPanel.setVisibility(View.GONE);
+                backHere();
+            });
+        }
+
+        section("Sans réseau");
+        row("Préparer un lieu à l'avance", "›", () -> askPlace("Préparer un lieu",
+                (a, n) -> engine.prepare(a.getLatitude(), a.getLongitude(), n)));
+        row("Recharger le paysage", null, () -> {
+            settingsPanel.setVisibility(View.GONE);
+            engine.retry();
+        });
+        row("🗑 Effacer les données gardées", engine.dataSize() / 1000000 + " Mo", () -> new AlertDialog.Builder(this)
+                .setMessage("Effacer le relief et les lieux gardés sur le téléphone ? Il faudra du réseau pour les retrouver.")
+                .setNegativeButton("Annuler", null).setPositiveButton("Effacer", (d, w) -> {
+                    engine.clearData();
+                    settingsPanel.setVisibility(View.GONE);
+                }).show());
+
+        TextView credits = text(12, Color.argb(170, 255, 255, 255));
+        credits.setText("Lieux : © contributeurs OpenStreetMap (ODbL). Relief : IGN (France, Licence Ouverte), Mapzen Terrain Tiles (SRTM, EU-DEM, USGS et autres).\n"
+                + "La demande de lieux porte sur une case d'environ 10 km, jamais sur votre position exacte.");
+        credits.setPadding(dp(12), dp(16), dp(12), dp(8));
+        settingsRows.addView(credits);
+    }
+
+    private void showKinds() {
+        page("Lieux affichés");
+        for (int i = 0; i < Place.KINDS; i++) {
+            int bit = 1 << i;
+            boolean on = (scene.kinds & bit) != 0;
+            row((on ? "●  " : "○  ") + Place.KIND_NAMES[i], on ? "affichés" : "masqués", () -> {
+                prefs.edit().putInt("bino_kinds", scene.kinds ^ bit).apply();
+                applyOptions();
+                showKinds();
+            });
+        }
+        section("");
+        row("◀ Retour aux réglages", null, this::showOptions);
+    }
+
+    private interface PlaceChosen {
+        void chosen(Address a, String name);
+    }
+
+    /** Nom d'un lieu → coordonnées (service de recherche d'Android). */
+    private void askPlace(String title, PlaceChosen done) {
+        EditText e = new EditText(this);
+        e.setHint("Ville, sommet, adresse…");
+        e.setSingleLine(true);
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.addView(e);
+        new AlertDialog.Builder(this).setTitle(title).setView(f).setNegativeButton("Annuler", null)
+                .setPositiveButton("Chercher", (d, w) -> {
+                    String q = e.getText().toString().trim();
+                    if (q.isEmpty()) {
+                        return;
+                    }
+                    onStatus("Recherche de « " + q + " »…");
+                    new Thread(() -> {
+                        List<Address> l = null;
+                        try {
+                            l = new Geocoder(this, Locale.FRANCE).getFromLocationName(q, 5);
+                        } catch (Exception ex) {
+                            Log.w("Bino", "Géocodage", ex);
+                        }
+                        List<Address> r = l;
+                        ui.post(() -> placeResults(q, r, done));
+                    }).start();
+                }).show();
+    }
+
+    private void placeResults(String q, List<Address> l, PlaceChosen done) {
+        if (isFinishing()) {
+            return;
+        }
+        onStatus(null);
+        if (l == null || l.isEmpty()) {
+            showHint(l == null ? "Recherche impossible : pas de réseau ?" : "« " + q + " » introuvable");
+            return;
+        }
+        String[] names = new String[l.size()];
+        for (int i = 0; i < names.length; i++) {
+            String s = l.get(i).getAddressLine(0);
+            names[i] = s != null ? s : q;
+        }
+        new AlertDialog.Builder(this).setTitle("Quel lieu ?").setItems(names, (d, w) -> {
+            settingsPanel.setVisibility(View.GONE);
+            String n = l.get(w).getFeatureName();
+            done.chosen(l.get(w), n != null && !n.matches("[0-9 ]*") ? n : q);
+        }).setNegativeButton("Annuler", null).show();
+    }
+
+    /** Curseurs : cap, hauteur et champ de la caméra, en direct sur l'image. */
+    private void showFineTuning() {
+        settingsPanel.setVisibility(View.GONE);
+        if (manual) {
+            stopManual();
+            showHint("Suivi du téléphone rétabli : rouvrez le réglage fin");
+            return;
+        }
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        slider(box, "Direction", "°", -30, 30, scene.manualYaw, v -> {
+            scene.manualYaw = v;
+            prefs.edit().putFloat("bino_yaw", v).apply();
+        });
+        slider(box, "Hauteur", "°", -10, 10, scene.alignPitch, v -> {
+            scene.alignPitch = v;
+            prefs.edit().putFloat(pitchKey(), v).apply();
+        });
+        slider(box, "Champ de la caméra", " %", 80, 120, prefs.getFloat("bino_fov", 1f) * 100, v -> {
+            passthrough.setFovScale(v / 100);
+            prefs.edit().putFloat("bino_fov", v / 100).apply();
+        });
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Réglage fin").setView(box).setPositiveButton("OK", null).create();
+        d.show();
+        if (d.getWindow() != null) {
+            d.getWindow().setGravity(Gravity.BOTTOM);
+            d.getWindow().setDimAmount(0);
+        }
+    }
+
+    private interface Setter {
+        void set(float v);
+    }
+
+    private void slider(LinearLayout box, String name, String unit, float min, float max, float value, Setter s) {
+        TextView t = text(14, Color.WHITE);
+        t.setPadding(0, dp(8), 0, 0);
+        SeekBar b = new SeekBar(this);
+        b.setMax(Math.round((max - min) * 10));
+        b.setProgress(Math.round((Math.max(min, Math.min(max, value)) - min) * 10));
+        t.setText(String.format(Locale.FRANCE, "%s : %.1f%s", name, value, unit));
+        b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int p, boolean user) {
+                float v = min + p / 10f;
+                t.setText(String.format(Locale.FRANCE, "%s : %.1f%s", name, v, unit));
+                if (user) {
+                    s.set(v);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+            }
+        });
+        box.addView(t);
+        box.addView(b);
+    }
+}

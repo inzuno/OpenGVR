@@ -1,0 +1,74 @@
+apply plugin: 'com.android.application'
+
+// Identifiant de compilation : commit git et date (affichés dans les réglages)
+def gitHash = { ->
+    try {
+        return ['git', 'rev-parse', '--short', 'HEAD'].execute([], rootDir).text.trim()
+    } catch (Exception ignored) {
+        return '?'
+    }
+}()
+def buildDate = new Date().format('dd/MM/yyyy HH:mm')
+
+// BinoAR : BinoGVR sur l'écran du téléphone, sans casque. Le calcul du paysage est celui du module bino
+// (même espace de noms Java : org.opengvr.bino) ; seule l'activité change.
+android {
+    namespace 'org.opengvr.bino'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId "org.opengvr.binoar"
+        minSdk 21
+        targetSdk 36
+        versionCode versionCodeOf("0.1.3")
+        versionName "0.1.3"
+        buildConfigField "String", "BUILD_ID", "\"${gitHash}\""
+        buildConfigField "String", "BUILD_DATE", "\"${buildDate}\""
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += '../bino/src/main/java'
+            assets.srcDirs = ['../bino/src/main/assets']
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (project.hasProperty('OPENGVR_STORE_FILE')) {
+                storeFile file(OPENGVR_STORE_FILE)
+                storePassword OPENGVR_STORE_PASSWORD
+                keyAlias OPENGVR_KEY_ALIAS
+                keyPassword OPENGVR_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            resValue "string", "app_label", "BinoAR (Debug)"
+        }
+        release {
+            if (project.hasProperty('OPENGVR_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+            resValue "string", "app_label", "BinoAR"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+
+    compileOptions {
+        encoding "UTF-8"
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':gvrcore')
+}

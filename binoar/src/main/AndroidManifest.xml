@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Appli hors casque : rien à partager avec les applis OpenGVR (l'autorisation « signature »
+         LIBRARY empêcherait l'installation à côté de versions signées d'une autre clé) -->
+    <permission android:name="org.opengvr.permission.LIBRARY" tools:node="remove" />
+    <uses-permission android:name="org.opengvr.permission.LIBRARY" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+
+    <!-- Caméra : les noms sur l'image réelle ; lieu : le paysage d'ici ; réseau : relief et lieux ; micro : recherche vocale -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- gvrcore la limite à Android 11 (Bluetooth) ; ici il faut la position précise partout -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:remove="android:maxSdkVersion" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Photo importée : lire la position qu'elle contient, si Android la masque (demandé seulement dans ce cas) -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_label"
+        android:icon="@drawable/ic_launcher"
+        android:largeHeap="true"
+        android:enableOnBackInvokedCallback="false"
+        android:allowBackup="false">
+        <provider android:name="org.opengvr.core.OpticsProvider" tools:node="remove" />
+        <service android:name="org.opengvr.core.VrListener" tools:node="remove" />
+        <activity
+            android:name=".BinoArActivity"
+            android:screenOrientation="fullUser"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Photos de BinoAR ; aussi « Ouvrir avec » et « Partager » depuis la galerie -->
+        <activity
+            android:name=".PhotoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|uiMode"
+            android:screenOrientation="fullUser"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:exported="true">
+            <intent-filter android:label="@string/app_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/app_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

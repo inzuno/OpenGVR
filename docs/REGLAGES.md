@@ -109,3 +109,19 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
    n'a pas d'écran pour la régler. Doublon avec « Rotation de la caméra (RA) ».
 4. **Fond** : chaque appli a le sien ; le lanceur a à la place « Fond du menu » + « AR Mode ».
 5. **Main gauche** et **mode de la manette** n'existent que dans Moonlight.
+
+## BinoAR et BinoGVR
+
+- **Affichage** : quantité de noms, familles de lieux, lignes de crête. Distance : curseur à deux poignées en bas de
+  l'écran (BinoAR, aussi sur les photos) ; distance maximale dans les réglages (BinoGVR).
+- **Recalage** : bouton « Recalage » (figer un lieu, amener le vrai dessous, valider) ; réglage fin à la main (cap,
+  hauteur, champ de la caméra) ; remise à zéro. Après un recalage, le cap suit le gyroscope et non plus la boussole,
+  jusqu'à ce qu'on quitte l'appli.
+- **Lieu d'observation** : hauteur au-dessus du sol (étage, tour) ; regarder depuis un autre lieu (BinoAR).
+- **Sans réseau** (BinoAR) : préparer un lieu à l'avance, recharger, effacer les données gardées.
+- **Photos** : dossier `DCIM/BinoAR`. Informations dans le JPEG : EXIF (position, altitude, direction), mots-clés
+  `dc:subject`, et bloc XMP `bino:Paysage` (JSON compressé : orientation, champ, lieux, crêtes).
+- **Importer une photo** : position lue dans la photo (ou indiquée), lieu reconnu amené au centre, puis glisser et régler
+  inclinaison et champ ; une copie est enregistrée, l'original ne change pas. Corbeille : 30 jours (Android 11 et plus).
+- BinoGVR : gâchette = fiche ; gâchette tenue = jumelles ; glisser haut / bas = grossissement ; avant / arrière =
+  caméra ou relief 3D ; Retour = menu.

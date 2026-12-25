@@ -71,6 +71,7 @@ public class BinoEngine {
 
     /** Nouvel essai tout de suite, ou recalcul. */
     public void retry() {
+        Net.retry();
         handler.post(() -> {
             current = null;
             terrain = null;
@@ -176,7 +177,7 @@ public class BinoEngine {
             Log.w(TAG, "Lieux : " + e);
             handler.post(() -> {
                 failures++;
-                placesProblem = "Noms principaux seulement · serveur occupé, nouvel essai automatique";
+                placesProblem = "Noms principaux seulement · serveurs injoignables, nouvel essai automatique";
                 status();
                 net.removeCallbacks(fetch);
                 net.postDelayed(fetch, Math.min(300, 15 << Math.min(failures, 5)) * 1000L);

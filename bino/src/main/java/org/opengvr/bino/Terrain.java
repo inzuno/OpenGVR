@@ -9,8 +9,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -28,7 +26,7 @@ import java.util.zip.GZIPOutputStream;
  * près et plus grossières au loin. Gardées sur le téléphone : une zone déjà vue marche sans réseau.
  */
 public class Terrain {
-    static final String AGENT = "OpenGVR-Bino";
+    private static final Net.Source WORLD = new Net.Source(), FRANCE = new Net.Source();
     private static final String BASE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/";
     private static final int[] ZOOM = {13, 11, 9};
     private static final double[] RADIUS = {10e3, 42e3, 260e3};
@@ -165,7 +163,8 @@ public class Terrain {
         }
         File f = file(dir, l.z, x, y);
         if (!f.exists()) {
-            byte[] data = get(BASE + l.z + "/" + x + "/" + y + ".png");
+            Net.Check png = b -> b.length > 100 && (b[0] & 255) == 0x89 && b[1] == 'P' ? b : null;
+            byte[] data = Net.get(WORLD, BASE + l.z + "/" + x + "/" + y + ".png", png, "relief/" + l.z + "/" + x + "_" + y + ".png", png);
             if (data == null) {
                 return false;
             }
@@ -219,28 +218,19 @@ public class Terrain {
         File f = new File(dir, "relief/ign/" + x + "_" + y + ".gz");
         if (!f.exists()) {
             double w = 2 * Math.PI * 6378137, side = w / (1 << l.z), left = -w / 2 + x * side, top = w / 2 - y * side;
-            byte[] d = get(IGN + left + "," + (top - side) + "," + (left + side) + "," + top);
-            if (d == null || d.length != 256 * 256 * 4) {
+            byte[] d = Net.get(FRANCE, IGN + left + "," + (top - side) + "," + (left + side) + "," + top, Terrain::pack,
+                    "relief/ign/" + x + "_" + y + ".gz", z -> unpack(z).length == 256 * 256 * 2 ? z : null);
+            if (d == null) {
                 return;   // service indisponible : on garde le relief mondial, nouvel essai la prochaine fois
             }
-            ByteBuffer in = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN);
-            ByteBuffer out = ByteBuffer.allocate(256 * 256 * 2);
-            for (int i = 0; i < 256 * 256; i++) {
-                float h = in.getFloat();
-                out.putShort(h > -500 && h < 9000 ? pack(h) : MISSING);
-            }
-            ByteArrayOutputStream o = new ByteArrayOutputStream();
-            try (GZIPOutputStream z = new GZIPOutputStream(o)) {
-                z.write(out.array());
-            }
-            write(f, o.toByteArray());
+            write(f, d);
         }
         if (!store) {
             return;
         }
         byte[] d;
         try (InputStream in = new GZIPInputStream(new FileInputStream(f))) {
-            d = all(in);
+            d = Net.all(in);
         }
         if (d.length != 256 * 256 * 2) {
             f.delete();
@@ -259,6 +249,30 @@ public class Terrain {
         }
     }
 
+    /** Réponse de l'IGN (réels 32 bits) → altitudes en quarts de mètre, compressées ; null si ce n'est pas une tuile. */
+    private static byte[] pack(byte[] d) throws IOException {
+        if (d.length != 256 * 256 * 4) {
+            return null;
+        }
+        ByteBuffer in = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer out = ByteBuffer.allocate(256 * 256 * 2);
+        for (int i = 0; i < 256 * 256; i++) {
+            float h = in.getFloat();
+            out.putShort(h > -500 && h < 9000 ? pack(h) : MISSING);
+        }
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        try (GZIPOutputStream z = new GZIPOutputStream(o)) {
+            z.write(out.array());
+        }
+        return o.toByteArray();
+    }
+
+    private static byte[] unpack(byte[] z) throws IOException {
+        try (InputStream in = new GZIPInputStream(new java.io.ByteArrayInputStream(z))) {
+            return Net.all(in);
+        }
+    }
+
     static void write(File f, byte[] data) throws IOException {
         f.getParentFile().mkdirs();
         File tmp = File.createTempFile("bino", null, f.getParentFile());
@@ -269,37 +283,5 @@ public class Terrain {
             tmp.delete();
             throw new IOException("écriture impossible");
         }
-    }
-
-    static byte[] get(String url) {
-        for (int attempt = 0; attempt < 2; attempt++) {
-            HttpURLConnection c = null;
-            try {
-                c = (HttpURLConnection) new URL(url).openConnection();
-                c.setRequestProperty("User-Agent", AGENT);
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(15000);
-                if (c.getResponseCode() != 200) {
-                    return null;
-                }
-                return all(c.getInputStream());
-            } catch (IOException ignored) {
-            } finally {
-                if (c != null) {
-                    c.disconnect();
-                }
-            }
-        }
-        return null;
-    }
-
-    private static byte[] all(InputStream in) throws IOException {
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        byte[] b = new byte[16384];
-        int n;
-        while ((n = in.read(b)) > 0) {
-            o.write(b, 0, n);
-        }
-        return o.toByteArray();
     }
 }

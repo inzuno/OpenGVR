@@ -20,8 +20,10 @@ android {
         applicationId "org.opengvr.binoar"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.2.2")
-        versionName "0.2.2"
+        versionCode versionCodeOf("0.2.3")
+        versionName "0.2.3"
+        // Copie de secours des cartes (facultative) : adresse dans ~/.gradle/gradle.properties
+        buildConfigField "String", "SECOURS", "\"${project.findProperty('BINO_SECOURS') ?: ''}\""
         buildConfigField "String", "BUILD_ID", "\"${gitHash}\""
         buildConfigField "String", "BUILD_DATE", "\"${buildDate}\""
     }

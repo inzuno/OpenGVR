@@ -164,6 +164,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             requestPermissions(perms.toArray(new String[0]), 7);
         }
         if (BuildConfig.DEBUG) {
+            Net.outage = getIntent().hasExtra("panne");
             debugExtras(getIntent());
         }
         if (!located) {
@@ -1403,7 +1404,8 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
 
         TextView credits = text(12, Color.argb(170, 255, 255, 255));
         credits.setText("Lieux : © contributeurs OpenStreetMap (ODbL). Relief : IGN (France, Licence Ouverte), Mapzen Terrain Tiles (SRTM, EU-DEM, USGS et autres).\n"
-                + "La demande de lieux porte sur une case d'environ 10 km, jamais sur votre position exacte.");
+                + "La demande de lieux porte sur une case d'environ 10 km, jamais sur votre position exacte."
+                + (Net.BACKUP.isEmpty() ? "" : "\nSi ces services ne répondent pas, une copie de secours est utilisée (France)."));
         credits.setPadding(dp(12), dp(16), dp(12), dp(8));
         settingsRows.addView(credits);
     }

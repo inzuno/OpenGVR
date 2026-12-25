@@ -123,6 +123,8 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
   passage de 3 minutes au plus dans la galerie ou une autre appli. Les touches de volume figent puis valident. Réglage fin à la main ; remise à zéro.
 - **Lieu d'observation** : hauteur au-dessus du sol (étage, tour) ; regarder depuis un autre lieu (BinoclAR).
 - **Sans réseau** (BinoclAR) : préparer un lieu à l'avance, recharger, effacer les données gardées.
+- **Copie de secours** (facultative) : `BINO_SECOURS=https://…/` dans `~/.gradle/gradle.properties` à la compilation. Si un
+  service d'origine (IGN, Terrain Tiles, Overpass) ne répond pas, l'appli y lit les mêmes tuiles (`Net.java`).
 - **Photos** : dossier `DCIM/BinoclAR`. Informations dans le JPEG : EXIF (position, altitude, direction), mots-clés
   `dc:subject`, et bloc XMP `bino:Paysage` (JSON compressé : orientation, champ, lieux, crêtes).
 - **Importer une photo** : position lue dans la photo (ou indiquée), lieu reconnu amené au centre, puis glisser et régler

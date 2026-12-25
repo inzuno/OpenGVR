@@ -48,22 +48,86 @@ public final class Places {
         }
         String q = query(Math.round(lat * 10) / 10.0, Math.round(lon * 10) / 10.0);
         IOException last = null;
-        for (String s : SERVERS) {
+        // Un premier serveur, puis la copie de secours (France), puis les autres serveurs
+        for (int i = -1; i < SERVERS.length; i++) {
+            int k = i < 0 ? 0 : i;
+            if (i == 0 && Net.BACKUP.isEmpty()) {
+                continue;
+            }
             try {
-                List<Place> l = download(s, q);
-                StringBuilder b = new StringBuilder();
-                for (Place p : l) {
-                    b.append(p.kind).append('\t').append(p.what).append('\t').append(p.name).append('\t').append(p.lat)
-                            .append('\t').append(p.lon).append('\t').append(p.ele).append('\t').append(p.height)
-                            .append('\t').append(p.population).append('\t').append(p.wiki).append('\n');
+                List<Place> l;
+                if (i == 0) {
+                    l = backup(Math.round(lat * 10) / 10.0, Math.round(lon * 10) / 10.0);
+                } else {
+                    if (Net.outage) {
+                        throw new IOException("panne simulée");
+                    }
+                    l = download(SERVERS[k], q);
                 }
-                Terrain.write(f, b.toString().getBytes(StandardCharsets.UTF_8));
+                save(f, l);
                 return;
             } catch (IOException | RuntimeException e) {
+                android.util.Log.i("Bino", "Lieux, " + (i == 0 ? "secours" : SERVERS[k]) + " : " + e);
                 last = e instanceof IOException ? (IOException) e : new IOException(e);
             }
         }
         throw last;
+    }
+
+    private static void save(File f, List<Place> l) throws IOException {
+        StringBuilder b = new StringBuilder();
+        for (Place p : l) {
+            b.append(p.kind).append('\t').append(p.what).append('\t').append(p.name).append('\t').append(p.lat)
+                    .append('\t').append(p.lon).append('\t').append(p.ele).append('\t').append(p.height)
+                    .append('\t').append(p.population).append('\t').append(p.wiki).append('\n');
+        }
+        Terrain.write(f, b.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Copie de secours : cases d'un demi-degré, mêmes familles et mêmes portées que la demande Overpass. */
+    private static List<Place> backup(double lat, double lon) throws IOException {
+        double dLat = 140 / 111.2, dLon = dLat / Math.cos(Math.toRadians(lat));
+        List<Place> l = new ArrayList<>();
+        for (int a = (int) Math.floor((lat - dLat) * 2); a <= Math.floor((lat + dLat) * 2); a++) {
+            for (int o = (int) Math.floor((lon - dLon) * 2); o <= Math.floor((lon + dLon) * 2); o++) {
+                byte[] z = Net.read(Net.BACKUP + "lieux/" + a + "_" + o + ".tsv.gz", 20000);
+                if (z == null) {
+                    if (a == Math.floor(lat * 2) && o == Math.floor(lon * 2)) {
+                        throw new IOException("hors de la zone de secours");
+                    }
+                    continue;   // mer ou pays voisin
+                }
+                for (Place p : read(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(z)))) {
+                    if (Geo.distance(lat, lon, p.lat, p.lon) < reach(p) * 1000) {
+                        l.add(p);
+                    }
+                }
+            }
+        }
+        return dedupe(l);
+    }
+
+    /** Portée d'une famille de lieux (km), comme dans query(). */
+    private static int reach(Place p) {
+        switch (p.what) {
+            case "sommet": case "volcan": return p.ele >= 1000 ? 140 : 50;
+            case "grande ville": return 140;
+            case "ville": return 75;
+            case "col": return 35;
+            case "village": return 28;
+            case "hameau": return 10;
+            case "lac": return 32;
+            case "château": case "fort": return 25;
+            case "tour": case "antenne": case "barrage": return 30;
+            case "château d'eau": case "cheminée": case "tour de refroidissement": return 14;
+            case "édifice religieux": return 9;
+            case "éolienne": return 28;
+            case "refuge": return 22;
+            case "pont": return 15;
+            case "glacier": return 45;
+            case "phare": case "cap": return 50;
+            default: return 60;
+        }
     }
 
     private static List<Place> base;
@@ -179,9 +243,9 @@ public final class Places {
     private static List<Place> download(String server, String query) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(server).openConnection();
         try {
-            c.setRequestProperty("User-Agent", Terrain.AGENT);
+            c.setRequestProperty("User-Agent", Net.AGENT);
             c.setConnectTimeout(10000);
-            c.setReadTimeout(45000);
+            c.setReadTimeout(30000);
             c.setDoOutput(true);
             try (OutputStream o = c.getOutputStream()) {
                 o.write(("data=" + URLEncoder.encode(query, "UTF-8")).getBytes(StandardCharsets.US_ASCII));

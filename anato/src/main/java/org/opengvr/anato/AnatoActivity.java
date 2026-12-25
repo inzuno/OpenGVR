@@ -69,6 +69,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
         dog = prefs.getString("anato_chien", DOG_FIRST);
+        Model.coat = BuildConfig.DEBUG && getIntent().getBooleanExtra("pelage", false) ? Model.SHOWN : prefs.getInt(Model.COAT, Model.CLEAR);
         if (BuildConfig.DEBUG && getIntent().hasExtra("femme")) who = getIntent().getBooleanExtra("femme", false) ? Body.WOMAN : Body.MAN;
         if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
             who = Body.CAT;
@@ -279,7 +280,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         bCut.setOn(model != null && model.cutAxis != 0);
         bSys.setOn(sysBox.getVisibility() == View.VISIBLE);
         bAll.setVisibility(model != null && (model.isolated != null || !model.hidden.isEmpty() || sysOff()) ? View.VISIBLE : View.GONE);
-        if (model != null) stages.set(model.stage);
+        if (model != null) stages.set(model.stage, Model.first(who));
     }
 
     private boolean sysOff() {
@@ -314,7 +315,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         loading.setText("Chargement…");
         loading.setVisibility(View.VISIBLE);
         boolean frame = model == null || (model.body.animal() || f >= Body.CAT) && model.body.who != f;
-        int stage = frame && afterLoad == null ? 1 : model == null ? 0 : model.stage;      // au lancement et en changeant d'espèce : sous la peau
+        int stage = frame && afterLoad == null ? (f >= Body.CAT ? Model.first(f) : 1) : model == null ? 0 : model.stage;      // au lancement et en changeant d'espèce : sous la peau
         new Thread(() -> {
             try {
                 if (texts == null) texts = new Texts(this);
@@ -414,7 +415,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (i.hasExtra("couche")) {
             model.stage = i.getIntExtra("couche", 0);
             model.touch();
-            stages.set(model.stage);
+            stages.set(model.stage, Model.first(who));
         }
         if (i.hasExtra("coupe")) {
             cutBox.setVisibility(View.VISIBLE);
@@ -560,7 +561,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
                     return;
                 }
                 // La race se voit d'abord à sa robe
-                model.stage = 0;
+                if (Model.coat == Model.SHOWN) model.stage = 0;      // sinon on garde la couche, pour comparer les races
                 afterLoad = () -> openRace(r);
                 show(who, r.name);
             });
@@ -579,7 +580,67 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
 
     private Runnable afterLoad;
 
+    /** Photo à placer en tête de la prochaine fiche. */
+    private View banner;
+
+    private android.graphics.Bitmap photo(Race r) {
+        try (java.io.InputStream in = getAssets().open("photos/" + r.photo)) {
+            return android.graphics.BitmapFactory.decodeStream(in);
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
+    /** Vraie photo de la race, avec son auteur et sa licence ; toucher pour l'agrandir. */
+    private View photoCard(Race r) {
+        android.graphics.Bitmap b = r.photo == null ? null : photo(r);
+        if (b == null) return null;
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(0, 0, px(6), px(10));
+        android.widget.ImageView v = new android.widget.ImageView(this);
+        v.setImageBitmap(b);
+        v.setAdjustViewBounds(true);
+        v.setMaxHeight(px(210));
+        v.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+        v.setContentDescription("Photo : " + r.name + ". Toucher pour agrandir.");
+        v.setOnClickListener(x -> bigPhoto(r, b));
+        l.addView(v, new LinearLayout.LayoutParams(-2, -2));
+        TextView t = text("Photo : " + r.author + " · " + r.license + " · Wikimedia Commons", 12, 0xFF9DB2C2, false);
+        t.setPadding(0, px(4), 0, 0);
+        l.addView(t);
+        return l;
+    }
+
+    private void bigPhoto(Race r, android.graphics.Bitmap b) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackground(back());
+        l.setPadding(px(10), px(10), px(10), px(10));
+        android.widget.ImageView v = new android.widget.ImageView(this);
+        v.setImageBitmap(b);
+        v.setAdjustViewBounds(true);
+        l.addView(v, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView t = text(r.name + "\nPhoto : " + r.author + "\nLicence : " + r.license + (r.licenseUrl.isEmpty() ? "" : " (" + r.licenseUrl + ")") + "\nImage réduite et recompressée.", 13, 0xFFC9D6E0, false);
+        t.setPadding(px(6), px(8), px(6), px(6));
+        l.addView(t);
+        AlertDialog d = new AlertDialog.Builder(this).setView(l).create();
+        LinearLayout buttons = row();
+        add(buttons, "📖 Original", () -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.source)));
+            } catch (Exception x) {
+                android.widget.Toast.makeText(this, "Aucun navigateur pour ouvrir la page.", android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        add(buttons, "✔ Fermer", d::dismiss);
+        l.addView(buttons);
+        d.show();
+        if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+    }
+
     private void openRace(Race r) {
+        banner = photoCard(r);
         page(() -> openRace(r), r.name, (r.dog ? "Race de chien · " : "Race de chat · ") + r.weight, 0xFFFFC98A, r.text(), "Fiche rédigée pour AnatoGVR. Le modèle est déformé et recoloré pour évoquer la race : c'est une illustration, pas un relevé.", r.page, -1);
     }
 
@@ -628,7 +689,7 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         if (model.isolated != null) model.isolate(null);
         model.hidden.remove(p.index);
         model.stage = model.stageFor(p);
-        stages.set(model.stage);
+        stages.set(model.stage, Model.first(who));
         open(p);
         view.focus(p);
         refresh();
@@ -684,6 +745,8 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         ScrollView sc = new ScrollView(this);
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.VERTICAL);
+        if (banner != null) in.addView(banner);
+        banner = null;
         TextView t = text(body, 16, 0xFFE2EAF2, false);
         t.setLineSpacing(0, 1.18f);
         t.setTextIsSelectable(true);
@@ -849,6 +912,17 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
         addWide(b, "🎮 Voir dans le casque Gear VR", () -> {
             d.dismiss();
             startActivity(new Intent(this, AnatoVrActivity.class));
+        });
+        addWide(b, "👁 Pelage des animaux : " + Model.COATS[Model.coat], () -> {
+            Model.coat = (Model.coat + 1) % 3;
+            prefs.edit().putInt(Model.COAT, Model.coat).apply();
+            if (model != null) {
+                if (model.body.animal()) model.stage = Model.first(who);
+                model.touch();
+            }
+            d.dismiss();
+            refresh();
+            openSettings();
         });
         boolean tv = org.opengvr.core.tv.TvLink.isEnabled(this);
         addWide(b, tv ? "🖥 Diffuser sur la télé : oui" : "🖥 Diffuser sur la télé : non", () -> {

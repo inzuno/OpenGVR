@@ -30,8 +30,10 @@ final class VrPanels {
         void set(int stage, int who, String race, boolean real, int cut, boolean camera) {
             this.stage = stage;
             List<Button> l = new ArrayList<>();
-            for (int i = 0; i < Model.STAGES.length; i++) {
-                Button b = new Button(i, new Rect(40, 36 + i * 84, 720, 36 + i * 84 + 76), Model.STAGES[i]);
+            int first = Model.first(who);
+            for (int i = first; i < Model.STAGES.length; i++) {
+                int at = 36 + (i - first) * 84;
+                Button b = new Button(i, new Rect(40, at, 720, at + 76), Model.STAGES[i]);
                 b.active = i == stage;
                 l.add(b);
             }

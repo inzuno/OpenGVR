@@ -1,0 +1,489 @@
+{
+"chien": {
+"Labrador": {
+"f": "chien_labrador.webp",
+"a": "IDS.photos from Tiverton, UK",
+"l": "CC BY-SA 2.0",
+"u": "https://creativecommons.org/licenses/by-sa/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Labrador_on_Quantock_(2175262184).jpg"
+},
+"Golden retriever": {
+"f": "chien_golden_retriever.webp",
+"a": "Janneke Vreugdenhil, Anka Friedrich",
+"l": "Domaine public",
+"u": "",
+"p": "https://commons.wikimedia.org/wiki/File:Golden_Retriever_Dukedestiny01_drvd.jpg"
+},
+"Berger allemand": {
+"f": "chien_berger_allemand.webp",
+"a": "Hans Kemperman",
+"l": "CC0",
+"u": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+"p": "https://commons.wikimedia.org/wiki/File:German-shepherd-4040871920.jpg"
+},
+"Berger belge malinois": {
+"f": "chien_berger_belge_malinois.webp",
+"a": "Pleple2000",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Malinois_rybnik-kamien_pl.jpg"
+},
+"Border collie": {
+"f": "chien_border_collie.webp",
+"a": "IketaniDaisei",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:20160428_dog_border_collie_panting.jpg"
+},
+"Berger australien": {
+"f": "chien_berger_australien.webp",
+"a": "Martin Voss",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Australian_Shepherd_Blue_Merle.jpg"
+},
+"Husky sibérien": {
+"f": "chien_husky_siberien.webp",
+"a": "xJaM (talk · contribs)",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Husky_L.jpg"
+},
+"Beagle": {
+"f": "chien_beagle.webp",
+"a": "Slyronit",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:A_Beagle_sitting_next_to_dog_food.jpg"
+},
+"Teckel": {
+"f": "chien_teckel.webp",
+"a": "Katemil94",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:%EB%8B%A5%EC%8A%A4%ED%9B%88%ED%8A%B8(%EB%8B%A8%EB%AA%A8%EC%A2%85)_(Dachshund_(Short)).jpg"
+},
+"Bouledogue français": {
+"f": "chien_bouledogue_francais.webp",
+"a": "Ildar Sagdejev (Specious)",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:2008-07-28_Dog_at_Frolick_Field.jpg"
+},
+"Bulldog anglais": {
+"f": "chien_bulldog_anglais.webp",
+"a": "Valenzuela400",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Bulldog_Philippine_Circuit_Show_Champion.jpg"
+},
+"Carlin": {
+"f": "chien_carlin.webp",
+"a": "Xidrep",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Mops-duke-mopszucht-vom-maegdebrunnen.jpg"
+},
+"Boxer": {
+"f": "chien_boxer.webp",
+"a": "Mood210",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Male_fawn_Boxer_undocked.jpg"
+},
+"Rottweiler": {
+"f": "chien_rottweiler.webp",
+"a": "Dr. Manfred Herrmann, ADRK e.V. (www.ADRK.de)",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Rottweiler_standing_facing_left.jpg"
+},
+"Dobermann": {
+"f": "chien_dobermann.webp",
+"a": "Valenzuela400",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Champion_Dog_Show_Dobermann1.jpg"
+},
+"Dogue allemand": {
+"f": "chien_dogue_allemand.webp",
+"a": "Lilly M",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Dog_niemiecki_R_01.jpg"
+},
+"Dalmatien": {
+"f": "chien_dalmatien.webp",
+"a": "Bradlien",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Sun_Dog_Dalmatian.jpg"
+},
+"Caniche": {
+"f": "chien_caniche.webp",
+"a": "Tim Wilson from Blaine, MN, USA",
+"l": "CC BY 2.0",
+"u": "https://creativecommons.org/licenses/by/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Full_attention_(8067543690).jpg"
+},
+"Yorkshire terrier": {
+"f": "chien_yorkshire_terrier.webp",
+"a": "Svenska Mässan from Sweden",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:(2_version)_Grupp_3,_YORKSHIRETERRIER,_NO_UCH_SE_UCH_Oxzar_Amazing_Bel%E2%80%99s_Toffy_(24310212305).jpg"
+},
+"Chihuahua": {
+"f": "chien_chihuahua.webp",
+"a": "Jean G from United States",
+"l": "CC BY 2.0",
+"u": "https://creativecommons.org/licenses/by/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Buddy_the_Chihuahua_(5597083289).jpg"
+},
+"Cavalier King Charles": {
+"f": "chien_cavalier_king_charles.webp",
+"a": "Andreweatock",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:CarterBIS.Tiki.13.6.09.jpg"
+},
+"Cocker anglais": {
+"f": "chien_cocker_anglais.webp",
+"a": "Jean-Pol GRANDMONT",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:%22Bill%22_-_Cocker_spaniel_anglais_7.JPG"
+},
+"Jack Russell terrier": {
+"f": "chien_jack_russell_terrier.webp",
+"a": "pxhere.com",
+"l": "CC0",
+"u": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+"p": "https://commons.wikimedia.org/wiki/File:White-jack-russell-puppy-dog-pet-fur-sitting.jpg"
+},
+"Shih tzu": {
+"f": "chien_shih_tzu.webp",
+"a": "Acabashi",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Shih_Tzu_at_Easton_Lodge_Gardens_open_day,_Little_Easton,_Essex,_England_02.jpg"
+},
+"Loulou de Poméranie": {
+"f": "chien_loulou_de_pomeranie.webp",
+"a": "Blackoranges",
+"l": "Domaine public",
+"u": "",
+"p": "https://commons.wikimedia.org/wiki/File:Pomeranian.JPG"
+},
+"Bichon frisé": {
+"f": "chien_bichon_frise.webp",
+"a": "Heike Andres",
+"l": "CC BY-SA 3.0 de",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+"p": "https://commons.wikimedia.org/wiki/File:Bichon_Fris%C3%A9_-_studdogbichon.jpg"
+},
+"Shiba": {
+"f": "chien_shiba.webp",
+"a": "Takashiba at English Wikipedia",
+"l": "Domaine public",
+"u": "",
+"p": "https://commons.wikimedia.org/wiki/File:Taka_Shiba.jpg"
+},
+"Akita": {
+"f": "chien_akita.webp",
+"a": "B@rt (Wikipédia en néerlandais)",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Akita_inu.jpeg"
+},
+"Saint-Bernard": {
+"f": "chien_saint_bernard.webp",
+"a": "Blanky",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Hummel_Vedor_vd_Robandahoeve.jpg"
+},
+"Bouvier bernois": {
+"f": "chien_bouvier_bernois.webp",
+"a": "FriendlyToaster",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:3-BerneseMountainDogInGrass.jpg"
+},
+"Terre-Neuve": {
+"f": "chien_terre_neuve.webp",
+"a": "Flickr user DanDee Shots",
+"l": "CC BY 2.0",
+"u": "https://creativecommons.org/licenses/by/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Newfoundland_dog_Smoky.jpg"
+},
+"Greyhound": {
+"f": "chien_greyhound.webp",
+"a": "Neurodoc",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:GraceTheGreyhound.jpg"
+},
+"Whippet": {
+"f": "chien_whippet.webp",
+"a": "Winky",
+"l": "CC BY 2.0",
+"u": "https://creativecommons.org/licenses/by/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Anakin_Whippet.jpg"
+},
+"Chien du pharaon": {
+"f": "chien_chien_du_pharaon.webp",
+"a": "Pleple2000",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Pies_faraona_e34.jpg"
+},
+"Basset hound": {
+"f": "chien_basset_hound.webp",
+"a": "Pohled 111",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Basset_Hound_(Havl%C3%AD%C4%8Dk%C5%AFv_Brod)_02.jpg"
+},
+"Welsh corgi pembroke": {
+"f": "chien_welsh_corgi_pembroke.webp",
+"a": "Mrkoww",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Tan_Pembroke_Welsh_Corgi.jpg"
+},
+"Staffordshire bull terrier": {
+"f": "chien_staffordshire_bull_terrier.webp",
+"a": "Iijjccoo (Wikipédia en néerlandais)",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:EngelseStaffordshireBullTerrier.jpg"
+},
+"Épagneul breton": {
+"f": "chien_epagneul_breton.webp",
+"a": "Olatz / souligne",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Zuri_txakurra_1_(cropped).JPG"
+},
+"Setter irlandais": {
+"f": "chien_setter_irlandais.webp",
+"a": "Luis Miguel Bugallo Sánchez",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:Can_Setter_dog_GFDL.jpg"
+},
+"Braque de Weimar": {
+"f": "chien_braque_de_weimar.webp",
+"a": "Rufus46",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Weimaraner_Freika-2.jpg"
+}
+},
+"chat": {
+"Européen": {
+"f": "chat_europeen.webp",
+"a": "Tessa",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:European_Shorthair_EUR_d_22.jpg"
+},
+"Maine Coon": {
+"f": "chat_maine_coon.webp",
+"a": "Alix devil",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:M%C3%A2le_Black_Silver_Blotched_Tabby.jpeg"
+},
+"Norvégien": {
+"f": "chat_norvegien.webp",
+"a": "Siupp012",
+"l": "CC0",
+"u": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+"p": "https://commons.wikimedia.org/wiki/File:Norwegian_forest_cat.png"
+},
+"Sibérien": {
+"f": "chat_siberien.webp",
+"a": "Floofymarshmallow",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Samiha%27s_Siberian_cat_Moon_Pie.jpg"
+},
+"Ragdoll": {
+"f": "chat_ragdoll.webp",
+"a": "Simone Johnsson",
+"l": "CC BY-SA 2.0",
+"u": "https://creativecommons.org/licenses/by-sa/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Ragdoll_from_Gatil_Ragbelas.jpg"
+},
+"Sacré de Birmanie": {
+"f": "chat_sacre_de_birmanie.webp",
+"a": "Grez",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Sacr%C3%A9_de_Birmanie_240808.JPG"
+},
+"Persan": {
+"f": "chat_persan.webp",
+"a": "Cindy See",
+"l": "CC BY-SA 2.0",
+"u": "https://creativecommons.org/licenses/by-sa/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:Chocolate_Persian.jpg"
+},
+"Exotic Shorthair": {
+"f": "chat_exotic_shorthair.webp",
+"a": "Tcm1707",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Ginger_Exotic_Shorthair.jpg"
+},
+"British Shorthair": {
+"f": "chat_british_shorthair.webp",
+"a": "BritishEmpire",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Mystica_from_British_Empire_Cattery.jpg"
+},
+"Chartreux": {
+"f": "chat_chartreux.webp",
+"a": "Fureur Bleu",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:CertosinoFemmina.JPG"
+},
+"Bleu russe": {
+"f": "chat_bleu_russe.webp",
+"a": "Nickolas Titkov from Moscow, Russian Federation",
+"l": "CC BY-SA 2.0",
+"u": "https://creativecommons.org/licenses/by-sa/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:RUS_Fortuna_Grande_Jolie_Preferee%27s_Kaptown_(4190077029).jpg"
+},
+"Siamois": {
+"f": "chat_siamois.webp",
+"a": "Sandrus",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Siamese_cat_Amira_Laila_Basbousa*CZ.jpg"
+},
+"Oriental": {
+"f": "chat_oriental.webp",
+"a": "Felinlove",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Oriental_Shorthair._Black_smoke.jpg"
+},
+"Abyssin": {
+"f": "chat_abyssin.webp",
+"a": "Oleg Royko",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Abyssinian_cat_-_Patricia_(cropped).jpg"
+},
+"Bengal": {
+"f": "chat_bengal.webp",
+"a": "User:Lightburst",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Paintedcats_Red_Star_standing.jpg"
+},
+"Savannah": {
+"f": "chat_savannah.webp",
+"a": "Jason Douglas",
+"l": "Domaine public",
+"u": "",
+"p": "https://commons.wikimedia.org/wiki/File:Savannah_Cat_portrait.jpg"
+},
+"Sphynx": {
+"f": "chat_sphynx.webp",
+"a": "Dmitry Makeev",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Sphynx_-_cat._img_031.jpg"
+},
+"Devon Rex": {
+"f": "chat_devon_rex.webp",
+"a": "Anna Belial",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Devon_Rex_Cassini.jpeg"
+},
+"Cornish Rex": {
+"f": "chat_cornish_rex.webp",
+"a": "Jakub Hałun",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:20170604_kot_wystawa_Krak%C3%B3w_8006.jpg"
+},
+"Scottish Fold": {
+"f": "chat_scottish_fold.webp",
+"a": "Heikki Siltala",
+"l": "CC BY 3.0",
+"u": "https://creativecommons.org/licenses/by/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Scottish_Fold_-_CFF_cat_show_Heinola_2008-05-03_IMG_7882.JPG"
+},
+"American Curl": {
+"f": "chat_american_curl.webp",
+"a": "Cljk",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0/",
+"p": "https://commons.wikimedia.org/wiki/File:American_curl_2.jpg"
+},
+"Munchkin": {
+"f": "chat_munchkin.webp",
+"a": "Nickolas Titkov from Moscow, Russian Federation",
+"l": "CC BY-SA 2.0",
+"u": "https://creativecommons.org/licenses/by-sa/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:MNS_Rosa_Sunny_Fairies_(11320074443).jpg"
+},
+"Manx": {
+"f": "chat_manx.webp",
+"a": "Hekl01999",
+"l": "CC0",
+"u": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+"p": "https://commons.wikimedia.org/wiki/File:Manx_cat_Latte.jpg"
+},
+"Burmese": {
+"f": "chat_burmese.webp",
+"a": "Heikkisiltala",
+"l": "CC BY 3.0",
+"u": "https://creativecommons.org/licenses/by/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:British_burmese_-_Andel_Alois_at_Cat_show.JPG"
+},
+"Bombay": {
+"f": "chat_bombay.webp",
+"a": "Pititebilette",
+"l": "CC BY-SA 3.0",
+"u": "https://creativecommons.org/licenses/by-sa/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Bombay_femelle.JPG"
+},
+"Angora turc": {
+"f": "chat_angora_turc.webp",
+"a": "Ankarakediler",
+"l": "CC BY 3.0",
+"u": "https://creativecommons.org/licenses/by/3.0",
+"p": "https://commons.wikimedia.org/wiki/File:Turkish_Angora_in_Ankara_Zoo_(AO%C3%87).JPG"
+},
+"Turc de Van": {
+"f": "chat_turc_de_van.webp",
+"a": "Matsu1024",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:Turkish_Van_cat_transparent_(cropped).png"
+},
+"Mau égyptien": {
+"f": "chat_mau_egyptien.webp",
+"a": "Achet Aton",
+"l": "CC BY-SA 4.0",
+"u": "https://creativecommons.org/licenses/by-sa/4.0",
+"p": "https://commons.wikimedia.org/wiki/File:RoyalNefertt_Serket_of_AchetAton.jpg"
+},
+"Singapura": {
+"f": "chat_singapura.webp",
+"a": "Nickolas Titkov from Moscow, Russian Federation",
+"l": "CC BY-SA 2.0",
+"u": "https://creativecommons.org/licenses/by-sa/2.0",
+"p": "https://commons.wikimedia.org/wiki/File:SIN_cats_from_RozenTal_cattery_(5624534660).jpg"
+}
+}
+}

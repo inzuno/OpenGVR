@@ -11,6 +11,22 @@ import java.util.regex.Pattern;
 final class Model {
     static final String[] STAGES = {"Peau", "Sous la peau", "Muscles superficiels", "Muscles moyens", "Muscles profonds", "Vaisseaux et nerfs", "Organes", "Squelette"};
     static final int LAST = STAGES.length - 1;
+    static final String COAT = "anato_pelage";
+    /** Pelage des animaux : transparent par-dessus les muscles, illustration opaque, ou masqué (la réglette commence alors sous la peau). */
+    static final int CLEAR = 0, SHOWN = 1, HIDDEN = 2;
+    static final String[] COATS = {"transparent", "illustration", "masqué"};
+    static volatile int coat = CLEAR;
+
+    /** Vrai si l'animal est dessiné avec son pelage. */
+    boolean coated() {
+        return stage == 0 && body.animal() && coat == SHOWN;
+    }
+
+    /** Première couche proposée pour ce corps. */
+    static int first(int who) {
+        return who >= Body.CAT && coat == HIDDEN ? 1 : 0;
+    }
+
 
     final Body body;
     volatile int stage;
@@ -94,9 +110,11 @@ final class Model {
         if (p.kind == Look.HAIR && body.race != null && body.race.fur < 0.05f) return 0;
         switch (stage) {
             case 0:
-                return skin(p) || cut ? 1 : 0;
+                if (!body.animal() || coat == SHOWN) return skin(p) || cut ? 1 : 0;
+                // Peau transparente : la silhouette par-dessus les muscles
             case 1:
-                if (skin(p)) return 0;
+                if (ear(p)) return 1;
+                if (skin(p)) return stage == 0 && p.kind == Look.FUR ? 2 : stage == 0 && p.kind == Look.HIDE ? 1 : 0;
                 return p.sys == Body.SKIN || p.sys == Body.MUSCLE || p.sys == Body.BONE || p.sys == Body.JOINT || p.sys == Body.VESSEL || cut ? 1 : 0;
             case 2:
             case 3:
@@ -119,6 +137,10 @@ final class Model {
 
     /** Avance les fondus ; vrai si quelque chose a changé. */
     boolean update(float dt) {
+        if (stage < first(body.who)) {
+            stage = first(body.who);
+            dirty = true;
+        }
         if (dirty) {
             dirty = false;
             synchronized (this) {
@@ -156,9 +178,20 @@ final class Model {
     /** Organes d'un autre système qui produisent aussi des hormones : pancréas, ovaires, testicules. */
     private static final Pattern GLAND = Pattern.compile("^Pancreas$|_of_pancreas$|_ovary$|^Testis$|^CH(AT|IEN):(3267|3803)$");
 
+    /** Pavillon de l'oreille : gardé « Sous la peau », il fait partie de la silhouette de la race. */
+    private static boolean ear(Body.Part p) {
+        return p.key.equals("CHAT:540") || p.key.equals("CHIEN:peau Région auriculaire");
+    }
+
+    /** Peau et poils, par opposition aux griffes. */
+    static boolean furry(Body.Part p) {
+        return p.sys == Body.SKIN && (p.flags & Body.KEEP) == 0;
+    }
+
     synchronized void isolateSystem(int k) {
         Set<Integer> only = new HashSet<>();
-        for (Body.Part p : body.parts) if (p.sys == k || k == Body.ENDO && GLAND.matcher(p.key).find()) only.add(p.index);
+        for (Body.Part p : body.parts) if (body.animal() && coat != SHOWN && furry(p)) continue;
+        else if (p.sys == k || k == Body.ENDO && GLAND.matcher(p.key).find()) only.add(p.index);
         isolated = only;
         wholeSystem = true;
         dirty = true;

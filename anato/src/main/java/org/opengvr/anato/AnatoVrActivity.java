@@ -77,6 +77,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         who = prefs.getInt("anato_corps", prefs.getBoolean("anato_femme", false) ? Body.WOMAN : Body.MAN);
         race = prefs.getString("anato_race", "Européen");
         dog = prefs.getString("anato_chien", AnatoActivity.DOG_FIRST);
+        Model.coat = BuildConfig.DEBUG && getIntent().getBooleanExtra("pelage", false) ? Model.SHOWN : prefs.getInt(Model.COAT, Model.CLEAR);
         if (BuildConfig.DEBUG && getIntent().hasExtra("race")) {
             who = Body.CAT;
             race = getIntent().getStringExtra("race");
@@ -95,7 +96,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         setContentView(vrView);
         vrView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-        load(1);      // au lancement : sous la peau
+        load(who >= Body.CAT ? Model.first(who) : 1);      // au lancement : sous la peau
     }
 
     private void load(int stage) {
@@ -159,7 +160,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
         else race = next;
         prefs.edit().putString("anato_race", race).putString("anato_chien", dog).apply();
         after = this::showRace;
-        load(0);
+        load(Model.coat == Model.SHOWN ? 0 : model.stage);
     }
 
     private String breed() {
@@ -176,7 +177,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
     private void setStage(int s) {
         Model m = model;
         if (m == null) return;
-        m.stage = Math.max(0, Math.min(Model.LAST, s));
+        m.stage = Math.max(Model.first(m.body.who), Math.min(Model.LAST, s));
         m.touch();
         refresh();
     }
@@ -228,7 +229,7 @@ public class AnatoVrActivity extends Activity implements VrScene, GearVrControll
                 who = (who + 1) % 4;
                 prefs.edit().putInt("anato_corps", who).apply();
                 sheet.setVisible(false);
-                load(who == Body.WOMAN ? m.stage : 1);
+                load(who == Body.WOMAN ? m.stage : who >= Body.CAT ? Model.first(who) : 1);
             } else if (b == VrPanels.Stages.RACE) {
                 if (pageSystem < 0 && sheet.isVisible() && m.selected < 0) nextRace();
                 else showRace();

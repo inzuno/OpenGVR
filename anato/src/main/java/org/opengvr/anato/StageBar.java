@@ -31,7 +31,15 @@ class StageBar extends View {
     /** Les noms de toutes les couches s'effacent quand on ne touche plus la réglette, pour dégager le corps. */
     private long shownAt = android.os.SystemClock.uptimeMillis() + 2500;
 
-    void set(int s) {
+    /** Première couche proposée (1 quand le pelage est masqué). */
+    private int first;
+
+    void set(int s, int first) {
+        this.first = first;
+        set(Math.max(first, s));
+    }
+
+    private void set(int s) {
         stage = s;
         setContentDescription("Couche affichée : " + Model.STAGES[s]);
         invalidate();
@@ -39,7 +47,7 @@ class StageBar extends View {
 
     private float y(int i) {
         float m = 20 * dp;
-        return m + (getHeight() - 2 * m) * i / Model.LAST;
+        return m + (getHeight() - 2 * m) * (i - first) / (Model.LAST - first);
     }
 
     @Override
@@ -53,8 +61,8 @@ class StageBar extends View {
         shownAt = android.os.SystemClock.uptimeMillis() + 900;
         invalidate();
         float m = 20 * dp;
-        int s = Math.round((e.getY() - m) / (getHeight() - 2 * m) * Model.LAST);
-        s = Math.max(0, Math.min(Model.LAST, s));
+        int s = first + Math.round((e.getY() - m) / (getHeight() - 2 * m) * (Model.LAST - first));
+        s = Math.max(first, Math.min(Model.LAST, s));
         if (s != stage) {
             set(s);
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -69,8 +77,8 @@ class StageBar extends View {
         if (fade > 0) postInvalidateDelayed(16);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xAA1A2632);
-        c.drawRoundRect(new RectF(x - 3 * dp, y(0), x + 3 * dp, y(Model.LAST)), 3 * dp, 3 * dp, p);
-        for (int i = 0; i <= Model.LAST; i++) {
+        c.drawRoundRect(new RectF(x - 3 * dp, y(first), x + 3 * dp, y(Model.LAST)), 3 * dp, 3 * dp, p);
+        for (int i = first; i <= Model.LAST; i++) {
             boolean on = i == stage;
             float r = (on ? 11 : 6) * dp;
             p.setColor(COLOR[i]);

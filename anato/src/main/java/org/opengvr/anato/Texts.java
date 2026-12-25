@@ -145,6 +145,7 @@ final class Texts {
         List<Body.Part> r = new ArrayList<>(), other = new ArrayList<>();
         if (w[0].isEmpty()) return r;
         for (Body.Part p : b.parts) {
+            if (Model.first(b.who) > 0 && Model.furry(p)) continue;
             String t = " " + of(p).plain + (p.side == 1 ? " gauche" : p.side == 2 ? " droit droite" : "");
             if (has(t, w)) r.add(p);
             else if (has(t + " " + of(p).more, w)) other.add(p);

@@ -51,4 +51,76 @@ textes.json — noms : Terminologia Anatomica 2 et sa traduction française par 
 Descriptions : introductions d'articles de la Wikipédia en français, ou en anglais avec traduction
 automatique (CC BY-SA 4.0, auteurs dans l'historique des articles), et textes courts rédigés pour l'appli.
 
+photos/ — vraies photos des races, Wikimedia Commons, réduites et recompressées. Chacune garde la licence de son auteur
+(les versions réduites des photos CC BY-SA restent sous la même licence) :
+- Labrador (chien) : IDS.photos from Tiverton, UK, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Labrador_on_Quantock_(2175262184).jpg
+- Golden retriever (chien) : Janneke Vreugdenhil, Anka Friedrich, Domaine public, https://commons.wikimedia.org/wiki/File:Golden_Retriever_Dukedestiny01_drvd.jpg
+- Berger allemand (chien) : Hans Kemperman, CC0, https://commons.wikimedia.org/wiki/File:German-shepherd-4040871920.jpg
+- Berger belge malinois (chien) : Pleple2000, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Malinois_rybnik-kamien_pl.jpg
+- Border collie (chien) : IketaniDaisei, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:20160428_dog_border_collie_panting.jpg
+- Berger australien (chien) : Martin Voss, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Australian_Shepherd_Blue_Merle.jpg
+- Husky sibérien (chien) : xJaM (talk · contribs), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Husky_L.jpg
+- Beagle (chien) : Slyronit, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:A_Beagle_sitting_next_to_dog_food.jpg
+- Teckel (chien) : Katemil94, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:%EB%8B%A5%EC%8A%A4%ED%9B%88%ED%8A%B8(%EB%8B%A8%EB%AA%A8%EC%A2%85)_(Dachshund_(Short)).jpg
+- Bouledogue français (chien) : Ildar Sagdejev (Specious), CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2008-07-28_Dog_at_Frolick_Field.jpg
+- Bulldog anglais (chien) : Valenzuela400, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Bulldog_Philippine_Circuit_Show_Champion.jpg
+- Carlin (chien) : Xidrep, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Mops-duke-mopszucht-vom-maegdebrunnen.jpg
+- Boxer (chien) : Mood210, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Male_fawn_Boxer_undocked.jpg
+- Rottweiler (chien) : Dr. Manfred Herrmann, ADRK e.V. (www.ADRK.de), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Rottweiler_standing_facing_left.jpg
+- Dobermann (chien) : Valenzuela400, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Champion_Dog_Show_Dobermann1.jpg
+- Dogue allemand (chien) : Lilly M, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Dog_niemiecki_R_01.jpg
+- Dalmatien (chien) : Bradlien, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sun_Dog_Dalmatian.jpg
+- Caniche (chien) : Tim Wilson from Blaine, MN, USA, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Full_attention_(8067543690).jpg
+- Yorkshire terrier (chien) : Svenska Mässan from Sweden, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:(2_version)_Grupp_3,_YORKSHIRETERRIER,_NO_UCH_SE_UCH_Oxzar_Amazing_Bel%E2%80%99s_Toffy_(24310212305).jpg
+- Chihuahua (chien) : Jean G from United States, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Buddy_the_Chihuahua_(5597083289).jpg
+- Cavalier King Charles (chien) : Andreweatock, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:CarterBIS.Tiki.13.6.09.jpg
+- Cocker anglais (chien) : Jean-Pol GRANDMONT, CC BY 4.0, https://commons.wikimedia.org/wiki/File:%22Bill%22_-_Cocker_spaniel_anglais_7.JPG
+- Jack Russell terrier (chien) : pxhere.com, CC0, https://commons.wikimedia.org/wiki/File:White-jack-russell-puppy-dog-pet-fur-sitting.jpg
+- Shih tzu (chien) : Acabashi, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Shih_Tzu_at_Easton_Lodge_Gardens_open_day,_Little_Easton,_Essex,_England_02.jpg
+- Loulou de Poméranie (chien) : Blackoranges, Domaine public, https://commons.wikimedia.org/wiki/File:Pomeranian.JPG
+- Bichon frisé (chien) : Heike Andres, CC BY-SA 3.0 de, https://commons.wikimedia.org/wiki/File:Bichon_Fris%C3%A9_-_studdogbichon.jpg
+- Shiba (chien) : Takashiba at English Wikipedia, Domaine public, https://commons.wikimedia.org/wiki/File:Taka_Shiba.jpg
+- Akita (chien) : B@rt (Wikipédia en néerlandais), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Akita_inu.jpeg
+- Saint-Bernard (chien) : Blanky, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Hummel_Vedor_vd_Robandahoeve.jpg
+- Bouvier bernois (chien) : FriendlyToaster, CC BY 4.0, https://commons.wikimedia.org/wiki/File:3-BerneseMountainDogInGrass.jpg
+- Terre-Neuve (chien) : Flickr user DanDee Shots, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Newfoundland_dog_Smoky.jpg
+- Greyhound (chien) : Neurodoc, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:GraceTheGreyhound.jpg
+- Whippet (chien) : Winky, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Anakin_Whippet.jpg
+- Chien du pharaon (chien) : Pleple2000, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Pies_faraona_e34.jpg
+- Basset hound (chien) : Pohled 111, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Basset_Hound_(Havl%C3%AD%C4%8Dk%C5%AFv_Brod)_02.jpg
+- Welsh corgi pembroke (chien) : Mrkoww, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Tan_Pembroke_Welsh_Corgi.jpg
+- Staffordshire bull terrier (chien) : Iijjccoo (Wikipédia en néerlandais), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:EngelseStaffordshireBullTerrier.jpg
+- Épagneul breton (chien) : Olatz / souligne, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Zuri_txakurra_1_(cropped).JPG
+- Setter irlandais (chien) : Luis Miguel Bugallo Sánchez, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Can_Setter_dog_GFDL.jpg
+- Braque de Weimar (chien) : Rufus46, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Weimaraner_Freika-2.jpg
+- Européen (chat) : Tessa, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:European_Shorthair_EUR_d_22.jpg
+- Maine Coon (chat) : Alix devil, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:M%C3%A2le_Black_Silver_Blotched_Tabby.jpeg
+- Norvégien (chat) : Siupp012, CC0, https://commons.wikimedia.org/wiki/File:Norwegian_forest_cat.png
+- Sibérien (chat) : Floofymarshmallow, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Samiha%27s_Siberian_cat_Moon_Pie.jpg
+- Ragdoll (chat) : Simone Johnsson, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Ragdoll_from_Gatil_Ragbelas.jpg
+- Sacré de Birmanie (chat) : Grez, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Sacr%C3%A9_de_Birmanie_240808.JPG
+- Persan (chat) : Cindy See, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Chocolate_Persian.jpg
+- Exotic Shorthair (chat) : Tcm1707, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ginger_Exotic_Shorthair.jpg
+- British Shorthair (chat) : BritishEmpire, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Mystica_from_British_Empire_Cattery.jpg
+- Chartreux (chat) : Fureur Bleu, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:CertosinoFemmina.JPG
+- Bleu russe (chat) : Nickolas Titkov from Moscow, Russian Federation, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:RUS_Fortuna_Grande_Jolie_Preferee%27s_Kaptown_(4190077029).jpg
+- Siamois (chat) : Sandrus, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Siamese_cat_Amira_Laila_Basbousa*CZ.jpg
+- Oriental (chat) : Felinlove, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Oriental_Shorthair._Black_smoke.jpg
+- Abyssin (chat) : Oleg Royko, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Abyssinian_cat_-_Patricia_(cropped).jpg
+- Bengal (chat) : User:Lightburst, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Paintedcats_Red_Star_standing.jpg
+- Savannah (chat) : Jason Douglas, Domaine public, https://commons.wikimedia.org/wiki/File:Savannah_Cat_portrait.jpg
+- Sphynx (chat) : Dmitry Makeev, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sphynx_-_cat._img_031.jpg
+- Devon Rex (chat) : Anna Belial, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Devon_Rex_Cassini.jpeg
+- Cornish Rex (chat) : Jakub Hałun, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:20170604_kot_wystawa_Krak%C3%B3w_8006.jpg
+- Scottish Fold (chat) : Heikki Siltala, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Scottish_Fold_-_CFF_cat_show_Heinola_2008-05-03_IMG_7882.JPG
+- American Curl (chat) : Cljk, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:American_curl_2.jpg
+- Munchkin (chat) : Nickolas Titkov from Moscow, Russian Federation, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:MNS_Rosa_Sunny_Fairies_(11320074443).jpg
+- Manx (chat) : Hekl01999, CC0, https://commons.wikimedia.org/wiki/File:Manx_cat_Latte.jpg
+- Burmese (chat) : Heikkisiltala, CC BY 3.0, https://commons.wikimedia.org/wiki/File:British_burmese_-_Andel_Alois_at_Cat_show.JPG
+- Bombay (chat) : Pititebilette, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Bombay_femelle.JPG
+- Angora turc (chat) : Ankarakediler, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Turkish_Angora_in_Ankara_Zoo_(AO%C3%87).JPG
+- Turc de Van (chat) : Matsu1024, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Turkish_Van_cat_transparent_(cropped).png
+- Mau égyptien (chat) : Achet Aton, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:RoyalNefertt_Serket_of_AchetAton.jpg
+- Singapura (chat) : Nickolas Titkov from Moscow, Russian Federation, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:SIN_cats_from_RozenTal_cattery_(5624534660).jpg
+
 But pédagogique seulement, sans valeur médicale.

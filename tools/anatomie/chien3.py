@@ -113,7 +113,7 @@ if __name__ == '__main__':
             # pavillon : feuille mince ; la face avant (l'intérieur) est celle qui est devant le milieu de la feuille
             te = cKDTree(X[:, :2]); vo = te.query_ball_point(X[:, :2], .004); mi = np.array([(X[k, 2].min() + X[k, 2].max()) / 2 for k in vo]); ep = np.array([np.ptp(X[k, 2]) for k in vo]); bord = np.array([np.linalg.norm(X[k, :2].mean(0) - X[n, :2]) for n, k in enumerate(vo)])
             hau = X[:, 1] > .742; q = np.where(hau, (X[:, 2] > mi) & (bord < .0009) & (x['N'][:, 2] > -.2), q); x['W'][q] = 4; x['W'][~q & hau] = np.maximum(x['W'][~q & hau], 34); td = cKDTree(np.c_[x['V'], .012 * x['N']]); h_, i_ = td.query(np.c_[x['V'], .012 * x['N']], 10); w = x['W'].astype(float)
-            for _ in range(2): w = w[i_].mean(1)
+            for _ in range(6): w = w[i_].mean(1)
             x['W'] = np.round(w).astype(np.uint8)
     A_ = B + out; pickle.dump(A_, open(S + '/build/chien_c.pkl', 'wb')); c5.U = U; c5.CHIEN = True
     # gueule presque refermée : tout ce qui est sous la ligne des lèvres tourne autour de l'articulation de la mâchoire

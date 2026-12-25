@@ -124,6 +124,7 @@ final class BodyGl {
             "void main(){\n#ifdef TROUS\nif(dot(uCut.xyz,vP)>uCut.w)discard;\n#endif\nvec3 V=normalize(uEye-vP);float d=length(uEye-vP);vec3 N=normalize(vN);bool back=!gl_FrontFacing;" +
             "\n#ifdef TROUS\nif(vV<1.&&uPass==0){float n=vn(vP*90.)*.65+vn(vP*260.)*.35;if(n>vV*1.1)discard;}\n#endif\n" +
             "if(uPass==2){float r=pow(1.-abs(dot(N,V)),1.5);float a=.16+.5*r;o=vec4(vec3(1.,.74,.25)*a,a);return;}vec3 b=vC.rgb*vC.rgb;int k=int(vA.w+.5);" +
+            "if(uPass==1&&k==8){float r=pow(1.-abs(dot(N,V)),1.6);float a=(.24+.62*r)*vV;vec3 c=coat(vP,N,vE);c=mix(c,vec3(1.),.10+.25*r)*(.72+.38*max(0.,dot(N,uKey)));o=vec4(min(c,1.)*a,a);return;}" +
             "if(uPass==1){float r=pow(1.-abs(dot(N,V)),2.2);float a=(.05+.5*r)*vV;o=vec4(sqrt(b)*a*1.1,a);return;}" +
             // Coupe : l'intérieur des volumes est montré en aplat, un peu plus clair
             "if(back&&dot(uCut.xyz,uCut.xyz)<.5){N=-N;back=false;}if(!back&&dot(N,V)<-.2)N=-N;if(back){float g=vn(vP*420.);vec3 c=b*(1.05+.25*g)+.03;c=mix(c,vec3(1.,.8,.3),vC.a*.45);o=vec4(sqrt(c),1.);return;}" +
@@ -136,9 +137,9 @@ final class BodyGl {
             "else if(k==5){gl=.55;sh=44.;wrap=.2;b*=.9+.16*vn(vP*300.);}" +
             "else if(k==6){vec3 ax=vA.xyz;vec3 q=vP-ax*dot(vP,ax);b*=.86+.24*vn(q*640.+ax*dot(vP,ax)*30.);gl=.3;sh=24.;}" +
             "else if(k==7){float f=vn(vP*240.);b*=.8+.36*f;N=normalize(N+(vec3(f,vn(vP*240.+5.),vn(vP*240.+9.))-.5)*.35);gl=.45;sh=30.;wrap=.3;sss=vec3(.06,.04,.01);}" +
-            "else if(k==8){float f=max(smoothstep(.03,.09,vZ),uRobe.w>.5?max(step(vR.y,.715),uRobe.z):step(vR.y,.255))*step(.02,uCoat.z);vec3 c=coat(vP,N,vE);c*=c;vec3 skin=uCoat.z<.02?c*(.9+.2*vn(vP*36.)):mix(uRobe.w>.5?vec3(.40,.22,.19):vec3(.62,.34,.30),c*.6+vec3(.03),uRobe.w>.5?.62:.52);" +
+            "else if(k==8){float f=max(uRobe.w>.5?smoothstep(.02,.14,vZ):smoothstep(.03,.09,vZ),uRobe.w>.5?max(step(vR.y,.715),uRobe.z):step(vR.y,.255))*step(.02,uCoat.z);vec3 c=coat(vP,N,vE);c*=c;vec3 skin=uCoat.z<.02?c*(.9+.2*vn(vP*36.)):mix(vec3(.62,.34,.30),c*.6+vec3(.03),.52);if(uRobe.w>.5&&uCoat.z>.02){float hr=vn(vec3(vR.x*260.,vR.y*26.,vR.z*60.)),pr=smoothstep(.742,.785,vR.y);skin=mix(vec3(.17,.105,.092)*(.55+.55*pr),c*.62+vec3(.010),.42+.30*smoothstep(.45,.75,hr)*(1.-.4*pr));}" +
             // Chat nu : plis de la peau
-            "if(uCoat.z<.05){float w=vn(vP*vec3(26.,70.,46.)+vn(vP*20.)*2.);N=normalize(N+(vec3(w,vn(vP*70.+5.),vn(vP*54.+9.))-.5)*.34*(1.-vE*.5));skin*=.86+.22*w;}b=mix(skin,c*mix(.9,.62,smoothstep(.1,.4,vZ)),f);gl=mix(.22,.03,f);sh=16.;wrap=.32;sss=vec3(.10,.03,.018)*(1.-f);if(uRobe.w>.5)b*=.80+.40*vn(vP*vec3(420.,640.,420.)*(1.-.5*step(near,.3)));if(uRobe.w>.5&&vR.z>.33){float p=museau(vR),l=smoothstep(.05,.0,vZ)*smoothstep(.675,.66,vR.y)*smoothstep(1.35,1.7,bout(vR));b=mix(b,uNose*uNose+.004,max(p,l*.85));gl=mix(gl,.5,p);}}" +
+            "if(uCoat.z<.05){float w=vn(vP*vec3(26.,70.,46.)+vn(vP*20.)*2.);N=normalize(N+(vec3(w,vn(vP*70.+5.),vn(vP*54.+9.))-.5)*.34*(1.-vE*.5));skin*=.86+.22*w;}b=mix(skin,c*mix(.9,.62,smoothstep(.1,.4,vZ)),f);gl=mix(.22,.03,f);sh=16.;wrap=.32;sss=vec3(.10,.03,.018)*(1.-f);if(uCoat.w<.5){float w=vn(vP*60.),y=vn(vP*240.);b=vec3(.50,.27,.215)*(.82+.22*w+.10*y);gl=.30;sh=22.;sss=vec3(.11,.03,.018);}if(uRobe.w>.5)b*=.80+.40*vn(vP*vec3(420.,640.,420.)*(1.-.5*step(near,.3)));if(uRobe.w>.5&&vR.z>.33){float p=museau(vR),l=smoothstep(.05,.0,vZ)*smoothstep(.675,.66,vR.y)*smoothstep(1.35,1.7,bout(vR));b=mix(b,uNose*uNose+.004,max(p,l*.85));gl=mix(gl,.5,p);}}" +
             "else if(k==9){gl=.2;sh=20.;wrap=.5;}" +
             "else if(k==10){vec3 D=normalize(vP-vO),A=normalize(vA.xyz),h=normalize(cross(vec3(0.,1.,0.),A)),u=cross(A,h);float a=dot(D,A),q=length(D-A*a);vec2 e=vec2(dot(D,h),dot(D,u));if(a>0.&&q<.72){vec3 uI=mix(vec3(dot(uIris,vec3(.3,.55,.15))),uIris,.74)*.92;float ray=vn(vec3(atan(e.y,e.x)*9.,q*6.,1.));b=uI*uI*(.55+.7*ray)*(1.25-.7*smoothstep(.45,.72,q));b=mix(b,uI*uI*vec3(1.35,1.15,.7),smoothstep(.36,.2,q)*.5);" +
             "float p=length(e/(uRobe.w>.5?vec2(.27):vec2(.29,.42)));b=mix(vec3(.004),b,smoothstep(.92,1.06,p));b=mix(b,vec3(.01),smoothstep(.66,.72,q));}else if(a>0.)b=mix(vec3(.02,.012,.01),b,smoothstep(.78,1.,q));gl=1.6;sh=190.;wrap=.15;if(uLid.z>.5){float L=a<=0.?-1.:lid(vec2(e.x*sign(vO.x),e.y));" +
@@ -211,10 +212,10 @@ final class BodyGl {
         Race r = model == null ? null : model.body.race;
         // Tête ronde : yeux ronds et droits ; tête en triangle : yeux en amande, plus inclinés
         float k = r == null ? 0 : Math.max(0, Math.min(1, (r.head - 0.84f) / 0.33f));
-        glUniform3f(glGetUniformLocation(prog, "uLid"), 0.39f + 0.09f * k, 0.38f - 0.20f * k, r != null && model.stage == 0 ? 1 : 0);
+        glUniform3f(glGetUniformLocation(prog, "uLid"), 0.39f + 0.09f * k, 0.38f - 0.20f * k, r != null && model.coated() ? 1 : 0);
         glUniform4f(glGetUniformLocation(prog, "uRobe"), r == null ? 0 : r.mask, r == null ? 0 : r.white, r != null && (r.fold > 0.4f || r.fold < 0) ? 1 : 0, r != null && r.dog ? 1 : 0);
         if (r == null) return;
-        if (r.dog) glUniform3f(glGetUniformLocation(prog, "uLid"), 0.45f, 0.16f, model.stage == 0 ? 1 : 0);
+        if (r.dog) glUniform3f(glGetUniformLocation(prog, "uLid"), 0.45f, 0.16f, model.coated() ? 1 : 0);
         rgb("uNose", r.nose);
         glUniform4f(glGetUniformLocation(prog, "uPoil"), r.beard, r.curl, r.even, r.dog ? 1 : 0);
         // Oreille droite : poil ras, la pointe reste nette ; oreille tombante : franges
@@ -223,7 +224,7 @@ final class BodyGl {
         rgb("uK1", r.colors[1]);
         rgb("uK2", r.colors[2]);
         rgb("uIris", r.eyes);
-        glUniform4f(glGetUniformLocation(prog, "uCoat"), r.pattern, r.white, r.fur, model.stage == 0 ? 1 : 0);
+        glUniform4f(glGetUniformLocation(prog, "uCoat"), r.pattern, r.white, r.fur, model.coated() ? 1 : 0);
         glUniform1f(glGetUniformLocation(prog, "uUnit"), r.unit() * r.size);
     }
 
@@ -385,7 +386,7 @@ final class BodyGl {
         runs(solid, model.vis, pl, eye, scale, margin, false);
         runs(clear, model.ghost, pl, eye, scale, margin, false);
         fur.clear();
-        if (model.body.race != null && model.body.race.fur > 0.02f && model.stage == 0) runs(fur, model.vis, pl, eye, scale, margin, true);
+        if (model.body.race != null && model.body.race.fur > 0.02f && model.coated()) runs(fur, model.vis, pl, eye, scale, margin, true);
     }
 
     private void runs(java.util.ArrayList<int[]> out, float[] v, float[][] pl, float[] eye, float scale, float margin, boolean furry) {

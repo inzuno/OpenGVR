@@ -19,12 +19,16 @@ final class Race {
     /** Le fichier du chat est agrandi de ce facteur : détails et distances comparables au corps humain. */
     static final float CAT_UNIT = 3.2f, DOG_UNIT = 1.3f;
 
+    /** Photo libre de la race (Wikimedia Commons) : fichier, auteur, licence et page d'origine ; photo null s'il n'y en a pas. */
+    String photo, author, license, licenseUrl, source;
     String name, page, origin, weight, anatomy, coat, character, health;
     float size, legs, head, muzzle, ears, fold, tail, build, length, fur, white;
     int pattern;
     final int[] colors = new int[3];
     /** Chien seulement : port de queue, front bombé, masque, barbe, poil frisé, poil égal partout, taille réelle, cuir. */
     boolean dog;
+    /** Chat seulement : oreilles ouvertes vers l'extérieur et plantées bas, tête en triangle au profil droit. */
+    float spread, wedge;
     float carry, neck = 1, fine = 1, dome, mask, beard, curl, even, real = 1;
     int nose;
     int eyes;
@@ -36,11 +40,20 @@ final class Race {
     static List<Race> all(Context c, boolean dog) throws Exception {
         JSONArray a = new JSONArray(read(c, dog ? "races_chien.json" : "races.json"));
         List<Race> l = new ArrayList<>();
+        JSONObject photos = new JSONObject(read(c, "photos/photos.json")).getJSONObject(dog ? "chien" : "chat");
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i), s = o.getJSONObject("s");
             Race r = new Race();
             r.dog = dog;
             r.name = o.getString("n");
+            JSONObject f = photos.optJSONObject(r.name);
+            if (f != null) {
+                r.photo = f.getString("f");
+                r.author = f.getString("a");
+                r.license = f.getString("l");
+                r.licenseUrl = f.optString("u", "");
+                r.source = f.getString("p");
+            }
             r.page = o.isNull("w") ? null : o.getString("w");
             r.origin = o.getString("o");
             r.weight = o.getString("p");
@@ -61,6 +74,10 @@ final class Race {
             r.white = (float) s.optDouble("b", 0);
             r.pattern = s.optInt("d", 0);
             r.eyes = s.optInt("y", 0x9AA83A);
+            if (!dog) {
+                r.spread = (float) s.optDouble("x", 0);
+                r.wedge = (float) s.optDouble("j", 0);
+            }
             if (dog) {
                 r.real = r.size;       // montré à la même taille que les autres ; vraie taille au casque
                 r.size = 1;
@@ -201,7 +218,7 @@ final class Race {
                 float t = Math.max(fine < 1 ? 0.5f : 0, Math.min(1, (1 - ears) / 0.4f)), a = Math.abs(x);
                 a -= Math.max(0, a - 0.050f) * 0.78f * t * hm * step(0.640f, 0.690f, y) * step(0.785f, 0.735f, y) * step(0.36f, 0.335f, z) * step(0.045f, 0.058f, a);
                 float e = hm * step(0.700f, 0.735f, y + 0.25f * (a - 0.05f)) * step(0.030f, 0.046f, a) * step(0.345f, 0.325f, z), s = y - 0.722f, up = Math.max(0, s);
-                float nx = 0.054f + 0.24f * up * ears + (a - 0.058f - 0.36f * up) * ears * (1 + 0.60f * t * step(0, 0.03f, s));
+                float nx = 0.054f + 0.24f * up * ears + (a - 0.058f - 0.36f * up) * ears * (1 + 0.85f * t * step(-0.004f, 0.012f, s) * (1 - 0.5f * step(0.015f, 0.055f, s)));
                 x = side * (a + (nx - a) * e);
                 y += (0.722f + s * ears * 1.08f - y) * e;
                 z += (0.296f + (z - 0.296f) * ears - z) * e;
@@ -331,8 +348,16 @@ final class Race {
         float hm = step(0.150f, 0.195f, z) * step(0.12f, 0.17f, y);
         if (hm > 0) {
             // Oreilles
-            float side = x < 0 ? -1 : 1, e = hm * step(0.262f, 0.274f, y) * step(0.015f, 0.023f, Math.abs(x));
-            if (e > 0) {
+            float side = x < 0 ? -1 : 1, ax0 = Math.abs(x);
+            float e = spread > 0 ? hm * step(-0.012f, 0.014f, y - 0.262f + 0.45f * (ax0 - 0.026f)) * step(0.010f, 0.024f, ax0)
+                    : hm * step(0.262f, 0.274f, y) * step(0.015f, 0.023f, ax0);
+            if (e > 0 && spread > 0) {
+                // Grande oreille : agrandie, élargie et basculée vers l'extérieur autour de son attache
+                float k = 1 + (ears - 1) * e, u = (ax0 - 0.0275f) * k * (1 + 0.16f * spread * e), v = (y - 0.262f) * k, t = spread * 0.62f * e, c = (float) Math.cos(t), q = (float) Math.sin(t);
+                x = side * (0.0275f + 0.0045f * spread * e + u * c + v * q);
+                y = 0.262f - 0.0075f * spread * e + v * c - u * q;
+                z = 0.2f + (z - 0.2f) * (1 + (k - 1) * 0.55f) + 0.004f * spread * e * step(0, 0.03f, v);
+            } else if (e > 0) {
                 float bx = side * 0.0275f, by = 0.262f, bz = 0.2f;
                 if (fold > 0) {
                     float a = 2.3f * step(0.277f, 0.291f, y) * e, dy = y - 0.281f, dz = z - 0.207f, c = (float) Math.cos(a), s = (float) Math.sin(a);
@@ -352,13 +377,20 @@ final class Race {
             }
             // Crâne bombé entre les oreilles
             float roof = Math.max(0, 1 - (x / 0.026f) * (x / 0.026f));
-            y += 0.0065f * roof * hm * step(0.250f, 0.268f, y) * step(0.165f, 0.195f, z) * (1 - e);
+            y += 0.0065f * roof * hm * step(0.250f, 0.268f, y) * step(0.165f, 0.195f, z) * (1 - e) * (1 - 0.8f * Math.min(1, spread));
             // Museau : raccourci ou allongé ; un nez écrasé remonte entre les yeux
             // Le tour de l'œil n'est pas étiré, pour que les paupières restent contre le globe
             float ox = Math.abs(x) - 0.018f, oy = y - 0.241f, oz = z - 0.237f, eye = step(0.0145f, 0.027f, (float) Math.sqrt(ox * ox + oy * oy + oz * oz));
             float f = step(0.219f, 0.232f, z) * step(0.243f, 0.226f, y) * hm * eye, dz = Math.max(0, z - 0.219f);
             z += dz * (muzzle - 1) * f;
             y += dz * Math.max(0, 1 - muzzle) * 0.4f * f;
+            if (wedge > 0) {
+                // Joues et museau resserrés vers la truffe, creux du nez comblé
+                float near = step(0.0145f, 0.024f, (float) Math.sqrt(ox * ox + oy * oy + oz * oz));
+                x *= 1 - 0.30f * wedge * step(0.205f, 0.262f, z) * hm * (1 - e) * near * step(0.246f, 0.226f, y);
+                float by = (y - 0.245f) / 0.0085f, bz = (z - 0.2465f) / 0.010f;
+                z += 0.0042f * wedge * hm * (float) Math.exp(-by * by - bz * bz) * step(0.013f, 0.004f, Math.abs(x));
+            }
             x *= 1 + (head - 1) * hm;
             y += (y - 0.24f) * (head - 1) * 0.45f * hm * (1 - e);
         }

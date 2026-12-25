@@ -83,6 +83,8 @@ référence) · **[local]** = propre à chaque appli · *(caché)* = existe mais
 - Voir dans le casque, diffuser sur la télé (application OpenGVR TV ; avertissement sur les téléphones anciens), sources et licences.
 - Hors réglages : corps (homme, femme, chat, chien) en haut, race de l'animal à droite (retenus d'une fois sur l'autre).
   La couche affichée au lancement est toujours « Sous la peau ».
+- Pelage des animaux : transparent (par défaut, l'anatomie se voit au travers), illustration ou masqué.
+- Fiche d'une race : vraie photo libre (Wikimedia Commons) avec auteur et licence, à toucher pour l'agrandir.
 
 ## 5 quater. StarAR — Réglages › Mon matériel
 - Cadre dans le ciel : montage affiché (aucun, boîtier + objectif, boîtier + télescope, télescope + oculaire),

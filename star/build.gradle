@@ -8,8 +8,8 @@ android {
         applicationId "org.opengvr.star"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.1.6")
-        versionName "0.1.6"
+        versionCode versionCodeOf("0.1.7")
+        versionName "0.1.7"
     }
 
     // Signature « release » : clé personnelle, hors du dépôt (~/.gradle/gradle.properties)

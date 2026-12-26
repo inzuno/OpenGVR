@@ -8,6 +8,6 @@ Pluton (PIA19956) et Charon (PIA19866) : NASA / Johns Hopkins APL / SwRI, missio
 Encelade (PIA18435) : NASA / JPL-Caltech / Space Science Institute, mission Cassini ;
 Io, Europe, Ganymède, Callisto, Titan, Triton : USGS Astrogeology Science Center, d'après les
 missions Voyager, Galileo et Cassini. Images de la NASA et de l'USGS : domaine public.
-Les zones jamais photographiées de Pluton sont imaginées (tools/make_pluto_fill.py : morceaux de la
-vraie surface recopiés) ; celles de Charon sont remplies
-d'une teinte neutre.
+Les zones jamais photographiées de Triton, Charon et Pluton, et les petites lacunes de Callisto, Ganymède,
+Europe et Titan, sont imaginées à partir de morceaux de la vraie surface (tools/fill_moon_maps.py).
+Toutes les cartes ont la longitude 0 au centre de l'image.

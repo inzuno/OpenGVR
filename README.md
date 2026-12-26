@@ -51,8 +51,8 @@ Le dépôt contient aussi plusieurs applications VR, chacune avec sa tuile dans 
   « Mon matériel » : boîtiers, objectifs, télescopes et oculaires enregistrés, champ couvert dessiné à l'échelle
   dans le ciel (rectangle pour une photo, cercle pour un oculaire) et aperçu du cadrage sur chaque astre. En vue
   « ciel seul », un doigt fait défiler le ciel ; le bouton aux flèches circulaires rend le suivi du téléphone.
-- **BinoclAR** : on pointe le téléphone vers l'horizon et le paysage est nommé : sommets, cols, villages, lacs, châteaux,
-  phares, éoliennes… avec altitude et distance. Seul ce qui est vraiment visible est affiché (calcul du relief jusqu'à
+- **BinoclAR** : on pointe le téléphone vers l'horizon et le paysage est nommé : sommets, cols, villages, lacs, rivières,
+  cascades, sentiers de randonnée, sites d'escalade, châteaux, phares… avec altitude et distance, et un filtre par type. Seul ce qui est vraiment visible est affiché (calcul du relief jusqu'à
   255 km, courbure de la Terre comprise), avec les lignes de crête. Zoom au pincement, recherche, guidage, relief en 3D,
   zones gardées pour servir sans réseau. **Recalage** : le lieu visé se fige à l'écran, on amène le vrai lieu dessous,
   on valide ; cap et hauteur sont corrigés. **Photos** : le JPEG garde l'orientation, les lieux et les crêtes ; on

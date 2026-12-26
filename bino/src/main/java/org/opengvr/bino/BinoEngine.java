@@ -36,6 +36,9 @@ public class BinoEngine {
     private float currentEye;
     private String zone = "";
     private List<Place> zonePlaces;
+    private Routes zoneRoutes;
+    /** Rivières et sentiers de la zone pas encore reçus. */
+    public volatile boolean tracesMissing;
     /** Problème de relief et problème de lieux en cours (null si aucun). */
     private String reliefProblem, placesProblem;
     private int failures;
@@ -116,9 +119,10 @@ public class BinoEngine {
             String z = zoneOf(lat, lon);
             if (!z.equals(zone)) {
                 zonePlaces = Places.known(dir, context.getAssets(), lat, lon);
+                zoneRoutes = Routes.load(dir, lat, lon);
                 zone = z;
             }
-            p.locate(zonePlaces);
+            p.locate(zonePlaces, zoneRoutes);
             current = p;
             currentEye = eyeHeight;
             listener.onPanorama(p);
@@ -136,6 +140,11 @@ public class BinoEngine {
                 net.post(fetch);
             } else {
                 placesProblem = null;
+            }
+            tracesMissing = !Routes.has(dir, lat, lon);
+            if (tracesMissing) {
+                net.removeCallbacks(fetchTraces);
+                net.post(fetchTraces);   // après les noms : même thread
             }
             status();
         } catch (Exception e) {
@@ -185,6 +194,27 @@ public class BinoEngine {
         }
     }
 
+    /** Rivières et sentiers (thread réseau) : plus lourds, donc demandés à part et sans rien bloquer. */
+    private final Runnable fetchTraces = this::fetchRoutes;
+    private int traceFailures;
+
+    private void fetchRoutes() {
+        double lat = wantLat, lon = wantLon;
+        try {
+            Routes.fetch(dir, lat, lon);
+            traceFailures = 0;
+            handler.post(() -> {
+                refreshPlaces();
+                tracesMissing = !Routes.has(dir, wantLat, wantLon);
+            });
+        } catch (IOException e) {
+            Log.w(TAG, "Tracés : " + e);
+            traceFailures++;
+            net.removeCallbacks(fetchTraces);
+            net.postDelayed(fetchTraces, Math.min(600, 30 << Math.min(traceFailures, 5)) * 1000L);
+        }
+    }
+
     private void refreshPlaces() {
         Panorama p = current;
         if (p == null) {
@@ -192,8 +222,9 @@ public class BinoEngine {
         }
         try {
             zonePlaces = Places.known(dir, context.getAssets(), p.lat, p.lon);
+            zoneRoutes = Routes.load(dir, p.lat, p.lon);
             zone = zoneOf(p.lat, p.lon);
-            p.locate(zonePlaces);
+            p.locate(zonePlaces, zoneRoutes);
             listener.onPanorama(p);
             report(p, "détails reçus");
         } catch (IOException e) {
@@ -219,8 +250,18 @@ public class BinoEngine {
                     Log.w(TAG, "Lieux : " + e);
                 }
             }
+            boolean traces = false;
+            listener.onStatus(name + " : rivières et sentiers…");
+            for (int i = 0; i < 2 && !traces; i++) {
+                try {
+                    Routes.fetch(dir, lat, lon);
+                    traces = true;
+                } catch (IOException e) {
+                    Log.w(TAG, "Tracés : " + e);
+                }
+            }
             listener.onStatus(t.missing > 0 ? name + " : relief incomplet, à refaire"
-                    : ok ? name + " : prêt, utilisable sans réseau"
+                    : ok ? name + (traces ? " : prêt, utilisable sans réseau" : " : prêt, sauf rivières et sentiers (à refaire)")
                     : name + " : relief prêt, noms principaux seulement (serveur occupé, à refaire)");
         });
     }

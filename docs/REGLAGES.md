@@ -120,7 +120,14 @@ AnatoM (sans casque) n'a que le pelage, les sources et les licences.
 
 ## BinoclAR et BinoGVR
 
-- **Affichage** : quantité de noms, familles de lieux, lignes de crête. Distance : curseur à deux poignées en bas de
+- **Filtrer** (bouton de la barre dans BinoclAR ; « Lieux affichés » dans les réglages de BinoGVR) : Habituel, Tout, Montagne, Points
+  hauts, Eau, Randonnée, Escalade, Villes et monuments. BinoclAR permet aussi de choisir famille par famille (17), avec le nombre de
+  lieux visibles et connus, et la **liste** de chaque famille du plus proche au plus lointain. « Chercher » a les mêmes familles ;
+  à la voix ou au clavier, « lac », « cascade » ou « sentier » suffit. Une photo enregistrée se filtre aussi après coup.
+- **Rivières et sentiers balisés** (rayon 20 km, 8 km pour les ruisseaux, 15 km pour les sentiers) : dessinés sur le relief là où il
+  ne les cache pas ; l'itinéraire vers lequel on se fait guider passe en jaune. Les arbres et les bâtiments ne sont pas connus. Les
+  sentiers ne sont pas dans l'affichage habituel. Ils ne servent jamais d'amer de recalage (`Routes.java`).
+- **Affichage** : quantité de noms, lignes de crête. Distance : curseur à deux poignées en bas de
   l'écran (BinoclAR, aussi sur les photos) ; distance maximale dans les réglages (BinoGVR).
 - **Recalage** : bouton « Recalage » (figer un lieu, amener le vrai dessous, valider). **Étalonnage avancé (3 amers)** :
   la même chose trois fois, dans des directions différentes ; mesure aussi la dérive du gyroscope et l'erreur de la
@@ -134,7 +141,7 @@ AnatoM (sans casque) n'a que le pelage, les sources et les licences.
 - **Lieu d'observation** : hauteur au-dessus du sol (étage, tour) ; regarder depuis un autre lieu (BinoclAR).
 - **Sans réseau** (BinoclAR) : préparer un lieu à l'avance, recharger, effacer les données gardées.
 - **Copie de secours** (facultative) : `BINO_SECOURS=https://…/` dans `~/.gradle/gradle.properties` à la compilation. Si un
-  service d'origine (IGN, Terrain Tiles, Overpass) ne répond pas, l'appli y lit les mêmes tuiles (`Net.java`).
+  service d'origine (IGN, Terrain Tiles, Overpass) ne répond pas, l'appli y lit les mêmes données (`Net.java`).
 - **Photos** : dossier `DCIM/BinoclAR`. Informations dans le JPEG : EXIF (position, altitude, direction), mots-clés
   `dc:subject`, et bloc XMP `bino:Paysage` (JSON compressé : orientation, champ, lieux, crêtes).
 - **Importer une photo** : position lue dans la photo (ou indiquée), lieu reconnu amené au centre, puis glisser et régler

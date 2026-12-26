@@ -49,6 +49,27 @@ public class Panorama {
     /** Relief : par secteur, x, y, z puis couleur (4 octets). */
     final ByteBuffer[] mesh = new ByteBuffer[SECTORS];
     public volatile List<Place> places = new ArrayList<>();
+    /** Tracés visibles (rivières, sentiers), par famille puis par itinéraire. Rubans comme les crêtes. */
+    volatile Traces traces;
+
+    static final class Traces {
+        FloatBuffer rivers, trails;
+        /** Parties visibles de chaque itinéraire nommé, pour mettre en valeur celui qu'on cherche. */
+        final java.util.Map<String, List<float[]>> byRoute = new java.util.HashMap<>();
+
+        /** Rubans d'un seul itinéraire, ou null. */
+        FloatBuffer of(Place p) {
+            List<float[]> l = byRoute.get(p.kind + p.name);
+            if (l == null) {
+                return null;
+            }
+            FloatList o = new FloatList();
+            for (float[] run : l) {
+                ribbons(o, run);
+            }
+            return o.buffer();
+        }
+    }
 
     private static final class Crest {
         float slope, d;
@@ -338,9 +359,10 @@ public class Panorama {
 
     // --- Lieux ---
 
-    /** Place les lieux vus d'ici et cherche lesquels sont cachés par le relief. */
-    public void locate(List<Place> all) {
+    /** Place les lieux et les tracés vus d'ici et cherche ce que le relief cache. */
+    public void locate(List<Place> all, Routes routes) {
         List<Place> out = new ArrayList<>();
+        project(routes, out);
         for (Place src : all) {
             double d = Geo.distance(lat, lon, src.lat, src.lon);
             if (d < 150 || d > MAX) {
@@ -369,6 +391,178 @@ public class Panorama {
         }
         out.sort((a, b) -> Float.compare(b.score, a.score));
         places = out;
+    }
+
+    /** Un tronçon vu d'ici : ses parties visibles {azimut, hauteur, km, …}, et ses points les plus parlants. */
+    private static final class Seen {
+        final List<float[]> runs = new ArrayList<>();
+        double nearest = 1e9, nearestAz, nearestLat, nearestLon;
+    }
+
+    private void project(Routes routes, List<Place> out) {
+        Traces t = new Traces();
+        FloatList rivers = new FloatList(), trails = new FloatList();
+        java.util.Map<Routes.Way, Seen> seen = new java.util.HashMap<>();
+        for (Routes.Way w : routes.ways) {
+            Seen s = see(w);
+            seen.put(w, s);
+            for (float[] run : s.runs) {
+                ribbons(w.kind == Place.RIVER ? rivers : trails, run);
+            }
+        }
+        t.rivers = rivers.buffer();
+        t.trails = trails.buffer();
+        for (Routes.Route r : routes.routes) {
+            Seen near = null;
+            List<float[]> runs = new ArrayList<>();
+            for (Routes.Way w : r.ways) {
+                Seen s = seen.get(w);
+                if (s == null) {
+                    continue;
+                }
+                if (near == null || s.nearest < near.nearest) {
+                    near = s;
+                }
+                runs.addAll(s.runs);
+            }
+            if (near == null) {
+                continue;
+            }
+            if (!runs.isEmpty()) {
+                t.byRoute.put(r.kind + r.name, runs);
+            }
+            // Étiquettes : les parties visibles les plus étendues à l'œil, dans des directions bien différentes
+            runs.sort((a, b) -> Double.compare(span(b), span(a)));
+            List<Place> put = new ArrayList<>();
+            for (float[] run : runs) {
+                int m = run.length / 6 * 3;
+                boolean apart = true;
+                for (Place q : put) {
+                    apart &= Math.abs(Geo.wrap(q.az - run[m])) > 50;
+                }
+                if (!apart || run[m + 2] < 0.15f) {
+                    continue;
+                }
+                Place p = place(r, near);
+                p.az = ((run[m] % 360) + 360) % 360;
+                p.el = run[m + 1];
+                p.dist = run[m + 2] * 1000;
+                double d = p.dist / R_DEG, a = Math.toRadians(p.az);
+                p.lat = lat + d * Math.cos(a);
+                p.lon = lon + d * Math.sin(a) / Math.cos(Math.toRadians(lat));
+                p.alt = (float) (Math.tan(Math.toRadians(p.el)) * p.dist + eye + Geo.drop(p.dist));
+                p.visible = true;
+                p.score = score(p) + (float) Math.min(0.8, span(run) / 10) - put.size() * 0.8f;
+                put.add(p);
+                if (put.size() == 3) {
+                    break;
+                }
+            }
+            if (put.isEmpty()) {
+                Place p = place(r, near);
+                p.lat = near.nearestLat;
+                p.lon = near.nearestLon;
+                p.dist = near.nearest;
+                p.az = near.nearestAz;
+                p.alt = terrain.height(p.lat, p.lon, p.dist);
+                p.el = deg(slopeOf(p.alt, Math.max(20, p.dist)));
+                p.score = score(p) - 1;
+                put.add(p);
+            }
+            out.addAll(put);
+        }
+        traces = t;
+    }
+
+    private static final double R_DEG = Math.toRadians(1) * Geo.R;
+
+    private static Place place(Routes.Route r, Seen near) {
+        Place p = new Place();
+        p.kind = r.kind;
+        p.what = r.what;
+        p.name = r.name;
+        p.wiki = r.wiki;
+        p.nearest = near.nearest;
+        p.nearestAz = near.nearestAz;
+        return p;
+    }
+
+    /** Étendue apparente d'une partie visible (degrés). */
+    private static double span(float[] run) {
+        double s = 0;
+        for (int i = 3; i < run.length; i += 3) {
+            s += Math.hypot((run[i] - run[i - 3]) * Math.cos(Math.toRadians(run[i + 1])), run[i + 1] - run[i - 2]);
+        }
+        return s;
+    }
+
+    /** Suit un tronçon pas à pas sur le relief et garde ce qui n'est pas caché. */
+    private Seen see(Routes.Way w) {
+        Seen s = new Seen();
+        double cos = Math.cos(Math.toRadians(lat)), last = 0;
+        FloatList run = new FloatList();
+        int hidden = 0;
+        for (int i = 0; i < w.lat.length; i++) {
+            double la0 = w.lat[Math.max(0, i - 1)], lo0 = w.lon[Math.max(0, i - 1)];
+            double len = Math.hypot(w.lat[i] - la0, (w.lon[i] - lo0) * cos) * R_DEG;
+            double far = Math.hypot(w.lat[i] - lat, (w.lon[i] - lon) * cos) * R_DEG;
+            int steps = i == 0 ? 1 : (int) Math.ceil(len / Math.max(20, (far - len) * 0.01));
+            for (int k = 1; k <= steps; k++) {
+                double la = la0 + (w.lat[i] - la0) * k / steps, lo = lo0 + (w.lon[i] - lo0) * k / steps;
+                double d = Geo.distance(lat, lon, la, lo), az = Geo.bearing(lat, lon, la, lo);
+                if (d < s.nearest) {
+                    s.nearest = d;
+                    s.nearestAz = az;
+                    s.nearestLat = la;
+                    s.nearestLon = lo;
+                }
+                boolean ok = d > 40;   // sous les pieds : direction sans signification
+                float slope = 0;
+                if (ok) {
+                    slope = slopeOf(terrain.height(la, lo, d) + 2, d);
+                    ok = slope >= horizon(az, d - Math.max(120, d * 0.02)) - 0.0006f;
+                }
+                if (!ok) {
+                    // Un seul point caché : bruit du relief, le trait continue
+                    if (++hidden > 1) {
+                        cut(s, run);
+                    }
+                    continue;
+                }
+                hidden = 0;
+                last = run.n == 0 ? az : last + Geo.wrap(az - last);
+                run.add((float) last, deg(slope), (float) (d / 1000));
+            }
+        }
+        cut(s, run);
+        return s;
+    }
+
+    private static void cut(Seen s, FloatList run) {
+        int n = run.n / 3;
+        if (n >= 3) {
+            double[] x = new double[n], y = new double[n];
+            for (int i = 0; i < n; i++) {
+                y[i] = run.a[3 * i + 1];
+                x[i] = run.a[3 * i] * Math.cos(Math.toRadians(y[i]));
+            }
+            int[] keep = Routes.simplify(x, y, 0, n - 1, 0.02);   // degrés : invisible même aux jumelles
+            float[] r = new float[keep.length * 3];
+            for (int i = 0; i < keep.length; i++) {
+                System.arraycopy(run.a, 3 * keep[i], r, 3 * i, 3);
+            }
+            s.runs.add(r);
+        }
+        run.n = 0;
+    }
+
+    private static void ribbons(FloatList o, float[] run) {
+        for (int i = 3; i < run.length; i += 3) {
+            float[] a = Geo.dir(run[i - 3], run[i - 2]), b = Geo.dir(run[i], run[i + 1]);
+            for (float[] k : CORNERS) {
+                o.add(a[0] * SPHERE, a[1] * SPHERE, a[2] * SPHERE, run[i - 1], b[0] * SPHERE, b[1] * SPHERE, b[2] * SPHERE, k[0], k[1]);
+            }
+        }
     }
 
     /** Pente maximale du relief entre l'œil et la distance donnée. */
@@ -413,6 +607,11 @@ public class Panorama {
             case Place.COAST: s = 2; break;
             case Place.GLACIER: s = 1.4; break;
             case Place.DAM: s = 1.2; break;
+            case Place.FALLS: s = p.name.equals("Cascade") ? 0.6 : 1.3; break;
+            case Place.CLIMB: s = p.name.toLowerCase(java.util.Locale.FRANCE).equals(p.what) ? 0.4 : 0.9; break;
+            case Place.VIEW: s = p.name.equals("Point de vue") ? 0.2 : 0.9; break;
+            case Place.RIVER: s = p.what.equals("rivière") ? 1.3 : p.what.equals("canal") ? 1 : 0.6; break;
+            case Place.TRAIL: s = p.what.equals("sentier de randonnée") ? 0.9 : 1.6; break;
             default: s = 0.9; break;
         }
         return (float) (s + (p.wiki.isEmpty() ? 0 : 0.7) - 1.5 * Math.log10(1 + p.dist / 1000));

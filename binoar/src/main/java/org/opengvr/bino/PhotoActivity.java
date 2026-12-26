@@ -605,7 +605,7 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
             List<Place> l = Finder.plain(q).isEmpty() ? around.places : Finder.search(around, q, 60);
             int n = 0;
             for (Place p : l) {
-                if (!p.visible || n++ >= 25) {
+                if (!p.visible || p.isLine() || n++ >= 25) {
                     continue;
                 }
                 TextView t = new TextView(this);
@@ -792,6 +792,12 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
             photo.invalidate();
             buttons();
         });
+        Button filter = button("Filtrer", () -> new AlertDialog.Builder(this).setTitle("Noms affichés").setItems(Place.FILTER_NAMES, (d, i) -> {
+            photo.kinds = Place.FILTERS[i];
+            photo.names = true;
+            photo.invalidate();
+            buttons();
+        }).show());
         Button back = button("◀ Photos", this::showGrid);
         Button align = button("Recaler", () -> {
             before = data.view.clone();
@@ -801,9 +807,9 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
         });
         Button update = button("Actualiser", this::refreshNames), send = button("Partager", this::share);
         if (land) {
-            bar.addView(row(back, names, crests, align, update, send, trashButton()));
+            bar.addView(row(back, names, filter, crests, align, update, send, trashButton()));
         } else {
-            bar.addView(row(back, names, crests));
+            bar.addView(row(back, names, filter, crests));
             bar.addView(row(align, update, send, trashButton()));
         }
         float[] v = Align.mulT(data.view, new float[]{0, 0, -1});

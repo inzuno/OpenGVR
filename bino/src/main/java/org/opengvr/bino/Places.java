@@ -25,7 +25,7 @@ import java.util.Map;
  * est faite pour une case d'environ 10 km de côté : la position exacte n'est jamais envoyée.
  */
 public final class Places {
-    private static final String[] SERVERS = {"https://overpass-api.de/api/interpreter",
+    static final String[] SERVERS = {"https://overpass-api.de/api/interpreter",
             "https://lz4.overpass-api.de/api/interpreter",
             "https://z.overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"};
 
@@ -33,7 +33,7 @@ public final class Places {
     }
 
     private static File file(File dir, double lat, double lon) {
-        return new File(dir, String.format(Locale.ROOT, "lieux/%d_%d.v2.tsv", Math.round(lat * 10), Math.round(lon * 10)));
+        return new File(dir, String.format(Locale.ROOT, "lieux/%d_%d.v3.tsv", Math.round(lat * 10), Math.round(lon * 10)));
     }
 
     public static boolean has(File dir, double lat, double lon) {
@@ -65,6 +65,9 @@ public final class Places {
                     l = download(SERVERS[k], q);
                 }
                 save(f, l);
+                for (String old : new String[]{".v2.tsv", ".tsv"}) {
+                    new File(f.getPath().replace(".v3.tsv", old)).delete();
+                }
                 return;
             } catch (IOException | RuntimeException e) {
                 android.util.Log.i("Bino", "Lieux, " + (i == 0 ? "secours" : SERVERS[k]) + " : " + e);
@@ -88,6 +91,12 @@ public final class Places {
     private static List<Place> backup(double lat, double lon) throws IOException {
         double dLat = 140 / 111.2, dLon = dLat / Math.cos(Math.toRadians(lat));
         List<Place> l = new ArrayList<>();
+        // Cascades, escalade et points de vue, à part : les anciennes versions de l'appli ne les connaissent pas
+        for (int a = (int) Math.floor((lat - 0.2) * 2); a <= Math.floor((lat + 0.2) * 2); a++) {
+            for (int o = (int) Math.floor((lon - 0.3) * 2); o <= Math.floor((lon + 0.3) * 2); o++) {
+                keep(l, Net.read(Net.BACKUP + "plus/" + a + "_" + o + ".tsv.gz", 20000), lat, lon);
+            }
+        }
         for (int a = (int) Math.floor((lat - dLat) * 2); a <= Math.floor((lat + dLat) * 2); a++) {
             for (int o = (int) Math.floor((lon - dLon) * 2); o <= Math.floor((lon + dLon) * 2); o++) {
                 byte[] z = Net.read(Net.BACKUP + "lieux/" + a + "_" + o + ".tsv.gz", 20000);
@@ -97,14 +106,21 @@ public final class Places {
                     }
                     continue;   // mer ou pays voisin
                 }
-                for (Place p : read(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(z)))) {
-                    if (Geo.distance(lat, lon, p.lat, p.lon) < reach(p) * 1000) {
-                        l.add(p);
-                    }
-                }
+                keep(l, z, lat, lon);
             }
         }
         return dedupe(l);
+    }
+
+    private static void keep(List<Place> l, byte[] z, double lat, double lon) throws IOException {
+        if (z == null) {
+            return;
+        }
+        for (Place p : read(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(z)))) {
+            if (Geo.distance(lat, lon, p.lat, p.lon) < reach(p) * 1000) {
+                l.add(p);
+            }
+        }
     }
 
     /** Portée d'une famille de lieux (km), comme dans query(). */
@@ -123,7 +139,8 @@ public final class Places {
             case "édifice religieux": return 9;
             case "éolienne": return 28;
             case "refuge": return 22;
-            case "pont": return 15;
+            case "pont": case "point de vue": return 15;
+            case "cascade": case "site d'escalade": case "mur d'escalade": case "salle d'escalade": case "via ferrata": return 20;
             case "glacier": return 45;
             case "phare": case "cap": return 50;
             default: return 60;
@@ -161,16 +178,18 @@ public final class Places {
         File f = file(dir, lat, lon);
         if (!f.exists()) {
             // Liste d'une version précédente de l'appli : gardée tant que la nouvelle n'est pas téléchargée
-            File old = new File(f.getPath().replace(".v2.tsv", ".tsv"));
-            if (old.exists()) {
-                return read(new FileInputStream(old));
+            for (String v : new String[]{".v2.tsv", ".tsv"}) {
+                File old = new File(f.getPath().replace(".v3.tsv", v));
+                if (old.exists()) {
+                    return read(new FileInputStream(old));
+                }
             }
             File[] all = new File(dir, "lieux").listFiles();
             double best = 40e3;
             f = null;
             for (File o : all == null ? new File[0] : all) {
-                String[] n = o.getName().replace(".v2.tsv", "").split("_");
-                if (n.length != 2 || !o.getName().endsWith(".v2.tsv")) {
+                String[] n = o.getName().replaceAll("\\.v[23]\\.tsv$", "").split("_");
+                if (n.length != 2 || !o.getName().matches("-?\\d+_-?\\d+\\.v[23]\\.tsv")) {
                     continue;
                 }
                 double d = Geo.distance(lat, lon, Integer.parseInt(n[0]) / 10.0, Integer.parseInt(n[1]) / 10.0);
@@ -233,7 +252,10 @@ public final class Places {
                 {"node[\"generator:source\"=wind]", "28"},
                 {"nwr[tourism=alpine_hut][name]", "22"}, {"nwr[natural=glacier][name]", "45"},
                 {"node[natural=cape][name]", "50"}, {"nwr[waterway=dam][name]", "30"},
-                {"nwr[man_made=bridge][name]", "15"}};
+                {"nwr[man_made=bridge][name]", "15"},
+                {"nwr[waterway=waterfall]", "20"}, {"nwr[natural=waterfall]", "20"},
+                {"nwr[sport~\"climbing\"][climbing!~\"route|pitch\"]", "20"}, {"nwr[climbing~\"^(crag|area|boulder)$\"]", "20"},
+                {"way[highway=via_ferrata]", "20"}, {"nwr[tourism=viewpoint]", "15"}};
         for (String[] p : parts) {
             b.append(p[0]).append("(around:").append(p[1]).append("000").append(at).append(';');
         }
@@ -369,6 +391,21 @@ public final class Places {
         } else if (val(t, "amenity").equals("place_of_worship")) {
             set(p, Place.CHURCH, "édifice religieux");
             p.height = 20;
+        } else if (val(t, "waterway").equals("waterfall") || natural.equals("waterfall")) {
+            set(p, Place.FALLS, "cascade");
+            def = "Cascade";
+        } else if (val(t, "highway").equals("via_ferrata")) {
+            set(p, Place.CLIMB, "via ferrata");
+            def = "Via ferrata";
+        } else if (climbing(t)) {
+            boolean hall = val(t, "leisure").matches("sports_centre|fitness_centre|sports_hall") || !val(t, "building").isEmpty()
+                    || val(t, "indoor").equals("yes");
+            boolean wall = !hall && natural.isEmpty() && val(t, "leisure").equals("pitch");
+            def = hall ? "Salle d'escalade" : wall ? "Mur d'escalade" : "Site d'escalade";
+            set(p, Place.CLIMB, def.toLowerCase(Locale.FRANCE));
+        } else if (val(t, "tourism").equals("viewpoint")) {
+            set(p, Place.VIEW, "point de vue");
+            def = "Point de vue";
         } else {
             return false;
         }
@@ -389,17 +426,23 @@ public final class Places {
         return true;
     }
 
+    /** Site, mur ou salle d'escalade ; pas les voies une par une. */
+    private static boolean climbing(Map<String, String> t) {
+        String c = val(t, "climbing");
+        return !c.matches(".*(route|pitch).*") && (val(t, "sport").contains("climbing") || c.matches("crag|area|boulder"));
+    }
+
     private static void set(Place p, int kind, String what) {
         p.kind = kind;
         p.what = what;
     }
 
-    private static String val(Map<String, String> t, String k) {
+    static String val(Map<String, String> t, String k) {
         String v = t.get(k);
         return v == null ? "" : v;
     }
 
-    private static String clean(String s) {
+    static String clean(String s) {
         return s.replaceAll("[\\t\\r\\n]+", " ").trim();
     }
 
@@ -424,7 +467,7 @@ public final class Places {
                 seen.put(key, l = new ArrayList<>());
             }
             boolean dup = false;
-            double near = p.kind == Place.WIND ? 30 : p.kind == Place.TOWER ? 60 : p.kind == Place.GLACIER || p.kind == Place.WATER ? 3000 : 600;
+            double near = p.kind == Place.WIND ? 30 : p.kind == Place.TOWER ? 60 : p.kind == Place.VIEW ? 80 : p.kind == Place.FALLS ? 150 : p.kind == Place.GLACIER || p.kind == Place.WATER ? 3000 : 600;
             for (Place o : l) {
                 if (Geo.distance(p.lat, p.lon, o.lat, o.lon) < near) {
                     if (o.wiki.isEmpty()) o.wiki = p.wiki;

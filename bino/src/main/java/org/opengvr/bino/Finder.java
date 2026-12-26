@@ -23,6 +23,15 @@ final class Finder {
         if (p == null || q.isEmpty()) {
             return exact;
         }
+        int kind = kindOf(q);
+        if (kind >= 0) {
+            // « lac », « cascades », « sentier » : tous ceux du coin, d'abord ceux que l'on voit
+            for (Place x : near(p, 1 << kind, "", 1000)) {
+                (x.visible ? exact : start).add(x);
+            }
+            exact.addAll(start);
+            return exact.size() > max ? new ArrayList<>(exact.subList(0, max)) : exact;
+        }
         for (Place x : p.places) {
             String n = plain(x.name);
             if (n.equals(q)) {
@@ -38,8 +47,62 @@ final class Finder {
         return exact.size() > max ? new ArrayList<>(exact.subList(0, max)) : exact;
     }
 
+    private static final String[][] WORDS = {{"sommet", "montagne", "pic"}, {"col"}, {"ville", "village"}, {"lac", "etang"}, {"chateau", "fort"},
+            {"eglise", "chapelle"}, {"tour", "antenne"}, {"eolienne"}, {"phare", "ile"}, {"refuge"}, {"glacier"}, {"barrage", "pont"},
+            {"cascade", "chute d eau"}, {"escalade", "mur d escalade", "site d escalade", "via ferrata", "falaise"},
+            {"point de vue", "belvedere", "panorama"}, {"riviere", "ruisseau", "fleuve", "cours d eau"},
+            {"sentier", "randonnee", "chemin", "chemin de randonnee", "sentier de randonnee"}};
+
+    /** Famille dont la demande (déjà simplifiée) est le nom, au singulier ou au pluriel, ou -1. */
+    static int kindOf(String q) {
+        String s = (" " + q + " ").replaceAll("[sx] ", " ").replaceAll("^ (un|une|le|la|de|du) ", " ").trim();
+        for (int i = 0; i < WORDS.length; i++) {
+            for (String w : WORDS[i]) {
+                if (s.equals((" " + w + " ").replaceAll("[sx] ", " ").trim())) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** Lieux des familles demandées, du plus proche au plus lointain (une seule fois chaque rivière ou sentier). */
+    static List<Place> near(Panorama p, int kinds, String query, int max) {
+        List<Place> l = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String q = plain(query);
+        for (Place x : p == null ? new ArrayList<Place>() : p.places) {
+            if ((kinds >> x.kind & 1) != 0 && (q.isEmpty() || (" " + plain(x.name)).contains(" " + q))
+                    && (!x.isLine() || seen.add(x.kind + x.name))) {
+                l.add(x);
+            }
+        }
+        l.sort((a, b) -> Double.compare(a.closest(), b.closest()));
+        return l.size() > max ? new ArrayList<>(l.subList(0, max)) : l;
+    }
+
+    /** {visibles, connus} pour chaque famille. */
+    static int[][] count(Panorama p) {
+        int[][] n = new int[Place.KINDS][2];
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Place x : p == null ? new ArrayList<Place>() : p.places) {
+            if (!x.isLine() || seen.add(x.kind + x.name)) {
+                n[x.kind][0] += x.visible ? 1 : 0;
+                n[x.kind][1]++;
+            }
+        }
+        return n;
+    }
+
     static List<String> lines(Place p) {
         List<String> l = new ArrayList<>();
+        if (p.isLine()) {
+            l.add(p.what.substring(0, 1).toUpperCase(Locale.FRANCE) + p.what.substring(1) + ".");
+            l.add(p.nearest < 40 ? "Vous y êtes." : "Au plus près : " + Place.km(p.nearest) + " vers " + direction(p.nearestAz) + ".");
+            l.add(p.visible ? "Visible vers " + direction(p.az) + " (" + Math.round(p.az) % 360 + "°), à " + Place.km(p.dist) + "."
+                    : "Caché d'ici, derrière le relief.");
+            return l;
+        }
         l.add(p.what.substring(0, 1).toUpperCase(Locale.FRANCE) + p.what.substring(1) + ", à " + Place.km(p.dist)
                 + " vers " + direction(p.az) + " (" + Math.round(p.az) % 360 + "°).");
         if (p.kind == Place.TOWN && p.population > 0) {

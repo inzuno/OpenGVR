@@ -82,7 +82,7 @@ public class PhotoData {
         eye = p.eye;
         List<Place> l = new ArrayList<>();
         for (Place q : p.places) {
-            if (q.visible && l.size() < (around ? 1500 : 250) && (around || near(q.az, q.el, 20))) {
+            if (q.visible && !(around && q.isLine()) && l.size() < (around ? 1500 : 250) && (around || near(q.az, q.el, 20))) {
                 l.add(q);
             }
         }

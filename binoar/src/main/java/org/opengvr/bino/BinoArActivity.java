@@ -175,7 +175,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         }
     }
 
-    /** Essais à distance : lat, lon, cap, site, vue, zoom, cherche, fige (ms), reglages. */
+    /** Essais à distance : lat, lon, cap, site, vue, zoom, cherche, filtre (numéro), fige (ms), reglages. */
     private void debugExtras(Intent i) {
         if (i.hasExtra("lat")) {
             observeFrom(i.getFloatExtra("lat", 0), i.getFloatExtra("lon", 0), "Essai", false);
@@ -217,6 +217,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         if (i.hasExtra("etalonne")) ui.postDelayed(() -> startCalibration(SPIN_START), 9000);
         if (i.hasExtra("etalonnage")) ui.postDelayed(this::startCalibration, 9000);
         if (i.hasExtra("photo")) ui.postDelayed(this::takePhoto, 10000);
+        if (i.hasExtra("filtre")) setKinds(Place.FILTERS[i.getIntExtra("filtre", 0)]);
         if (i.hasExtra("reglages")) ui.postDelayed(this::showOptions, 2000);
     }
 
@@ -539,7 +540,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 ui.post(this::layoutForOrientation);
                 return;
             }
-            Place p = wanted != null ? wanted : scene.aimed != null ? scene.aimed : scene.nearestLabel();
+            Place p = wanted != null ? wanted : scene.landmark();
             if (p == null) {
                 showHint("Visez d'abord un lieu affiché (un sommet bien net, par exemple)");
                 return;
@@ -901,7 +902,10 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             updateViewButton();
             all.add(viewButton);
             all.add(button("⌖ Recalage", () -> startRecal(null)));
-            all.add(button("🔍 Chercher", this::showSearch));
+            filterButton = button("", this::showKinds);
+            updateFilterButton();
+            all.add(filterButton);
+            all.add(button("🔍 Chercher", () -> showSearch(0)));
             all.add(button("🖼 Photos", () -> startActivity(new Intent(this, PhotoActivity.class))));
             all.add(button("⚙ Réglages", this::showOptions));
         }
@@ -913,7 +917,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         }
         LinearLayout bar = column();
         bar.setPadding(dp(4), dp(4), dp(4), 0);
-        int perRow = frozen || step > 0 ? 2 : port ? 3 : 5;
+        int perRow = frozen || step > 0 ? 2 : port ? 3 : 6;
         LinearLayout row = null;
         for (int i = 0; i < all.size(); i++) {
             if (i % perRow == 0) {
@@ -922,7 +926,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
                 bar.addView(row, new LinearLayout.LayoutParams(FULL, WRAP));
             }
             Button b = all.get(i);
-            if (port) {
+            if (port || !frozen && step == 0) {
                 LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) b.getLayoutParams();
                 p.width = 0;
                 p.weight = 1;
@@ -975,6 +979,17 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         range.setLayoutParams(rp);
         range.setVisibility(frozen || step > 0 ? View.GONE : View.VISIBLE);
         cross.setVisibility(frozen ? View.GONE : View.VISIBLE);
+    }
+
+    private Button filterButton;
+
+    /** Le filtre en service se lit sur le bouton : on ne cherche pas pourquoi des noms manquent. */
+    private void updateFilterButton() {
+        if (filterButton != null) {
+            String n = Place.filterName(scene.kinds);
+            withIcon(filterButton, "▽ " + (n == null ? "Mon choix" : n.equals(Place.FILTER_NAMES[0]) ? "Filtrer" : n));
+            filterButton.setTextColor(n != null && n.equals(Place.FILTER_NAMES[0]) ? Color.WHITE : Color.rgb(255, 224, 96));
+        }
     }
 
     private void updateViewButton() {
@@ -1199,7 +1214,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         } else {
             action("🎯 Me guider vers ce lieu", () -> guideTo(p));
         }
-        if (p.visible && elsewhere == null || testAim != null) {
+        if (!p.isLine() && (p.visible && elsewhere == null || testAim != null)) {
             action("⌖ Recaler sur ce lieu", () -> recalOn(p));
         }
         String w = Finder.wiki(p);
@@ -1244,7 +1259,8 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
 
     private EditText searchBox;
 
-    private void showSearch() {
+    /** @param first famille à lister d'emblée (un bit), ou 0 pour chercher par nom */
+    private void showSearch(int first) {
         LinearLayout box = column();
         box.setPadding(dp(20), dp(8), dp(20), 0);
         LinearLayout line = new LinearLayout(this);
@@ -1256,10 +1272,60 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         line.addView(searchBox, new LinearLayout.LayoutParams(0, WRAP, 1));
         line.addView(button("🎤 Voix", this::voice));
         box.addView(line);
+        LinearLayout chips = new LinearLayout(this);
+        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(chips);
+        box.addView(strip);
         LinearLayout found = column();
         box.addView(scroll(found), new LinearLayout.LayoutParams(FULL, dp(portrait() ? 320 : 150)));
         AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Chercher dans le paysage").setView(box)
                 .setNegativeButton("Fermer", null).create();
+        int[] only = {first};
+        Runnable list = () -> {
+            found.removeAllViews();
+            String q = searchBox.getText().toString();
+            List<Place> l = only[0] == 0 ? Finder.search(scene.panorama(), q, 60) : Finder.near(scene.panorama(), only[0], q, 60);
+            for (Place p : l) {
+                TextView t = text(16, p.visible ? Color.WHITE : Color.rgb(150, 160, 180));
+                t.setText(p.name + "\n" + (p.isLine() ? p.what + " · au plus près " + Place.km(p.closest()) + " " + Geo.cardinal(p.nearestAz)
+                        : p.what + " · " + p.details() + " " + Geo.cardinal(p.az)) + (p.visible ? "" : " · caché"));
+                t.setPadding(dp(4), dp(9), dp(4), dp(9));
+                t.setOnClickListener(v -> {
+                    dlg.dismiss();
+                    settingsPanel.setVisibility(View.GONE);
+                    guideTo(p);
+                    showPlace(p);
+                });
+                found.addView(t);
+            }
+            if (l.isEmpty() && (only[0] != 0 || q.length() > 1)) {
+                TextView t = text(15, PALE);
+                t.setText(scene.panorama() == null ? "Le paysage n'est pas encore chargé"
+                        : !tracesNote(only[0]).isEmpty() ? "Rivières et sentiers en téléchargement…"
+                        : q.isEmpty() ? "Rien de ce genre dans les environs" : "Rien de ce nom dans les environs");
+                found.addView(t);
+            }
+        };
+        List<Button> kindButtons = new ArrayList<>();
+        for (int k : KIND_ORDER) {
+            Button b = button(Place.SHORT_NAMES[k], null);
+            b.setTag(1 << k);
+            b.setOnClickListener(v -> {
+                only[0] = only[0] == 1 << k ? 0 : 1 << k;
+                for (Button o : kindButtons) {
+                    o.setTextColor((int) o.getTag() == only[0] ? Color.rgb(255, 224, 96) : Color.WHITE);
+                }
+                list.run();
+            });
+            b.setTextColor(first == 1 << k ? Color.rgb(255, 224, 96) : Color.WHITE);
+            kindButtons.add(b);
+            chips.addView(b);
+            if (first == 1 << k) {
+                strip.post(() -> strip.scrollTo(Math.max(0, b.getLeft() - dp(40)), 0));
+            }
+        }
+        list.run();
         searchBox.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
@@ -1271,23 +1337,7 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
 
             @Override
             public void afterTextChanged(Editable e) {
-                found.removeAllViews();
-                for (Place p : Finder.search(scene.panorama(), e.toString(), 30)) {
-                    TextView t = text(16, p.visible ? Color.WHITE : Color.rgb(150, 160, 180));
-                    t.setText(p.name + "\n" + p.what + " · " + p.details() + (p.visible ? "" : " · caché"));
-                    t.setPadding(dp(4), dp(9), dp(4), dp(9));
-                    t.setOnClickListener(v -> {
-                        dlg.dismiss();
-                        guideTo(p);
-                        showPlace(p);
-                    });
-                    found.addView(t);
-                }
-                if (found.getChildCount() == 0 && e.length() > 1) {
-                    TextView t = text(15, PALE);
-                    t.setText(scene.panorama() == null ? "Le paysage n'est pas encore chargé" : "Rien de ce nom dans les environs");
-                    found.addView(t);
-                }
+                list.run();
             }
         });
         dlg.show();
@@ -1333,7 +1383,10 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         scene.rows = ROWS[pref("bino_rows", 1)];
         scene.minDist = range.min();
         scene.maxDist = range.max();
-        scene.kinds = pref("bino_kinds", -1);
+        // Réglage d'avant les cascades, sentiers… : les familles masquées le restent, les nouvelles suivent l'habituel
+        int old = (1 << Place.FALLS) - 1;
+        scene.kinds = pref("bino_filter", Place.FILTERS[0] & (pref("bino_kinds", -1) | ~old));
+        updateFilterButton();
         if (testAim == null && !manual) {
             scene.alignPitch = prefs.getFloat(pitchKey(), 0);
         }
@@ -1398,7 +1451,8 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
         section("Affichage");
         row("Quantité de noms", ROW_NAMES[pref("bino_rows", 1)], () -> choose("Quantité de noms",
                 new String[]{"Peu", "Normal", "Beaucoup"}, "bino_rows", pref("bino_rows", 1)));
-        row("Lieux affichés", Integer.bitCount(scene.kinds & (1 << Place.KINDS) - 1) + " sur " + Place.KINDS, this::showKinds);
+        row("Lieux affichés", Place.filterName(scene.kinds) != null ? Place.filterName(scene.kinds)
+                : Integer.bitCount(scene.kinds & (1 << Place.KINDS) - 1) + " sur " + Place.KINDS, this::showKinds);
         row("Lignes de crête", scene.showCrests ? "oui" : "non", () -> choose("Lignes de crête",
                 new String[]{"Non", "Oui"}, "bino_crests", pref("bino_crests", 1)));
 
@@ -1493,18 +1547,86 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
     }
 
     private void showKinds() {
-        page("Lieux affichés");
-        for (int i = 0; i < Place.KINDS; i++) {
-            int bit = 1 << i;
+        page("Filtrer le paysage");
+        int[][] n = Finder.count(scene.panorama());
+        section("Afficher seulement");
+        int per = portrait() ? 2 : 4;
+        LinearLayout line = null;
+        for (int i = 0; i < Place.FILTERS.length; i++) {
+            if (i % per == 0) {
+                line = new LinearLayout(this);
+                settingsRows.addView(line);
+            }
+            int k = i;
+            boolean on = Place.FILTER_NAMES[i].equals(Place.filterName(scene.kinds));
+            Button b = button((on ? "✔ " : "") + Place.FILTER_NAMES[i], () -> {
+                setKinds(Place.FILTERS[k]);
+                settingsPanel.setVisibility(View.GONE);
+                int seen = 0;
+                for (int j = 0; j < Place.KINDS; j++) {
+                    seen += (Place.FILTERS[k] >> j & 1) * n[j][0];
+                }
+                showHint(Place.FILTER_NAMES[k] + " : " + (seen == 0 ? "rien de visible d'ici" : seen == 1 ? "1 lieu visible d'ici"
+                        : seen + " lieux visibles d'ici") + tracesNote(Place.FILTERS[k]));
+            });
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) b.getLayoutParams();
+            p.width = 0;
+            p.weight = 1;
+            if (on) {
+                b.setTextColor(Color.rgb(255, 224, 96));
+            }
+            line.addView(b);
+        }
+        section("Par famille · visibles / connus");
+        for (int k : KIND_ORDER) {
+            int bit = 1 << k;
             boolean on = (scene.kinds & bit) != 0;
-            row((on ? "●  " : "○  ") + Place.KIND_NAMES[i], on ? "affichés" : "masqués", () -> {
-                prefs.edit().putInt("bino_kinds", scene.kinds ^ bit).apply();
-                applyOptions();
+            LinearLayout l = new LinearLayout(this);
+            l.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout left = new LinearLayout(this);
+            left.setGravity(Gravity.CENTER_VERTICAL);
+            left.setBackground(slant());
+            int h = dp(44), pad = Math.round(SlantDrawable.slant(h)) + dp(6);
+            left.setPadding(pad, 0, pad, 0);
+            left.setContentDescription(Place.KIND_NAMES[k] + (on ? ", affichés" : ", masqués"));
+            left.setOnClickListener(v -> {
+                setKinds(scene.kinds ^ bit);
                 showKinds();
             });
+            TextView dot = text(18, Place.COLORS[k]);
+            dot.setText(on ? "●" : "○");
+            dot.setPadding(0, 0, dp(10), 0);
+            left.addView(dot);
+            TextView name = text(15, on ? Color.WHITE : Color.rgb(150, 160, 180));
+            name.setText(Place.KIND_NAMES[k]);
+            left.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1));
+            TextView count = text(14, BLUE);
+            boolean waiting = n[k][1] == 0 && !tracesNote(bit).isEmpty();
+            count.setText(waiting ? "en attente" : n[k][0] + " / " + n[k][1]);
+            left.addView(count);
+            l.addView(left, new LinearLayout.LayoutParams(0, h, 1));
+            Button list = button("Liste", () -> showSearch(bit));
+            list.setEnabled(n[k][1] > 0);
+            list.setAlpha(n[k][1] > 0 ? 1 : 0.4f);
+            l.addView(list);
+            settingsRows.addView(l);
         }
         section("");
         row("◀ Retour aux réglages", null, this::showOptions);
+    }
+
+    /** Les plus demandées d'abord. */
+    private static final int[] KIND_ORDER = {Place.PEAK, Place.WATER, Place.RIVER, Place.FALLS, Place.TRAIL, Place.CLIMB, Place.VIEW, Place.PASS,
+            Place.HUT, Place.GLACIER, Place.TOWN, Place.CASTLE, Place.CHURCH, Place.TOWER, Place.WIND, Place.COAST, Place.DAM};
+
+    private void setKinds(int kinds) {
+        prefs.edit().putInt("bino_filter", kinds & (1 << Place.KINDS) - 1).apply();
+        applyOptions();
+    }
+
+    /** Précision si ces familles attendent encore les tracés du serveur. */
+    private String tracesNote(int kinds) {
+        return engine.tracesMissing && (kinds & (1 << Place.RIVER | 1 << Place.TRAIL)) != 0 ? "\nRivières et sentiers en téléchargement…" : "";
     }
 
     private interface PlaceChosen {

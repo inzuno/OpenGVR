@@ -33,6 +33,8 @@ class PhotoView extends View {
     private Bitmap photo;
     private PhotoData data;
     double minDist, maxDist = 1e9;
+    /** Familles affichées. */
+    int kinds = Place.FILTERS[0];
     boolean names = true, crests = true;
     /** Recalage : glisser déplace les noms et les crêtes sur la photo fixe. */
     boolean aligning;
@@ -169,7 +171,7 @@ class PhotoView extends View {
             }
             first = false;
             float[] a = project(p.az, p.el, cx, cy, f);
-            if (p.dist < minDist || p.dist > maxDist || a == null || !image.contains(a[0], a[1])) {
+            if (p != focus && (kinds >> p.kind & 1) == 0 || p.dist < minDist || p.dist > maxDist || a == null || !image.contains(a[0], a[1])) {
                 continue;
             }
             paint.setTypeface(Typeface.DEFAULT_BOLD);

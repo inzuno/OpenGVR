@@ -68,6 +68,8 @@ public class BinoScene implements VrScene {
     }
 
     private volatile Panorama panorama, uploaded;
+    private Panorama.Traces uploadedTraces;
+    private Place uploadedTarget;
     private volatile boolean layoutDirty = true;
     private float layoutDegPx;
 
@@ -129,7 +131,8 @@ public class BinoScene implements VrScene {
         if (t != null) {
             // Même lieu, revu depuis la nouvelle position
             for (Place q : p.places) {
-                if (q.kind == t.kind && q.lat == t.lat && q.lon == t.lon) {
+                // Rivière ou sentier : l'étiquette se déplace le long du tracé quand on bouge, le nom reste
+                if (q.kind == t.kind && (q.lat == t.lat && q.lon == t.lon || t.isLine() && q.name.equals(t.name))) {
                     target = q;
                     break;
                 }
@@ -335,6 +338,8 @@ public class BinoScene implements VrScene {
         relief.init();
         labels.init();
         uploaded = null;
+        uploadedTraces = null;
+        uploadedTarget = null;
         if (passthrough != null) {
             passthrough.init(settings);
         }
@@ -397,6 +402,17 @@ public class BinoScene implements VrScene {
         if (p != null && p != uploaded) {
             relief.upload(p);
             uploaded = p;
+        }
+        Panorama.Traces tr = p == null ? null : p.traces;
+        Place goal = target != null && target.isLine() ? target : null;
+        if (tr != null && (tr != uploadedTraces || goal != uploadedTarget)) {
+            if (tr != uploadedTraces) {
+                relief.uploadTrace(0, tr.rivers);
+                relief.uploadTrace(1, tr.trails);
+            }
+            relief.uploadTrace(2, goal == null ? null : tr.of(goal));
+            uploadedTraces = tr;
+            uploadedTarget = goal;
         }
         float dp = degPx / (controller == null ? 1 : zoom);
         if (p != null && (layoutDirty || dp / layoutDegPx > 1.1f || layoutDegPx / dp > 1.1f)) {
@@ -520,13 +536,21 @@ public class BinoScene implements VrScene {
         return r;
     }
 
-    /** Lieu étiqueté le plus proche du centre de l'image, même un peu loin (pour lancer le recalage). */
-    public Place nearestLabel() {
+    /**
+     * Amer à recaler : le lieu visé, sinon le lieu étiqueté le plus proche du centre, même un peu loin. Jamais une
+     * rivière ni un sentier : leur étiquette n'est pas à un endroit reconnaissable.
+     */
+    public Place landmark() {
+        Place a = aimed;
+        return a != null && !a.isLine() ? a : nearestLabel();
+    }
+
+    private Place nearestLabel() {
         Place r = null;
         double best = 25 / Math.max(1, zoom);
         for (Labels.Item i : labels.items) {
             double d = Math.hypot(Geo.wrap(aimAz - i.place.az), aimEl - i.place.el);
-            if (d < best) {
+            if (d < best && !i.place.isLine()) {
                 best = d;
                 r = i.place;
             }
@@ -566,11 +590,22 @@ public class BinoScene implements VrScene {
             if (!ar) {
                 relief.drawMesh(view, magProj, aimAz, reach);
             }
-            if (showCrests || freezeOn != null) {
-                relief.beginLines(view, magProj);
-                relief.drawLines(lineWidth, freezeOn != null);
-                relief.endLines();
+            relief.beginLines(view, magProj);
+            if (freezeOn == null) {
+                if ((kinds >> Place.RIVER & 1) != 0) {
+                    relief.drawTrace(0, Place.COLORS[Place.RIVER], 0.85f, lineWidth, minDist, maxDist);
+                }
+                if ((kinds >> Place.TRAIL & 1) != 0) {
+                    relief.drawTrace(1, Place.COLORS[Place.TRAIL], 0.9f, lineWidth, minDist, maxDist);
+                }
+                if (uploadedTarget != null) {
+                    relief.drawTrace(2, 0xFFFFE060, 1, lineWidth * 1.5f, 0, 1e9);
+                }
             }
+            if (showCrests || freezeOn != null) {
+                relief.drawLines(lineWidth, freezeOn != null);
+            }
+            relief.endLines();
             drawPlaces(reach);
         }
         if (controller != null) {

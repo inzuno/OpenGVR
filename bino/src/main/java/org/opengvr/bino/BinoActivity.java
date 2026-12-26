@@ -50,11 +50,6 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
     private static final int O_VIEW = 0, O_BINO = 1, O_KINDS = 2, O_ROWS = 3, O_CRESTS = 4, O_DIST = 5, O_EYE = 6, O_TURN = 7, O_RESET = 8;
     private static final int[] BINO = {2, 4, 6, 8, 12, 16}, ROWS = {2, 4, 8}, KM = {10, 25, 50, 100, 150, 250}, EYES = {2, 5, 10, 20, 50, 100};
     private static final String[] ROW_NAMES = {"Peu", "Normal", "Beaucoup"};
-    private static final String[] GROUPS = {"Tous", "Montagne", "Villes, monuments", "Mer et lacs"};
-    private static final int[] GROUP_MASKS = {-1,
-            1 << Place.PEAK | 1 << Place.PASS | 1 << Place.HUT | 1 << Place.GLACIER | 1 << Place.WATER,
-            1 << Place.TOWN | 1 << Place.CASTLE | 1 << Place.CHURCH | 1 << Place.TOWER | 1 << Place.DAM | 1 << Place.WIND,
-            1 << Place.COAST | 1 << Place.WATER};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private VrView vrView;
@@ -401,7 +396,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
                 return;
             }
             if (recal == 1) {
-                Place p = scene.aimed != null ? scene.aimed : scene.nearestLabel();
+                Place p = scene.landmark();
                 if (p == null) {
                     ui.post(() -> hint.setText("Aucun lieu près du centre : visez un nom, puis gâchette"));
                     return;
@@ -442,9 +437,9 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
     }
 
     private void applyOptions() {
-        int g = pref("bino_group", 0), r = pref("bino_rows", 1), d = pref("bino_dist", 5), e = pref("bino_eye", 0);
+        int g = pref("bino_filter", 0), r = pref("bino_rows", 1), d = pref("bino_dist", 5), e = pref("bino_eye", 0);
         scene.viewMode = pref("bino_view", 0);
-        scene.kinds = GROUP_MASKS[g];
+        scene.kinds = Place.FILTERS[g];
         scene.rows = ROWS[r];
         scene.showCrests = pref("bino_crests", 1) == 1;
         scene.maxDist = KM[d] * 1000.0;
@@ -452,7 +447,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         scene.refreshLabels();
         options.setValue(O_VIEW, scene.viewMode == 0 ? "Caméra" : "Relief 3D", -1);
         options.setValue(O_BINO, "×" + BINO[pref("bino_power", 2)], -1);
-        options.setValue(O_KINDS, GROUPS[g], -1);
+        options.setValue(O_KINDS, Place.FILTER_NAMES[g], -1);
         options.setValue(O_ROWS, ROW_NAMES[r], -1);
         options.setValue(O_CRESTS, scene.showCrests ? "Oui" : "Non", -1);
         options.setValue(O_DIST, KM[d] + " km", -1);
@@ -470,7 +465,7 @@ public class BinoActivity extends Activity implements GearVrController.Listener,
         switch (row) {
             case O_VIEW: cycle("bino_view", 0, 2, dir); break;
             case O_BINO: cycle("bino_power", 2, BINO.length, dir); break;
-            case O_KINDS: cycle("bino_group", 0, GROUPS.length, dir); break;
+            case O_KINDS: cycle("bino_filter", 0, Place.FILTERS.length, dir); break;
             case O_ROWS: cycle("bino_rows", 1, ROWS.length, dir); break;
             case O_CRESTS: cycle("bino_crests", 1, 2, dir); break;
             case O_DIST: cycle("bino_dist", 5, KM.length, dir); break;

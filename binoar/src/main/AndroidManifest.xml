@@ -35,6 +35,11 @@
         android:allowBackup="false">
         <provider android:name="org.opengvr.core.OpticsProvider" tools:node="remove" />
         <service android:name="org.opengvr.core.VrListener" tools:node="remove" />
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.partage"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <activity
             android:name=".BinoArActivity"
             android:screenOrientation="fullUser"

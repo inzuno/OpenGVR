@@ -251,8 +251,8 @@ public final class Routes {
     private static String query(double lat, double lon) {
         String at = String.format(Locale.ROOT, "000,%.1f,%.1f)", lat, lon);
         return "[out:json][timeout:60];"
-                + "way[waterway~\"^(river|canal)$\"][name][!tunnel](around:" + RIVERS + at + ";out tags geom;"
-                + "way[waterway=stream][name][!tunnel](around:" + STREAMS + at + ";out tags geom;"
+                + "way[waterway~\"^(river|canal)$\"][name](around:" + RIVERS + at + ";out tags geom;"
+                + "way[waterway=stream][name](around:" + STREAMS + at + ";out tags geom;"
                 + "rel[route~\"^(hiking|foot)$\"](around:" + TRAILS + at + "->.r;.r out body;"
                 + "way(r.r)(around:" + TRAILS + at + ";out ids geom;";
     }

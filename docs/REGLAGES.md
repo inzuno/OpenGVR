@@ -144,6 +144,8 @@ AnatoM (sans casque) n'a que le pelage, les sources et les licences.
   service d'origine (IGN, Terrain Tiles, Overpass) ne répond pas, l'appli y lit les mêmes données (`Net.java`).
 - **Photos** : dossier `DCIM/BinoclAR`. Informations dans le JPEG : EXIF (position, altitude, direction), mots-clés
   `dc:subject`, et bloc XMP `bino:Paysage` (JSON compressé : orientation, champ, lieux, crêtes).
+- **Partager** : comme fichier (photo complète, ou noms dessinés), pour que les messageries ne réduisent pas la photo et n'effacent pas
+  ses informations ; la position part donc avec. « Image simple » : sans position.
 - **Importer une photo** : position lue dans la photo (ou indiquée), lieu reconnu amené au centre, puis glisser et régler
   inclinaison et champ ; une copie est enregistrée, l'original ne change pas. Corbeille : 30 jours (Android 11 et plus).
 - BinoGVR : gâchette = fiche ; gâchette tenue = jumelles ; glisser haut / bas = grossissement ; avant / arrière =

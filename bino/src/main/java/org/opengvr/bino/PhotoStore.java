@@ -37,17 +37,29 @@ final class PhotoStore {
 
     /** Ajoute position, direction et informations du paysage, puis enregistre. Hors du thread d'affichage. */
     static Uri save(Context c, byte[] jpeg, PhotoData d) throws IOException {
+        return insert(c, tagged(c, jpeg, d, null), "BINO_");
+    }
+
+    /**
+     * La photo avec sa position et sa direction, sans toucher à l'image.
+     * @param from photo dont reprendre la date et l'appareil (jpeg est alors une image redessinée, noms compris) ;
+     *             null pour ajouter les informations du paysage à la photo elle-même
+     */
+    static byte[] tagged(Context c, byte[] jpeg, PhotoData d, byte[] from) throws IOException {
         File tmp = File.createTempFile("photo", ".jpg", c.getCacheDir());
         try {
             try (FileOutputStream o = new FileOutputStream(tmp)) {
                 o.write(jpeg);
             }
             exif(tmp, d);
-            byte[] tagged;
-            try (InputStream in = new java.io.FileInputStream(tmp)) {
-                tagged = readAll(in);
+            if (from != null) {
+                origin(tmp, from);
             }
-            return insert(c, d.write(tagged), "BINO_");
+            byte[] t;
+            try (InputStream in = new java.io.FileInputStream(tmp)) {
+                t = readAll(in);
+            }
+            return from != null ? t : d.write(t);
         } finally {
             tmp.delete();
         }
@@ -70,6 +82,17 @@ final class PhotoStore {
         e.setAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION, Math.round(az * 100) + "/100");
         e.setAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION_REF, "T");
         e.saveAttributes();
+    }
+
+    private static void origin(File f, byte[] from) throws IOException {
+        ExifInterface a = new ExifInterface(new java.io.ByteArrayInputStream(from)), b = new ExifInterface(f.getPath());
+        for (String k : new String[]{ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, "OffsetTimeOriginal",
+                ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_EXPOSURE_TIME}) {
+            if (a.getAttribute(k) != null) {
+                b.setAttribute(k, a.getAttribute(k));
+            }
+        }
+        b.saveAttributes();
     }
 
     private static String dms(double v) {

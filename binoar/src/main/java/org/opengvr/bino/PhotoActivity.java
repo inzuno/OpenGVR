@@ -933,8 +933,51 @@ public class PhotoActivity extends Activity implements PhotoView.Listener {
         }).start();
     }
 
-    /** Image ordinaire, noms dessinés dedans, sans position ni autre donnée cachée. */
+    /** Les messageries réduisent les images et effacent leurs informations : la photo part donc comme un fichier. */
     private void share() {
+        new AlertDialog.Builder(this).setTitle("Partager").setItems(new String[]{
+                "Photo complète (fichier)\nQualité d'origine, position et paysage, à rouvrir dans BinoclAR",
+                "Photo avec les noms (fichier)\nHaute définition, noms dessinés, position",
+                "Image simple avec les noms\nSans position ; la messagerie peut la réduire"}, (d, i) -> {
+            if (i == 2) {
+                sharePicture();
+            } else {
+                shareFile(i == 1);
+            }
+        }).show();
+    }
+
+    private void shareFile(boolean drawn) {
+        toast("Préparation du fichier…");
+        PhotoData d = data;
+        byte[] j = jpeg;
+        Bitmap b = drawn ? photo.flatten() : null;
+        new Thread(() -> {
+            try {
+                byte[] out;
+                if (drawn) {
+                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                    b.compress(Bitmap.CompressFormat.JPEG, 96, o);
+                    out = PhotoStore.tagged(this, o.toByteArray(), d, j);
+                } else {
+                    out = PhotoStore.tagged(this, j, d, null);
+                }
+                String name = "BinoclAR_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(new java.util.Date(d.time))
+                        + (drawn ? "_noms" : "") + ".jpg";
+                Uri u = ShareProvider.put(this, name, out);
+                Intent i = new Intent(Intent.ACTION_SEND).setType(ShareProvider.TYPE).putExtra(Intent.EXTRA_STREAM, u)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(android.content.ClipData.newRawUri("", u));
+                runOnUiThread(() -> startActivity(Intent.createChooser(i, "Partager le fichier")));
+            } catch (IOException | RuntimeException e) {
+                Log.w("Bino", "Partage", e);
+                runOnUiThread(() -> toast("Partage impossible"));
+            }
+        }).start();
+    }
+
+    /** Image ordinaire, noms dessinés dedans, sans position ni autre donnée cachée. */
+    private void sharePicture() {
         toast("Préparation de l'image…");
         Bitmap b = photo.flatten();
         new Thread(() -> {

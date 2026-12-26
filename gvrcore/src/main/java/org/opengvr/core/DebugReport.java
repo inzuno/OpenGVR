@@ -299,6 +299,10 @@ public final class DebugReport {
         EditText e = new EditText(a);
         e.setHint("Que s'est-il passé ? (facultatif)");
         e.setMaxLines(4);
+        // Téléphone couché : sans cela le clavier prend tout l'écran, et son bouton « OK » passe pour l'envoi
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        android.content.SharedPreferences draft = a.getSharedPreferences("journaux", Context.MODE_PRIVATE);
+        e.setText(draft.getString("message", ""));   // commentaire d'un envoi qui n'a pas abouti
         e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
         FrameLayout f = new FrameLayout(a);
         int p = Math.round(20 * a.getResources().getDisplayMetrics().density);
@@ -306,11 +310,23 @@ public final class DebugReport {
         f.addView(e);
         boolean net = network(a);
         new AlertDialog.Builder(a).setTitle("Envoyer les journaux au développeur ?").setMessage(CONTENT).setView(f)
+                .setCancelable(false)   // un toucher à côté effacerait le commentaire
                 .setNegativeButton("Annuler", null).setPositiveButton(net ? "Envoyer" : "Partager…", (d, w) -> {
                     String note = e.getText().toString().trim();
                     if (net) {
                         done.on(true, "Envoi des journaux…");
-                        send(a, note, done);
+                        draft.edit().putString("message", note).apply();
+                        send(a, note, (ok, m) -> {
+                            if (ok) {
+                                draft.edit().clear().apply();
+                            }
+                            String text = ok || note.isEmpty() ? m : m + "\n\nVotre commentaire est gardé : recommencez l'envoi plus tard.";
+                            done.on(ok, m);
+                            if (!a.isFinishing() && !a.isDestroyed()) {
+                                new AlertDialog.Builder(a).setTitle(ok ? "Envoi réussi" : "Envoi raté").setMessage(text)
+                                        .setPositiveButton("OK", null).show();
+                            }
+                        });
                     } else {
                         share(a, note, done);
                     }

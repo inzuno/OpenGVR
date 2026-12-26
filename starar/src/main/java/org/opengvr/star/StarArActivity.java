@@ -1214,6 +1214,12 @@ public class StarArActivity extends Activity implements StarScene.Listener, Sens
             org.opengvr.core.DebugMode.set(this, !debug);
             showOptions();
         });
+        if (org.opengvr.core.DebugReport.available(this)) {
+            row("Envoyer les journaux au développeur", "›", () -> {
+                hideSettings();
+                org.opengvr.core.DebugReport.ask(this, (ok, m) -> showHint(m));
+            });
+        }
     }
 
     // --- Étalonnage sur un tour : le même point réel avant et après donne l'erreur du gyroscope ---

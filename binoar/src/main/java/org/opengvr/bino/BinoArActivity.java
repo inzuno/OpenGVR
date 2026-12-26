@@ -1472,6 +1472,17 @@ public class BinoArActivity extends Activity implements SensorEventListener, Bin
             }
             showOptions();
         });
+        if (org.opengvr.core.DebugReport.available(this)) {
+            row("Envoyer les journaux au développeur", "›", () -> {
+                settingsPanel.setVisibility(View.GONE);
+                if (sensorLog != null) {
+                    // Le journal en cours est fermé pour partir complet, puis un nouveau commence
+                    stopSensorLog();
+                    startSensorLog();
+                }
+                org.opengvr.core.DebugReport.ask(this, (ok, m) -> showHint(m));
+            });
+        }
 
         TextView credits = text(12, Color.argb(170, 255, 255, 255));
         credits.setText("Lieux : © contributeurs OpenStreetMap (ODbL). Relief : IGN (France, Licence Ouverte), Mapzen Terrain Tiles (SRTM, EU-DEM, USGS et autres).\n"

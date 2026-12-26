@@ -152,3 +152,8 @@ Désactivé par défaut ; remplace les versions « Debug » à part (`DebugMode.
   compilation affiché. BinoclAR enregistre aussi ses capteurs : `Android/data/org.opengvr.binoar/files/journaux/` (cinq
   derniers lancements, 15 minutes au plus chacun, sans la position), lisible par `adb pull`.
 - Coupé : les commandes d'essai sont ignorées. Les compilations `assembleDebug` sont toujours en mode debug.
+- **Envoyer les journaux au développeur** (visible en mode debug, toujours à la demande) : modèle, versions, journal Android de
+  l'appli, plantages et mesures. Adresses, codes, coordonnées et courriels sont masqués avant l'envoi ; ni position, ni photo,
+  ni réglage (`DebugReport.java`). Le lanceur envoie en une fois les journaux de toutes les applis du casque. AnatoM, sans
+  accès au réseau, passe par le partage d'Android. Adresse d'envoi : `OPENGVR_JOURNAUX=https://…` dans
+  `~/.gradle/gradle.properties` ; sans elle, l'option n'apparaît pas.

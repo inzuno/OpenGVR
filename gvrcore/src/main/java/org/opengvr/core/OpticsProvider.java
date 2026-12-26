@@ -39,6 +39,19 @@ public class OpticsProvider extends ContentProvider {
         return c;
     }
 
+    /** Journaux de débogage de cette appli, pour l'envoi groupé du lanceur ; seulement en mode debug. */
+    @Override
+    public android.os.ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+        if (!DebugReport.ZIP.equals(uri.getLastPathSegment()) || !"r".equals(mode) || !DebugMode.on(getContext())) {
+            throw new java.io.FileNotFoundException();
+        }
+        try {
+            return android.os.ParcelFileDescriptor.open(DebugReport.forLauncher(getContext()), android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        } catch (java.io.IOException e) {
+            throw new java.io.FileNotFoundException(e.getMessage());
+        }
+    }
+
     @Override
     public String getType(Uri uri) {
         return null;

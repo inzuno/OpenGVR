@@ -937,6 +937,10 @@ public class AnatoActivity extends Activity implements BodyView.Listener {
             d.dismiss();
             openSettings();
         });
+        if (org.opengvr.core.DebugReport.available(this)) addWide(b, "⚡ Envoyer les journaux au développeur", () -> {
+            d.dismiss();
+            org.opengvr.core.DebugReport.ask(this, (ok, m) -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show());
+        });
         addWide(b, "📖 Sources et licences", () -> {
             d.dismiss();
             credits();

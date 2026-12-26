@@ -335,6 +335,16 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
                     resetStack = false;
                     stack.clear();
                     stack.push(homePage());
+                    // Vérification à distance (mode debug) : --es page configuration | journaux, --ez envoyer true
+                    String test = org.opengvr.core.DebugMode.on(this) ? getIntent().getStringExtra("page") : null;
+                    if ("configuration".equals(test)) {
+                        openConfiguration();
+                    } else if ("journaux".equals(test)) {
+                        openReport(null);
+                        if (getIntent().getBooleanExtra("envoyer", false)) {
+                            stack.peek().tiles.get(0).action.run();
+                        }
+                    }
                 } else {
                     stack.removeLast();
                     stack.addLast(homePage());
@@ -617,16 +627,52 @@ public class LauncherActivity extends Activity implements LauncherScene.Callback
         page.tiles.add(new MenuPanel.Tile("Mode test", "Boutons, pavé, dérive de la manette", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DebugActivity.class))));
         boolean debug = org.opengvr.core.DebugMode.setting(this);
-        page.tiles.add(new MenuPanel.Tile("Mode debug", debug ? "Activé pour toutes les applis du casque" : "Désactivé (journaux et commandes d'essai)", null,
+        page.tiles.add(new MenuPanel.Tile("Mode debug", debug ? "Activé, toutes applis" : "Désactivé", null,
                 debug ? COLOR_APP : COLOR_TOOL, () -> {
             org.opengvr.core.DebugMode.set(this, !debug);
             stack.pop();
             openConfiguration();
         }));
+        if (org.opengvr.core.DebugReport.available(this)) {
+            page.tiles.add(new MenuPanel.Tile("Envoyer les journaux", "Au développeur", null, COLOR_TOOL,
+                    () -> openReport(null)));
+        }
         page.tiles.add(new MenuPanel.Tile("Diagnostic", "Manette, pavé et boutons du casque, en direct", null, COLOR_TOOL,
                 () -> launch(new Intent(this, org.opengvr.core.DiagnosticVrActivity.class))));
         page.tiles.add(new MenuPanel.Tile("Diagnostic hors casque", "Version écran du téléphone", null, COLOR_TOOL,
                 () -> launch(new Intent(this, DiagnosticActivity.class))));
+        stack.push(page);
+        redraw();
+    }
+
+    /** Envoi des journaux : ce qui part, puis le résultat ({titre, détail} ; null : pas encore demandé). */
+    private void openReport(String[] result) {
+        MenuPanel.Page page = new MenuPanel.Page("Journaux");
+        if (result == null) {
+            int n = org.opengvr.core.DebugReport.companions(this).size();
+            page.tiles.add(new MenuPanel.Tile("Envoyer", n == 0 ? "au développeur" : "OpenGVR et " + n + (n > 1 ? " applis" : " appli"),
+                    null, COLOR_APP, () -> {
+                stack.pop();
+                openReport(new String[]{"Envoi en cours…", "Quelques secondes"});
+                MenuPanel.Page waiting = stack.peek();
+                org.opengvr.core.DebugReport.send(this, "", (ok, message) -> {
+                    if (stack.peek() == waiting) {
+                        stack.pop();
+                        openReport(ok ? new String[]{"Envoyés, merci", message.substring(message.indexOf("Code"))}
+                                : new String[]{"Échec de l'envoi", message.startsWith("Envoi impossible") ? "Pas de réseau ?" : message});
+                    }
+                });
+            }));
+            page.tiles.add(new MenuPanel.Tile("Modèle, versions", "envoyés", null, COLOR_TOOL, () -> { }));
+            page.tiles.add(new MenuPanel.Tile("Journal, plantages", "envoyés, codes masqués", null, COLOR_TOOL, () -> { }));
+            page.tiles.add(new MenuPanel.Tile("Position, photos", "jamais envoyées", null, COLOR_TOOL, () -> { }));
+        } else {
+            page.tiles.add(new MenuPanel.Tile(result[0], result[1], null, COLOR_APP, () -> { }));
+        }
+        page.tiles.add(new MenuPanel.Tile(result == null ? "Annuler" : "Retour", "Configuration", null, COLOR_TOOL, () -> {
+            stack.pop();
+            redraw();
+        }));
         stack.push(page);
         redraw();
     }

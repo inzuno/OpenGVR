@@ -6,6 +6,12 @@ android {
 
     defaultConfig {
         minSdk 21
+        // Envoi des journaux de débogage (facultatif) : adresse dans ~/.gradle/gradle.properties
+        buildConfigField "String", "JOURNAUX", "\"${project.findProperty('OPENGVR_JOURNAUX') ?: ''}\""
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

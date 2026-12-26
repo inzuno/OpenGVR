@@ -34,6 +34,9 @@ public final class DebugMode {
         if (readAt == 0 || now - readAt > 2000) {
             readAt = now;
             active = (c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 || setting(c);
+            if (active) {
+                DebugReport.watchCrashes(c);
+            }
         }
         return active;
     }

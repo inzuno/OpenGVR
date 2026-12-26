@@ -8,8 +8,8 @@ android {
         applicationId "org.opengvr.exo"
         minSdk 21
         targetSdk 36
-        versionCode versionCodeOf("0.1.3")
-        versionName "0.1.3"
+        versionCode versionCodeOf("0.1.4")
+        versionName "0.1.4"
     }
 
     // Signature « release » : clé personnelle, hors du dépôt (~/.gradle/gradle.properties)
